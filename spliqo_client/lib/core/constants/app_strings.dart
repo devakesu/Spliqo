@@ -88,13 +88,11 @@ abstract final class AppStrings {
       'Join Spliqo to host receipts, claim items, and settle via UPI.';
   static const String continueWithGoogle = 'Continue with Google';
   static const String signUpWithGoogle = 'Sign up with Google';
-  static const String verifyOtpTitle = 'Verify your code';
+  static const String verifyOtpTitle = 'Verify your email';
   static const String verifyEmailOtpSubtitle =
       'Enter the 6-digit verification code sent to';
-  static const String verifyPhoneOtpSubtitle =
-      'Enter the 6-digit SMS code sent to';
   static const String privacyClaimsNotice =
-      'Item claims and your display name are visible to session members to enable shared splits. Your phone number is encrypted at rest.';
+      'Item claims and your display name are visible to session members to enable shared splits. Your mobile number and UPI ID are encrypted at rest for payments only.';
   static const String rateLimitNotice =
       'Too many attempts. Please wait a moment before trying again.';
 }

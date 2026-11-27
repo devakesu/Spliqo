@@ -10,54 +10,29 @@ import 'package:spliqo/data/repositories/auth_repository.dart';
 import 'package:spliqo/state/session_providers.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supa;
 
-/// Identifies which verification step the OTP flow is currently executing.
+/// Identifies which email verification step the OTP flow is currently executing.
 enum OtpFlowKind {
   signupEmail,
-  signupPhone,
   loginEmail,
-  loginPhone,
-  linkPhone,
   passwordRecovery,
 }
 
-/// Captures context for an active multi-step or single-step OTP verification.
+/// Captures context for an active Email OTP verification flow.
 @immutable
 class PendingOtpContext {
   const new({
     required this.kind,
-    this.email,
-    this.phone,
+    required this.email,
     this.displayName,
-    this.pendingPhoneAfterEmail,
+    this.pendingPhoneToSync,
+    this.pendingUpiToSync,
   });
 
   final OtpFlowKind kind;
-  final String? email;
-  final String? phone;
+  final String email;
   final String? displayName;
-  final String? pendingPhoneAfterEmail;
-
-  bool get isPhoneStep =>
-      kind == OtpFlowKind.signupPhone ||
-      kind == OtpFlowKind.loginPhone ||
-      kind == OtpFlowKind.linkPhone;
-
-  PendingOtpContext copyWith({
-    OtpFlowKind? kind,
-    String? email,
-    String? phone,
-    String? displayName,
-    String? pendingPhoneAfterEmail,
-  }) {
-    return PendingOtpContext(
-      kind: kind ?? this.kind,
-      email: email ?? this.email,
-      phone: phone ?? this.phone,
-      displayName: displayName ?? this.displayName,
-      pendingPhoneAfterEmail:
-          pendingPhoneAfterEmail ?? this.pendingPhoneAfterEmail,
-    );
-  }
+  final String? pendingPhoneToSync;
+  final String? pendingUpiToSync;
 }
 
 /// Authenticated user identity representation for Spliqo.
@@ -69,7 +44,7 @@ class UserModel {
     this.email,
     this.maskedPhone,
     this.emailVerified = false,
-    this.phoneVerified = false,
+    this.hasPhoneNumber = false,
   });
 
   final String id;
@@ -77,7 +52,7 @@ class UserModel {
   final String? email;
   final String? maskedPhone;
   final bool emailVerified;
-  final bool phoneVerified;
+  final bool hasPhoneNumber;
 
   UserModel copyWith({
     String? id,
@@ -85,7 +60,7 @@ class UserModel {
     String? email,
     String? maskedPhone,
     bool? emailVerified,
-    bool? phoneVerified,
+    bool? hasPhoneNumber,
   }) {
     return UserModel(
       id: id ?? this.id,
@@ -93,7 +68,7 @@ class UserModel {
       email: email ?? this.email,
       maskedPhone: maskedPhone ?? this.maskedPhone,
       emailVerified: emailVerified ?? this.emailVerified,
-      phoneVerified: phoneVerified ?? this.phoneVerified,
+      hasPhoneNumber: hasPhoneNumber ?? this.hasPhoneNumber,
     );
   }
 }
@@ -223,8 +198,6 @@ class AuthNotifier extends Notifier<AppAuthState> {
         return;
       }
 
-      // Restore cached credentials only if a real non-dummy token exists;
-      // otherwise remain unauthenticated so the user signs in cleanly.
       final savedUserId = await _secureStorage.getUserId();
       final savedToken = await _secureStorage.getAuthToken();
       final savedName = await _secureStorage.getUserDisplayName();
@@ -257,7 +230,8 @@ class AuthNotifier extends Notifier<AppAuthState> {
   Future<void> _applySupabaseSession(
     supa.Session session, {
     String? preferredDisplayName,
-    String? verifiedPhoneE164,
+    String? phoneE164ToSync,
+    String? upiIdToSync,
   }) async {
     final supaUser = session.user;
     final savedName = await _secureStorage.getUserDisplayName();
@@ -279,18 +253,14 @@ class AuthNotifier extends Notifier<AppAuthState> {
       await _secureStorage.saveUserDisplayName(resolvedName);
     }
 
-    final maskedFromSupabase = supaUser.phone != null && supaUser.phone!.isNotEmpty
-        ? _maskPhone(supaUser.phone!)
-        : null;
-
     state = state.copyWith(
       user: UserModel(
         id: supaUser.id,
         displayName: resolvedName.isNotEmpty ? resolvedName : 'Spliqo User',
         email: supaUser.email,
-        maskedPhone: maskedFromSupabase ?? state.user?.maskedPhone,
+        maskedPhone: state.user?.maskedPhone,
         emailVerified: supaUser.emailConfirmedAt != null,
-        phoneVerified: supaUser.phoneConfirmedAt != null,
+        hasPhoneNumber: state.user?.hasPhoneNumber ?? false,
       ),
       authToken: session.accessToken,
       isInitializing: false,
@@ -298,35 +268,46 @@ class AuthNotifier extends Notifier<AppAuthState> {
       clearError: true,
     );
 
-    // Best-effort sync to backend FLE profile table if backend is reachable
-    if (resolvedName.isNotEmpty || verifiedPhoneE164 != null) {
+    // Sync profile & FLE-encrypted payment mobile number to FastAPI
+    if (resolvedName.isNotEmpty || phoneE164ToSync != null) {
       final profile = await _authRepository.syncUserProfile(
         displayName: resolvedName.isNotEmpty ? resolvedName : 'Spliqo User',
-        phoneNumber: verifiedPhoneE164,
+        phoneNumber: phoneE164ToSync,
       );
       if (profile != null && state.user != null) {
         state = state.copyWith(
           user: state.user!.copyWith(
             displayName: (profile['display_name'] as String?) ??
                 state.user!.displayName,
+            hasPhoneNumber: (profile['has_phone_number'] as bool?) ??
+                state.user!.hasPhoneNumber,
             maskedPhone: (profile['masked_phone_number'] as String?) ??
                 state.user!.maskedPhone,
           ),
         );
       }
+    } else {
+      final existing = await _authRepository.fetchUserProfile();
+      if (existing != null && state.user != null) {
+        state = state.copyWith(
+          user: state.user!.copyWith(
+            displayName: (existing['display_name'] as String?) ??
+                state.user!.displayName,
+            hasPhoneNumber: (existing['has_phone_number'] as bool?) ??
+                state.user!.hasPhoneNumber,
+            maskedPhone: (existing['masked_phone_number'] as String?) ??
+                state.user!.maskedPhone,
+          ),
+        );
+      }
     }
-  }
 
-  String _maskPhone(String phone) {
-    if (phone.length <= 4) {
-      return '••••';
+    // Store optional payout UPI ID in KeyStore + Backend FLE
+    if (upiIdToSync != null && upiIdToSync.trim().isNotEmpty) {
+      final cleanUpi = upiIdToSync.trim();
+      await _secureStorage.saveHostPayoutUpi(cleanUpi);
+      await _authRepository.savePayoutUpi(upiId: cleanUpi);
     }
-    final prefix = phone.startsWith('+') && phone.length > 7
-        ? phone.substring(0, 3)
-        : '';
-    final lastFour = phone.substring(phone.length - 4);
-    final hiddenCount = (phone.length - prefix.length - 4).clamp(4, 10);
-    return '$prefix${'•' * hiddenCount}$lastFour';
   }
 
   void clearError() {
@@ -336,7 +317,6 @@ class AuthNotifier extends Notifier<AppAuthState> {
   }
 
   /// Signs in with Email + Password.
-  /// Returns `true` if authenticated immediately, or `false` if email OTP verification is needed.
   Future<bool> signInWithPassword({
     required String email,
     required String password,
@@ -386,21 +366,21 @@ class AuthNotifier extends Notifier<AppAuthState> {
     }
   }
 
-  /// Registers a new user with display_name, email, password, and phone number.
-  /// Returns `true` when signup request succeeds (caller proceeds to OTP verification
-  /// unless session is already returned immediately).
+  /// Registers a new user with display_name, email, password, and payment mobile/UPI.
+  /// Mobile & UPI are NEVER sent to Supabase SMS; they are stored FLE-encrypted in Backend DB.
   Future<bool> signUpWithEmail({
     required String displayName,
     required String email,
     required String password,
-    String? phone,
+    required String phone,
+    String? upiId,
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final cleanName = AuthValidators.normalizeDisplayName(displayName);
       final cleanEmail = AuthValidators.normalizeEmail(email);
-      final cleanPhone =
-          phone != null ? AuthValidators.normalizePhoneE164(phone) : '';
+      final cleanPhone = AuthValidators.normalizePhoneE164(phone);
+      final cleanUpi = upiId?.trim();
 
       final res = await _authRepository.signUpWithEmail(
         displayName: cleanName,
@@ -413,14 +393,10 @@ class AuthNotifier extends Notifier<AppAuthState> {
         await _applySupabaseSession(
           session,
           preferredDisplayName: cleanName,
+          phoneE164ToSync: cleanPhone.isNotEmpty ? cleanPhone : null,
+          upiIdToSync:
+              (cleanUpi != null && cleanUpi.isNotEmpty) ? cleanUpi : null,
         );
-        if (cleanPhone.isNotEmpty) {
-          await requestPhoneVerification(
-            phone: cleanPhone,
-            fromSignup: true,
-          );
-          return true;
-        }
         return true;
       }
 
@@ -430,7 +406,9 @@ class AuthNotifier extends Notifier<AppAuthState> {
           kind: OtpFlowKind.signupEmail,
           email: cleanEmail,
           displayName: cleanName,
-          pendingPhoneAfterEmail: cleanPhone.isNotEmpty ? cleanPhone : null,
+          pendingPhoneToSync: cleanPhone.isNotEmpty ? cleanPhone : null,
+          pendingUpiToSync:
+              (cleanUpi != null && cleanUpi.isNotEmpty) ? cleanUpi : null,
         ),
       );
       return true;
@@ -472,62 +450,6 @@ class AuthNotifier extends Notifier<AppAuthState> {
     }
   }
 
-  /// Sends a passwordless 6-digit SMS OTP for login.
-  Future<bool> sendPhoneLoginOtp({required String phone}) async {
-    state = state.copyWith(isLoading: true, clearError: true);
-    try {
-      final cleanPhone = AuthValidators.normalizePhoneE164(phone);
-      await _authRepository.sendPhoneOtp(phone: cleanPhone);
-      state = state.copyWith(
-        isLoading: false,
-        pendingOtp: PendingOtpContext(
-          kind: OtpFlowKind.loginPhone,
-          phone: cleanPhone,
-        ),
-      );
-      return true;
-    } on Failure catch (f) {
-      state = state.copyWith(isLoading: false, errorMessage: f.message);
-      return false;
-    } on Object catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        errorMessage: 'Could not send SMS code: $e',
-      );
-      return false;
-    }
-  }
-
-  /// Initiates SMS OTP verification to bind/verify a phone number on the current account.
-  Future<bool> requestPhoneVerification({
-    required String phone,
-    bool fromSignup = false,
-  }) async {
-    state = state.copyWith(isLoading: true, clearError: true);
-    try {
-      final cleanPhone = AuthValidators.normalizePhoneE164(phone);
-      await _authRepository.requestPhoneVerification(phone: cleanPhone);
-      state = state.copyWith(
-        isLoading: false,
-        pendingOtp: PendingOtpContext(
-          kind: fromSignup ? OtpFlowKind.signupPhone : OtpFlowKind.linkPhone,
-          phone: cleanPhone,
-          displayName: state.user?.displayName,
-        ),
-      );
-      return true;
-    } on Failure catch (f) {
-      state = state.copyWith(isLoading: false, errorMessage: f.message);
-      return false;
-    } on Object catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        errorMessage: 'Could not send phone verification code: $e',
-      );
-      return false;
-    }
-  }
-
   /// Sends a password recovery Email OTP.
   Future<bool> sendPasswordResetOtp({required String email}) async {
     state = state.copyWith(isLoading: true, clearError: true);
@@ -554,8 +476,8 @@ class AuthNotifier extends Notifier<AppAuthState> {
     }
   }
 
-  /// Verifies the active OTP token.
-  /// Returns `'done'`, `'next_phone'`, `'reset_password'`, or `null` on error.
+  /// Verifies the active Email OTP token.
+  /// Returns `'done'`, `'reset_password'`, or `null` on error.
   Future<String?> verifyPendingOtp({required String token}) async {
     final pending = state.pendingOtp;
     if (pending == null) {
@@ -568,15 +490,12 @@ class AuthNotifier extends Notifier<AppAuthState> {
         OtpFlowKind.signupEmail => supa.OtpType.signup,
         OtpFlowKind.loginEmail => supa.OtpType.email,
         OtpFlowKind.passwordRecovery => supa.OtpType.recovery,
-        OtpFlowKind.loginPhone => supa.OtpType.sms,
-        OtpFlowKind.signupPhone || OtpFlowKind.linkPhone => supa.OtpType.phoneChange,
       };
 
       final res = await _authRepository.verifyOtp(
         type: otpType,
         token: token.trim(),
         email: pending.email,
-        phone: pending.phone,
       );
 
       final session = res.session ?? _authRepository.currentSession;
@@ -584,28 +503,14 @@ class AuthNotifier extends Notifier<AppAuthState> {
         await _applySupabaseSession(
           session,
           preferredDisplayName: pending.displayName,
-          verifiedPhoneE164: pending.isPhoneStep ? pending.phone : null,
+          phoneE164ToSync: pending.pendingPhoneToSync,
+          upiIdToSync: pending.pendingUpiToSync,
         );
       }
 
       if (pending.kind == OtpFlowKind.passwordRecovery) {
         state = state.copyWith(isLoading: false);
         return 'reset_password';
-      }
-
-      if (pending.kind == OtpFlowKind.signupEmail &&
-          pending.pendingPhoneAfterEmail != null &&
-          pending.pendingPhoneAfterEmail!.isNotEmpty) {
-        final sent = await requestPhoneVerification(
-          phone: pending.pendingPhoneAfterEmail!,
-          fromSignup: true,
-        );
-        if (sent) {
-          return 'next_phone';
-        }
-        // Keep session authenticated even if SMS provider isn't active yet,
-        // and let user see the SMS send error or continue to Home.
-        return null;
       }
 
       state = state.copyWith(isLoading: false, clearPendingOtp: true);
@@ -622,7 +527,7 @@ class AuthNotifier extends Notifier<AppAuthState> {
     }
   }
 
-  /// Resends the OTP for the active verification step.
+  /// Resends the Email OTP for the active verification step.
   Future<bool> resendPendingOtp() async {
     final pending = state.pendingOtp;
     if (pending == null) {
@@ -638,14 +543,9 @@ class AuthNotifier extends Notifier<AppAuthState> {
             email: pending.email,
           );
         case OtpFlowKind.loginEmail:
-          await _authRepository.sendEmailOtp(email: pending.email!);
-        case OtpFlowKind.loginPhone:
-          await _authRepository.sendPhoneOtp(phone: pending.phone!);
-        case OtpFlowKind.signupPhone:
-        case OtpFlowKind.linkPhone:
-          await _authRepository.requestPhoneVerification(phone: pending.phone!);
+          await _authRepository.sendEmailOtp(email: pending.email);
         case OtpFlowKind.passwordRecovery:
-          await _authRepository.sendPasswordResetOtp(email: pending.email!);
+          await _authRepository.sendPasswordResetOtp(email: pending.email);
       }
       state = state.copyWith(isLoading: false);
       return true;
@@ -656,6 +556,46 @@ class AuthNotifier extends Notifier<AppAuthState> {
       state = state.copyWith(
         isLoading: false,
         errorMessage: 'Could not resend code: $e',
+      );
+      return false;
+    }
+  }
+
+  /// Updates the user's payment mobile number directly in Backend FLE DB (no SMS).
+  Future<bool> savePaymentMobileNumber({required String phone}) async {
+    final user = state.user;
+    if (user == null) {
+      return false;
+    }
+
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final cleanPhone = AuthValidators.normalizePhoneE164(phone);
+      final profile = await _authRepository.syncUserProfile(
+        displayName: user.displayName.isNotEmpty
+            ? user.displayName
+            : 'Spliqo User',
+        phoneNumber: cleanPhone,
+      );
+      if (profile != null) {
+        state = state.copyWith(
+          isLoading: false,
+          user: user.copyWith(
+            hasPhoneNumber: (profile['has_phone_number'] as bool?) ?? true,
+            maskedPhone: profile['masked_phone_number'] as String?,
+          ),
+        );
+      } else {
+        state = state.copyWith(isLoading: false);
+      }
+      return true;
+    } on Failure catch (f) {
+      state = state.copyWith(isLoading: false, errorMessage: f.message);
+      return false;
+    } on Object catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Could not save mobile number: $e',
       );
       return false;
     }
@@ -734,10 +674,6 @@ class AuthNotifier extends Notifier<AppAuthState> {
         errorMessage: 'Could not sync display name: $e',
       );
     }
-  }
-
-  void skipPendingPhoneVerification() {
-    state = state.copyWith(clearPendingOtp: true, clearError: true);
   }
 
   /// Clears stored credentials and signs out of Supabase & Google.

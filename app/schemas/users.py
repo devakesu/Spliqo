@@ -7,6 +7,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1F\x7F]")
+_INDIAN_MOBILE_E164_RE = re.compile(r"^\+91[6-9]\d{9}$")
 _E164_PHONE_RE = re.compile(r"^\+[1-9]\d{6,14}$")
 
 
@@ -19,11 +20,20 @@ def normalize_display_name(raw: str) -> str:
 
 
 def normalize_e164_phone(raw: str) -> str:
-    """Canonicalize and strictly validate an E.164 phone number."""
+    """Canonicalize and validate an Indian (+91 + 10 digits) or E.164 mobile number."""
     compact = re.sub(r"[\s\-()]+", "", unicodedata.normalize("NFC", raw).strip())
+    if re.fullmatch(r"[6-9]\d{9}", compact):
+        compact = f"+91{compact}"
+    elif re.fullmatch(r"91[6-9]\d{9}", compact):
+        compact = f"+{compact}"
+
+    if compact.startswith("+91") and not _INDIAN_MOBILE_E164_RE.match(compact):
+        raise ValueError(
+            "Indian mobile number must be +91 followed by 10 digits starting with 6-9.",
+        )
     if not _E164_PHONE_RE.match(compact):
         raise ValueError(
-            "Phone number must be in valid E.164 format (e.g. +919876543210).",
+            "Phone number must be a valid 10-digit Indian mobile (+91) or E.164 number.",
         )
     return compact
 

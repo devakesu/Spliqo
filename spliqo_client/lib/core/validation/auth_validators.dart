@@ -74,7 +74,10 @@ abstract final class AuthValidators {
     r'^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$',
   );
   static final RegExp _e164Regex = RegExp(r'^\+[1-9]\d{6,14}$');
+  static final RegExp _indianMobileE164Regex = RegExp(r'^\+91[6-9]\d{9}$');
   static final RegExp _indianTenDigitRegex = RegExp(r'^[6-9]\d{9}$');
+  static final RegExp _upiRegex =
+      RegExp(r'^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$');
   static final RegExp _uppercaseRegex = RegExp('[A-Z]');
   static final RegExp _lowercaseRegex = RegExp('[a-z]');
   static final RegExp _digitRegex = RegExp('[0-9]');
@@ -128,10 +131,27 @@ abstract final class AuthValidators {
   static String? validatePhone(String? value, {bool required = true}) {
     final normalized = normalizePhoneE164(value ?? '');
     if (normalized.isEmpty) {
-      return required ? 'Phone number is required.' : null;
+      return required ? 'Mobile number is required.' : null;
+    }
+    if (normalized.startsWith('+91')) {
+      if (!_indianMobileE164Regex.hasMatch(normalized)) {
+        return 'Enter a valid 10-digit Indian mobile number (starts with 6–9).';
+      }
+      return null;
     }
     if (!_e164Regex.hasMatch(normalized)) {
-      return 'Enter a valid phone number with country code (e.g. +919876543210).';
+      return 'Enter a valid 10-digit mobile number.';
+    }
+    return null;
+  }
+
+  static String? validateUpiId(String? value, {bool required = false}) {
+    final clean = (value ?? '').trim();
+    if (clean.isEmpty) {
+      return required ? 'UPI ID is required.' : null;
+    }
+    if (!_upiRegex.hasMatch(clean)) {
+      return 'Enter a valid UPI ID (e.g. name@okaxis).';
     }
     return null;
   }

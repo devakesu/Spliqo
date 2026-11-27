@@ -13,10 +13,9 @@ import 'package:spliqo/core/validation/auth_validators.dart';
 import 'package:spliqo/presentation/widgets/auth_widgets.dart';
 import 'package:spliqo/state/auth_provider.dart';
 
-/// Unified, animated 6-digit OTP verification screen handling:
-/// - Email signup confirmation -> Phone SMS verification (2-step)
-/// - Passwordless Email OTP login & Phone SMS OTP login
-/// - Phone verification from Profile
+/// Animated 6-digit Email OTP verification screen handling:
+/// - Email signup confirmation (then syncs encrypted mobile & UPI to DB)
+/// - Passwordless Email OTP login
 /// - Password Recovery OTP + new password step
 class OtpVerificationScreen extends ConsumerStatefulWidget {
   const new({
@@ -100,9 +99,6 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
 
     if (result == 'done') {
       _navigateAfterAuth();
-    } else if (result == 'next_phone') {
-      _otpController.clear();
-      _startCooldown();
     } else if (result == 'reset_password') {
       setState(() => _inPasswordResetStep = true);
     }
@@ -174,14 +170,6 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
       );
     }
 
-    final isTwoStepSignup = pending?.kind == OtpFlowKind.signupEmail &&
-            (pending?.pendingPhoneAfterEmail?.isNotEmpty ?? false) ||
-        pending?.kind == OtpFlowKind.signupPhone;
-    final isPhoneStep = pending?.isPhoneStep ?? false;
-    final targetDisplay = isPhoneStep
-        ? (pending?.phone ?? '')
-        : (pending?.email ?? '');
-
     return AuthScaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -203,11 +191,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                 authState: authState,
                 theme: theme,
                 isDark: isDark,
-                isTwoStepSignup: isTwoStepSignup,
-                isPhoneStep: isPhoneStep,
-                targetDisplay: targetDisplay,
-                canSkipPhone: pending?.kind == OtpFlowKind.signupPhone &&
-                    authState.isAuthenticated,
+                email: pending?.email ?? '',
               ),
       ),
     );
@@ -217,10 +201,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
     required AppAuthState authState,
     required ThemeData theme,
     required bool isDark,
-    required bool isTwoStepSignup,
-    required bool isPhoneStep,
-    required String targetDisplay,
-    required bool canSkipPhone,
+    required String email,
   }) {
     final otpDigits = _otpController.text;
 
@@ -228,10 +209,6 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
       key: ValueKey('otp_step_${authState.pendingOtp?.kind}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (isTwoStepSignup) ...[
-          _VerificationStepIndicator(isPhoneStep: isPhoneStep),
-          const SizedBox(height: AppSpacing.lg),
-        ],
         Center(
           child: Container(
             width: 68,
@@ -242,10 +219,8 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                   : AppColors.radiantVioletSoft,
               borderRadius: AppRadius.roundedXl,
             ),
-            child: Icon(
-              isPhoneStep
-                  ? Icons.sms_outlined
-                  : Icons.mark_email_read_outlined,
+            child: const Icon(
+              Icons.mark_email_read_outlined,
               size: 32,
               color: AppColors.radiantViolet,
             ),
@@ -253,7 +228,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
-          isPhoneStep ? 'Verify phone number' : AppStrings.verifyOtpTitle,
+          AppStrings.verifyOtpTitle,
           textAlign: TextAlign.center,
           style: AppTypography.displayMedium.copyWith(
             fontWeight: FontWeight.w800,
@@ -261,7 +236,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          '${isPhoneStep ? AppStrings.verifyPhoneOtpSubtitle : AppStrings.verifyEmailOtpSubtitle}\n$targetDisplay',
+          '${AppStrings.verifyEmailOtpSubtitle}\n$email',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyMedium?.copyWith(
             color: isDark
@@ -286,8 +261,6 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AuthErrorBanner(message: authState.errorMessage),
-
-              // Accessible single TextField driving 6 animated visual PIN boxes
               GestureDetector(
                 onTap: _otpFocusNode.requestFocus,
                 child: Stack(
@@ -362,7 +335,6 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                   ],
                 ),
               ),
-
               const SizedBox(height: AppSpacing.lg),
               AuthPrimaryButton(
                 label: 'Verify code',
@@ -392,28 +364,6 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                         ),
                       ),
               ),
-              if (canSkipPhone) ...[
-                const SizedBox(height: AppSpacing.xs),
-                TextButton(
-                  onPressed: authState.isLoading
-                      ? null
-                      : () {
-                          ref
-                              .read(authNotifierProvider.notifier)
-                              .skipPendingPhoneVerification();
-                          _navigateAfterAuth();
-                        },
-                  child: Text(
-                    'Verify phone later in Profile',
-                    style: AppTypography.bodySmall.copyWith(
-                      color: isDark
-                          ? AppColors.textSecondaryDark
-                          : AppColors.textSecondaryLight,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
             ],
           ),
         ),
@@ -506,93 +456,6 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                 ),
               ],
             ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _VerificationStepIndicator extends StatelessWidget {
-  const new({required this.isPhoneStep});
-
-  final bool isPhoneStep;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        _StepBadge(
-          step: '1',
-          label: 'Email',
-          active: !isPhoneStep,
-          completed: isPhoneStep,
-        ),
-        Container(
-          width: 28,
-          height: 2,
-          margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-          color: isPhoneStep ? AppColors.mintFresh : const Color(0xFFCBD5E1),
-        ),
-        _StepBadge(
-          step: '2',
-          label: 'Phone',
-          active: isPhoneStep,
-          completed: false,
-        ),
-      ],
-    );
-  }
-}
-
-class _StepBadge extends StatelessWidget {
-  const new({
-    required this.step,
-    required this.label,
-    required this.active,
-    required this.completed,
-  });
-
-  final String step;
-  final String label;
-  final bool active;
-  final bool completed;
-
-  @override
-  Widget build(BuildContext context) {
-    final bg = completed
-        ? AppColors.mintFresh
-        : active
-            ? AppColors.radiantViolet
-            : const Color(0xFFE2E8F0);
-    final fg = (completed || active) ? Colors.white : AppColors.textSecondaryLight;
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          width: 24,
-          height: 24,
-          decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-          child: Center(
-            child: completed
-                ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
-                : Text(
-                    step,
-                    style: AppTypography.labelSmall.copyWith(
-                      color: fg,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          label,
-          style: AppTypography.labelMedium.copyWith(
-            fontWeight: active ? FontWeight.w700 : FontWeight.w500,
           ),
         ),
       ],

@@ -12,10 +12,10 @@ import 'package:spliqo/core/validation/auth_validators.dart';
 import 'package:spliqo/presentation/widgets/auth_widgets.dart';
 import 'package:spliqo/state/auth_provider.dart';
 
-enum _LoginMode { password, emailOtp, phoneOtp }
+enum _LoginMode { password, emailOtp }
 
 /// Aesthetic animated Login screen supporting Email+Password, Email OTP,
-/// Phone SMS OTP, Password Recovery, and native Google Sign-In.
+/// Password Recovery, and native Google Sign-In.
 class LoginScreen extends ConsumerStatefulWidget {
   const new({
     super.key,
@@ -33,7 +33,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _phoneController = TextEditingController();
 
   _LoginMode _mode = _LoginMode.password;
   bool _obscurePassword = true;
@@ -85,7 +84,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     _entranceController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
-    _phoneController.dispose();
     super.dispose();
   }
 
@@ -121,14 +119,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       case _LoginMode.emailOtp:
         final sent = await notifier.sendEmailLoginOtp(
           email: _emailController.text,
-        );
-        if (sent && mounted) {
-          _openVerifyOtp();
-        }
-
-      case _LoginMode.phoneOtp:
-        final sent = await notifier.sendPhoneLoginOtp(
-          phone: _phoneController.text,
         );
         if (sent && mounted) {
           _openVerifyOtp();
@@ -336,7 +326,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                         label: switch (_mode) {
                           _LoginMode.password => 'Sign in',
                           _LoginMode.emailOtp => 'Send email code',
-                          _LoginMode.phoneOtp => 'Send SMS code',
                         },
                         isLoading: authState.isLoading && !_googleLoading,
                         onPressed: busy ? null : _submit,
@@ -478,28 +467,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             ),
           ],
         );
-
-      case _LoginMode.phoneOtp:
-        return Column(
-          key: const ValueKey('phone_otp_mode'),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextFormField(
-              controller: _phoneController,
-              keyboardType: TextInputType.phone,
-              textInputAction: TextInputAction.done,
-              autofillHints: const [AutofillHints.telephoneNumber],
-              onFieldSubmitted: (_) => _submit(),
-              decoration: const InputDecoration(
-                labelText: 'Phone number',
-                hintText: '+91 98765 43210',
-                helperText: '10-digit Indian mobile or E.164 with country code.',
-                prefixIcon: Icon(Icons.phone_android_rounded),
-              ),
-              validator: AuthValidators.validatePhone,
-            ),
-          ],
-        );
     }
   }
 }
@@ -522,8 +489,7 @@ class _LoginModeSelector extends StatelessWidget {
 
     final alignment = switch (mode) {
       _LoginMode.password => Alignment.centerLeft,
-      _LoginMode.emailOtp => Alignment.center,
-      _LoginMode.phoneOtp => Alignment.centerRight,
+      _LoginMode.emailOtp => Alignment.centerRight,
     };
 
     return Container(
@@ -540,7 +506,7 @@ class _LoginModeSelector extends StatelessWidget {
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
             child: FractionallySizedBox(
-              widthFactor: 1 / 3,
+              widthFactor: 0.5,
               heightFactor: 1,
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -562,11 +528,6 @@ class _LoginModeSelector extends StatelessWidget {
                 label: 'Email OTP',
                 selected: mode == _LoginMode.emailOtp,
                 onTap: () => onChanged(_LoginMode.emailOtp),
-              ),
-              _ModeTab(
-                label: 'Phone OTP',
-                selected: mode == _LoginMode.phoneOtp,
-                onTap: () => onChanged(_LoginMode.phoneOtp),
               ),
             ],
           ),

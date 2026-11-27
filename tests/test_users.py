@@ -31,7 +31,7 @@ def _make_auth_header(user_id: str) -> dict[str, str]:
 
 
 def test_update_profile_request_normalizes_and_validates() -> None:
-    """Validates NFC normalization, control-char stripping, and E.164 phone parsing."""
+    """Validates NFC normalization, control-char stripping, and Indian/E.164 phone parsing."""
     req = UpdateProfileRequest(
         display_name="  Priya\x00 Sharma  ",
         phone_number="+91 98765-43210",
@@ -39,8 +39,14 @@ def test_update_profile_request_normalizes_and_validates() -> None:
     assert req.display_name == "Priya Sharma"
     assert req.phone_number == "+919876543210"
 
-    with pytest.raises(ValueError, match="E.164"):
-        UpdateProfileRequest(display_name="Priya", phone_number="9876543210")
+    req_ten_digits = UpdateProfileRequest(
+        display_name="Priya",
+        phone_number="9876543210",
+    )
+    assert req_ten_digits.phone_number == "+919876543210"
+
+    with pytest.raises(ValueError, match="Indian mobile"):
+        UpdateProfileRequest(display_name="Priya", phone_number="+911234567890")
 
     with pytest.raises(ValueError):
         UpdateProfileRequest(display_name="   ")

@@ -40,7 +40,8 @@ class FakeAuthRepository extends AuthRepository {
   bool signedOut = false;
   String? lastEmail;
   String? lastDisplayName;
-  String? lastPhone;
+  String? lastSyncedPhone;
+  String? lastSavedUpi;
   OtpType? lastOtpType;
   String? lastOtpToken;
 
@@ -64,41 +65,29 @@ class FakeAuthRepository extends AuthRepository {
   }) async {
     lastDisplayName = displayName;
     lastEmail = email;
-    // Simulate email confirmation required (no session until OTP verified)
     return AuthResponse(
       user: _buildUser(userId: 'user-new-1', email: email),
     );
   }
 
   @override
-  Future<UserResponse> requestPhoneVerification({required String phone}) async {
-    lastPhone = phone;
-    return UserResponse.fromJson({'id': 'user-new-1', 'phone': phone});
-  }
-
-  @override
   Future<AuthResponse> verifyOtp({
     required OtpType type,
     required String token,
-    String? email,
-    String? phone,
+    required String email,
   }) async {
     lastOtpType = type;
     lastOtpToken = token;
     return AuthResponse(
       session: _buildSession(
         userId: 'user-new-1',
-        email: email ?? 'priya@spliqo.app',
-        phone: phone,
+        email: email,
         emailConfirmed: true,
-        phoneConfirmed: phone != null,
       ),
       user: _buildUser(
         userId: 'user-new-1',
-        email: email ?? 'priya@spliqo.app',
-        phone: phone,
+        email: email,
         emailConfirmed: true,
-        phoneConfirmed: phone != null,
       ),
     );
   }
@@ -127,12 +116,18 @@ class FakeAuthRepository extends AuthRepository {
     required String displayName,
     String? phoneNumber,
   }) async {
+    lastSyncedPhone = phoneNumber;
     return {
       'id': 'user-new-1',
       'display_name': displayName,
       'has_phone_number': phoneNumber != null,
       'masked_phone_number': phoneNumber != null ? '+91••••••3210' : null,
     };
+  }
+
+  @override
+  Future<void> savePayoutUpi({required String upiId}) async {
+    lastSavedUpi = upiId;
   }
 
   @override
@@ -143,31 +138,26 @@ class FakeAuthRepository extends AuthRepository {
   static User _buildUser({
     required String userId,
     required String email,
-    String? phone,
     String? displayName,
     bool emailConfirmed = false,
-    bool phoneConfirmed = false,
   }) {
     return User(
       id: userId,
       appMetadata: const {'provider': 'email'},
-      userMetadata: displayName != null ? {'display_name': displayName} : const {},
+      userMetadata:
+          displayName != null ? {'display_name': displayName} : const {},
       aud: 'authenticated',
       createdAt: '2026-01-01T00:00:00Z',
       email: email,
-      phone: phone ?? '',
       emailConfirmedAt: emailConfirmed ? '2026-01-01T00:00:00Z' : null,
-      phoneConfirmedAt: phoneConfirmed ? '2026-01-01T00:00:00Z' : null,
     );
   }
 
   static Session _buildSession({
     required String userId,
     required String email,
-    String? phone,
     String? displayName,
     bool emailConfirmed = false,
-    bool phoneConfirmed = false,
   }) {
     return Session(
       accessToken: 'jwt-access-token-$userId',
@@ -175,10 +165,8 @@ class FakeAuthRepository extends AuthRepository {
       user: _buildUser(
         userId: userId,
         email: email,
-        phone: phone,
         displayName: displayName,
         emailConfirmed: emailConfirmed,
-        phoneConfirmed: phoneConfirmed,
       ),
     );
   }
@@ -194,13 +182,18 @@ void main() {
       expect(AuthValidators.validatePassword('Spliqo@2026!'), isNull);
     });
 
-    test('normalizes 10-digit Indian phone numbers to E.164', () {
+    test('validates 10-digit Indian mobile numbers and UPI VPAs', () {
       expect(
         AuthValidators.normalizePhoneE164('98765 43210'),
         equals('+919876543210'),
       );
-      expect(AuthValidators.validatePhone('9876543210'), isNull);
+      expect(AuthValidators.validatePhone('+919876543210'), isNull);
+      expect(AuthValidators.validatePhone('+911234567890'), isNotNull);
       expect(AuthValidators.validatePhone('12345'), isNotNull);
+
+      expect(AuthValidators.validateUpiId('priya@okaxis'), isNull);
+      expect(AuthValidators.validateUpiId('invalid-upi'), isNotNull);
+      expect(AuthValidators.validateUpiId(''), isNull);
     });
   });
 
@@ -258,7 +251,8 @@ void main() {
       expect(await secureStorageService.getAuthToken(), isNull);
     });
 
-    test('handles signup -> email OTP -> phone OTP two-step verification',
+    test(
+        'handles signup -> email OTP -> FLE encrypted mobile & UPI sync without SMS',
         () async {
       final container = ProviderContainer(
         overrides: [
@@ -276,34 +270,28 @@ void main() {
         displayName: 'Priya',
         email: 'priya@spliqo.app',
         password: 'Spliqo@2026!',
-        phone: '9876543210',
+        phone: '+919876543210',
+        upiId: 'priya@okaxis',
       );
       expect(started, isTrue);
 
       var state = container.read(authNotifierProvider);
       expect(state.pendingOtp?.kind, equals(OtpFlowKind.signupEmail));
-      expect(
-        state.pendingOtp?.pendingPhoneAfterEmail,
-        equals('+919876543210'),
-      );
+      expect(state.pendingOtp?.pendingPhoneToSync, equals('+919876543210'));
+      expect(state.pendingOtp?.pendingUpiToSync, equals('priya@okaxis'));
 
-      // Step 1: verify email OTP -> advances to phone OTP
-      final step1 = await notifier.verifyPendingOtp(token: '123456');
-      expect(step1, equals('next_phone'));
+      // Verify Email OTP -> syncs mobile & UPI to encrypted backend DB
+      final outcome = await notifier.verifyPendingOtp(token: '123456');
+      expect(outcome, equals('done'));
       expect(fakeRepo.lastOtpType, equals(OtpType.signup));
-      expect(fakeRepo.lastPhone, equals('+919876543210'));
-
-      state = container.read(authNotifierProvider);
-      expect(state.pendingOtp?.kind, equals(OtpFlowKind.signupPhone));
-
-      // Step 2: verify phone OTP -> completes
-      final step2 = await notifier.verifyPendingOtp(token: '654321');
-      expect(step2, equals('done'));
-      expect(fakeRepo.lastOtpType, equals(OtpType.phoneChange));
+      expect(fakeRepo.lastSyncedPhone, equals('+919876543210'));
+      expect(fakeRepo.lastSavedUpi, equals('priya@okaxis'));
+      expect(await secureStorageService.getHostPayoutUpi(), equals('priya@okaxis'));
 
       state = container.read(authNotifierProvider);
       expect(state.isAuthenticated, isTrue);
       expect(state.user?.displayName, equals('Priya'));
+      expect(state.user?.hasPhoneNumber, isTrue);
       expect(state.user?.maskedPhone, equals('+91••••••3210'));
     });
 

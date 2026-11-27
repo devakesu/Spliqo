@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
@@ -12,9 +13,11 @@ import 'package:spliqo/core/validation/auth_validators.dart';
 import 'package:spliqo/presentation/widgets/auth_widgets.dart';
 import 'package:spliqo/state/auth_provider.dart';
 
-/// Aesthetic animated Sign Up screen covering all DB user fields:
-/// `public.user_profiles` (`display_name`, FLE-encrypted `phone_number`) +
-/// `auth.users` (`email`, `password`, email & phone OTP verification) + Google.
+/// Aesthetic animated Sign Up screen covering DB user fields:
+/// - `auth.users` (`email`, `password`, email OTP verification)
+/// - `public.user_profiles` (`display_name`, FLE-encrypted payment `phone_number`)
+/// - `public.user_payout_profiles` (optional FLE-encrypted `upi_id`)
+/// - Native Google Sign-In
 class SignupScreen extends ConsumerStatefulWidget {
   const new({
     super.key,
@@ -33,6 +36,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _upiController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
@@ -96,6 +100,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
     _nameController.dispose();
     _emailController.dispose();
     _phoneController.dispose();
+    _upiController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
@@ -110,7 +115,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
           displayName: _nameController.text,
           email: _emailController.text,
           password: _passwordController.text,
-          phone: _phoneController.text,
+          phone: '+91${_phoneController.text.trim()}',
+          upiId: _upiController.text,
         );
 
     if (!ok || !mounted) {
@@ -257,16 +263,42 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
                       const SizedBox(height: AppSpacing.md),
                       TextFormField(
                         controller: _phoneController,
-                        keyboardType: TextInputType.phone,
+                        keyboardType: TextInputType.number,
                         textInputAction: TextInputAction.next,
-                        autofillHints: const [AutofillHints.telephoneNumber],
+                        maxLength: 10,
+                        autofillHints: const [
+                          AutofillHints.telephoneNumberNational,
+                        ],
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(10),
+                        ],
                         decoration: const InputDecoration(
-                          labelText: 'Phone number (verified via SMS OTP)',
-                          hintText: '+91 98765 43210',
-                          helperText: 'Encrypted at rest with hardware-backed KMS.',
+                          labelText: 'Mobile number (India)',
+                          prefixText: '+91 ',
+                          hintText: '9876543210',
+                          helperText:
+                              'Encrypted in DB for payments only — no SMS sent.',
                           prefixIcon: Icon(Icons.phone_android_rounded),
+                          counterText: '',
                         ),
-                        validator: AuthValidators.validatePhone,
+                        validator: (v) =>
+                            AuthValidators.validatePhone('+91${(v ?? '').trim()}'),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      TextFormField(
+                        controller: _upiController,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'UPI ID (Optional)',
+                          hintText: 'yourname@okaxis',
+                          helperText:
+                              'Encrypted at rest for receiving split settlements.',
+                          prefixIcon:
+                              Icon(Icons.account_balance_wallet_outlined),
+                        ),
+                        validator: AuthValidators.validateUpiId,
                       ),
                       const SizedBox(height: AppSpacing.md),
                       TextFormField(

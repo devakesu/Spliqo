@@ -28,7 +28,7 @@ void main() {
   });
 
   group('Auth UI & Router Guard Tests', () {
-    testWidgets('LoginScreen renders modes and Google Sign-In button',
+    testWidgets('LoginScreen renders Password/Email OTP modes and Google Sign-In',
         (tester) async {
       await tester.pumpWidget(
         ProviderScope(
@@ -45,16 +45,17 @@ void main() {
       expect(find.text(AppStrings.loginTitle), findsOneWidget);
       expect(find.text('Password'), findsNWidgets(2));
       expect(find.text('Email OTP'), findsOneWidget);
-      expect(find.text('Phone OTP'), findsOneWidget);
+      expect(find.text('Phone OTP'), findsNothing);
       expect(find.text(AppStrings.continueWithGoogle), findsOneWidget);
 
-      // Switch to Phone OTP tab
-      await tester.tap(find.text('Phone OTP'));
+      // Switch to Email OTP tab
+      await tester.tap(find.text('Email OTP'));
       await tester.pumpAndSettle();
-      expect(find.text('Send SMS code'), findsOneWidget);
+      expect(find.text('Send email code'), findsOneWidget);
     });
 
-    testWidgets('SignupScreen renders all DB fields and password meter',
+    testWidgets(
+        'SignupScreen renders +91 mobile, optional UPI ID, and password meter',
         (tester) async {
       await tester.pumpWidget(
         ProviderScope(
@@ -70,7 +71,8 @@ void main() {
 
       expect(find.text('Display name'), findsOneWidget);
       expect(find.text('Email address'), findsOneWidget);
-      expect(find.text('Phone number (verified via SMS OTP)'), findsOneWidget);
+      expect(find.text('Mobile number (India)'), findsOneWidget);
+      expect(find.text('UPI ID (Optional)'), findsOneWidget);
       expect(find.text('Password'), findsOneWidget);
       expect(find.text('Confirm password'), findsOneWidget);
       expect(find.text(AppStrings.signUpWithGoogle), findsOneWidget);
@@ -95,14 +97,11 @@ void main() {
         ),
       );
 
-      // Splash displays initially
       expect(find.text(AppStrings.appName), findsOneWidget);
 
-      // Wait for Splash minimumDuration (1700ms) + transition
       await tester.pump(const Duration(milliseconds: 1800));
       await tester.pumpAndSettle();
 
-      // Should land on LoginScreen, NOT HomeScreen
       expect(find.text(AppStrings.loginTitle), findsOneWidget);
       expect(find.text(AppStrings.startNewSplitCTA), findsNothing);
     });

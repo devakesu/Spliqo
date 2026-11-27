@@ -1,11 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/config/app_config.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
-import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/storage/secure_storage_service.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
@@ -85,7 +84,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
-  Future<void> _promptVerifyPhone() async {
+  Future<void> _promptSavePaymentMobile() async {
     final controller = TextEditingController();
     final formKey = GlobalKey<FormState>();
 
@@ -107,26 +106,34 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Verify phone number',
+                'Payment mobile number',
                 style: Theme.of(sheetCtx).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'We will send a 6-digit SMS code and store your number encrypted via KMS.',
+                'Encrypted at rest via KMS for payment coordination only. No SMS will be sent.',
                 style: Theme.of(sheetCtx).textTheme.bodySmall,
               ),
               const SizedBox(height: AppSpacing.md),
               TextFormField(
                 controller: controller,
-                keyboardType: TextInputType.phone,
+                keyboardType: TextInputType.number,
+                maxLength: 10,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(10),
+                ],
                 decoration: const InputDecoration(
-                  labelText: 'Phone number',
-                  hintText: '+91 98765 43210',
+                  labelText: 'Mobile number (India)',
+                  prefixText: '+91 ',
+                  hintText: '9876543210',
                   prefixIcon: Icon(Icons.phone_android_rounded),
+                  counterText: '',
                 ),
-                validator: AuthValidators.validatePhone,
+                validator: (v) =>
+                    AuthValidators.validatePhone('+91${(v ?? '').trim()}'),
               ),
               const SizedBox(height: AppSpacing.lg),
               ElevatedButton(
@@ -135,7 +142,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     Navigator.of(sheetCtx).pop(true);
                   }
                 },
-                child: const Text('Send SMS Code'),
+                child: const Text('Save Encrypted Mobile'),
               ),
             ],
           ),
@@ -143,21 +150,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ),
     );
 
-    final phone = controller.text;
+    final digits = controller.text.trim();
     controller.dispose();
 
     if (confirmed == true && mounted) {
-      final sent = await ref
+      final saved = await ref
           .read(authNotifierProvider.notifier)
-          .requestPhoneVerification(phone: phone);
-      if (sent && mounted) {
-        unawaited(context.push(AppRoutes.verifyOtp));
-      } else if (mounted) {
+          .savePaymentMobileNumber(phone: '+91$digits');
+      if (mounted) {
         final err = ref.read(authNotifierProvider).errorMessage;
-        if (err != null) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(err)));
-        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              saved
+                  ? 'Payment mobile encrypted & saved.'
+                  : (err ?? 'Could not save mobile number.'),
+            ),
+          ),
+        );
       }
     }
   }
@@ -255,14 +265,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                     label: Text('Email Verified'),
                   ),
-                if (user?.phoneVerified ?? false)
-                  Chip(
+                if (user?.hasPhoneNumber ?? false)
+                  ActionChip(
                     avatar: const Icon(
                       Icons.phone_android_rounded,
                       size: 16,
                       color: AppColors.mintFresh,
                     ),
-                    label: Text(user?.maskedPhone ?? 'Phone Verified'),
+                    label: Text(user?.maskedPhone ?? 'Mobile Saved'),
+                    onPressed: _promptSavePaymentMobile,
                   )
                 else
                   ActionChip(
@@ -271,8 +282,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       size: 16,
                       color: AppColors.radiantViolet,
                     ),
-                    label: const Text('Verify Phone'),
-                    onPressed: _promptVerifyPhone,
+                    label: const Text('Add Payment Mobile'),
+                    onPressed: _promptSavePaymentMobile,
                   ),
               ],
             ),

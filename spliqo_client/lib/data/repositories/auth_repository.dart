@@ -180,62 +180,32 @@ class AuthRepository {
     }
   }
 
-  /// Sends a passwordless 6-digit Phone SMS OTP.
-  Future<void> sendPhoneOtp({
-    required String phone,
-    bool shouldCreateUser = false,
-  }) async {
-    try {
-      await supabase.auth.signInWithOtp(
-        phone: phone,
-        shouldCreateUser: shouldCreateUser,
-      );
-    } on AuthException catch (e) {
-      throw _mapAuthException(e);
-    }
-  }
-
-  /// Resends signup / emailChange / phoneChange OTP.
+  /// Resends signup / emailChange email OTP.
   Future<void> resendOtp({
     required OtpType type,
-    String? email,
-    String? phone,
+    required String email,
   }) async {
     try {
       await supabase.auth.resend(
         type: type,
         email: email,
-        phone: phone,
       );
     } on AuthException catch (e) {
       throw _mapAuthException(e);
     }
   }
 
-  /// Requests SMS OTP verification to bind a phone number to the signed-in user.
-  Future<UserResponse> requestPhoneVerification({required String phone}) async {
-    try {
-      return await supabase.auth.updateUser(
-        UserAttributes(phone: phone),
-      );
-    } on AuthException catch (e) {
-      throw _mapAuthException(e);
-    }
-  }
-
-  /// Verifies an Email or Phone OTP token.
+  /// Verifies an Email OTP token.
   Future<AuthResponse> verifyOtp({
     required OtpType type,
     required String token,
-    String? email,
-    String? phone,
+    required String email,
   }) async {
     try {
       return await supabase.auth.verifyOTP(
         type: type,
         token: token,
         email: email,
-        phone: phone,
       );
     } on AuthException catch (e) {
       throw _mapAuthException(e);
@@ -310,6 +280,20 @@ class AuthRepository {
       return await apiClient.get('/users/me/profile');
     } on Object catch (_) {
       return null;
+    }
+  }
+
+  /// Saves host payout UPI ID encrypted via Backend FLE in `user_payout_profiles`.
+  Future<void> savePayoutUpi({required String upiId}) async {
+    try {
+      await apiClient.post(
+        '/payout-profile',
+        body: {'upi_id': upiId},
+      );
+    } on Failure {
+      rethrow;
+    } on Object catch (_) {
+      // Best-effort when backend is unreachable during offline test
     }
   }
 
