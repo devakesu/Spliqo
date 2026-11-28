@@ -16,17 +16,15 @@ class AuthCanceledException implements Exception {
 /// Abstracts native Google Sign-In so authentication flows can be unit-tested.
 abstract class GoogleAuthClient {
   Future<({String idToken, String? accessToken, String? displayName})?>
-      signIn();
+  signIn();
   Future<void> signOut();
 }
 
 /// Native Google Sign-In v7 implementation using [GoogleSignIn.instance].
 class NativeGoogleAuthClient implements GoogleAuthClient {
-  new({
-    String? webClientId,
-    String? iosClientId,
-  })  : _webClientId = webClientId ?? AppConfig.current.googleWebClientId,
-        _iosClientId = iosClientId ?? AppConfig.current.googleIosClientId;
+  new({String? webClientId, String? iosClientId})
+    : _webClientId = webClientId ?? AppConfig.current.googleWebClientId,
+      _iosClientId = iosClientId ?? AppConfig.current.googleIosClientId;
 
   final String _webClientId;
   final String _iosClientId;
@@ -45,8 +43,7 @@ class NativeGoogleAuthClient implements GoogleAuthClient {
     if (!hasWebId && !hasIosId && !kIsWeb) {
       throw const Failure(
         code: 'google_not_configured',
-        message:
-            'Google Sign-In is not configured yet. Add GOOGLE_WEB_CLIENT_ID and GOOGLE_IOS_CLIENT_ID.',
+        message: 'Google Sign-In is not configured yet. Add GOOGLE_WEB_CLIENT_ID and GOOGLE_IOS_CLIENT_ID.',
       );
     }
 
@@ -58,7 +55,7 @@ class NativeGoogleAuthClient implements GoogleAuthClient {
 
   @override
   Future<({String idToken, String? accessToken, String? displayName})?>
-      signIn() async {
+  signIn() async {
     await _ensureInitialized();
 
     final signIn = GoogleSignIn.instance;
@@ -181,15 +178,9 @@ class AuthRepository {
   }
 
   /// Resends signup / emailChange email OTP.
-  Future<void> resendOtp({
-    required OtpType type,
-    required String email,
-  }) async {
+  Future<void> resendOtp({required OtpType type, required String email}) async {
     try {
-      await supabase.auth.resend(
-        type: type,
-        email: email,
-      );
+      await supabase.auth.resend(type: type, email: email);
     } on AuthException catch (e) {
       throw _mapAuthException(e);
     }
@@ -286,10 +277,7 @@ class AuthRepository {
   /// Saves host payout UPI ID encrypted via Backend FLE in `user_payout_profiles`.
   Future<void> savePayoutUpi({required String upiId}) async {
     try {
-      await apiClient.post(
-        '/payout-profile',
-        body: {'upi_id': upiId},
-      );
+      await apiClient.post('/payout-profile', body: {'upi_id': upiId});
     } on Failure {
       rethrow;
     } on Object catch (_) {
@@ -299,10 +287,7 @@ class AuthRepository {
 
   /// Signs out from Supabase and native Google Sign-In.
   Future<void> signOut() async {
-    await Future.wait([
-      _googleAuthClient.signOut(),
-      supabase.auth.signOut(),
-    ]);
+    await Future.wait([_googleAuthClient.signOut(), supabase.auth.signOut()]);
   }
 
   Failure _mapAuthException(AuthException e, {bool isSignIn = false}) {
@@ -334,30 +319,21 @@ class AuthRepository {
       );
     }
 
-    if (msg.contains('expired') || msg.contains('token has expired')) {
+    if (e.code == 'otp_expired' ||
+        msg.contains('expired') ||
+        msg.contains('token has expired') ||
+        (msg.contains('invalid') &&
+            (msg.contains('otp') || msg.contains('token')))) {
       return const Failure(
-        code: 'otp_expired',
-        message: 'That verification code has expired. Request a new code.',
-      );
-    }
-
-    if (msg.contains('invalid') && msg.contains('otp')) {
-      return const Failure(
-        code: 'invalid_otp',
-        message: 'Invalid verification code. Please check and try again.',
+        code: 'invalid_or_expired_otp',
+        message: 'Invalid verification code or code expired. Please retry or request a new code.',
       );
     }
 
     if (msg.contains('weak_password') || msg.contains('password')) {
-      return Failure(
-        code: 'weak_password',
-        message: e.message,
-      );
+      return Failure(code: 'weak_password', message: e.message);
     }
 
-    return Failure(
-      code: e.code ?? 'auth_error',
-      message: e.message,
-    );
+    return Failure(code: e.code ?? 'auth_error', message: e.message);
   }
 }

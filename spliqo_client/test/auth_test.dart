@@ -16,7 +16,7 @@ class FakeGoogleAuthClient implements GoogleAuthClient {
 
   @override
   Future<({String idToken, String? accessToken, String? displayName})?>
-      signIn() async {
+  signIn() async {
     if (nextError != null) {
       throw nextError!;
     }
@@ -68,6 +68,14 @@ class FakeAuthRepository extends AuthRepository {
     return AuthResponse(
       user: _buildUser(userId: 'user-new-1', email: email),
     );
+  }
+
+  @override
+  Future<void> sendEmailOtp({
+    required String email,
+    bool shouldCreateUser = false,
+  }) async {
+    lastEmail = email;
   }
 
   @override
@@ -144,8 +152,9 @@ class FakeAuthRepository extends AuthRepository {
     return User(
       id: userId,
       appMetadata: const {'provider': 'email'},
-      userMetadata:
-          displayName != null ? {'display_name': displayName} : const {},
+      userMetadata: displayName != null
+          ? {'display_name': displayName}
+          : const {},
       aud: 'authenticated',
       createdAt: '2026-01-01T00:00:00Z',
       email: email,
@@ -174,13 +183,17 @@ class FakeAuthRepository extends AuthRepository {
 
 void main() {
   group('AuthValidators Tests', () {
-    test('enforces strict 10+ char mixed password requirements', () {
-      expect(AuthValidators.validatePassword('short1!A'), isNotNull);
-      expect(AuthValidators.validatePassword('alllowercase1!'), isNotNull);
-      expect(AuthValidators.validatePassword('NoDigitsHere!'), isNotNull);
-      expect(AuthValidators.validatePassword('NoSymbolsHere12'), isNotNull);
-      expect(AuthValidators.validatePassword('Spliqo@2026!'), isNull);
-    });
+    test(
+      'enforces 8+ char mixed password requirements (upper, lower, digit)',
+      () {
+        expect(AuthValidators.validatePassword('Short1A'), isNotNull);
+        expect(AuthValidators.validatePassword('alllowercase1'), isNotNull);
+        expect(AuthValidators.validatePassword('ALLUPPERCASE1'), isNotNull);
+        expect(AuthValidators.validatePassword('NoDigitsHere'), isNotNull);
+        expect(AuthValidators.validatePassword('NoSymbols1'), isNull);
+        expect(AuthValidators.validatePassword('Spliqo@2026!'), isNull);
+      },
+    );
 
     test('validates 10-digit Indian mobile numbers and UPI VPAs', () {
       expect(
@@ -211,24 +224,27 @@ void main() {
       );
     });
 
-    test('remains unauthenticated on cold start when no session exists',
-        () async {
-      final container = ProviderContainer(
-        overrides: [
-          secureStorageServiceProvider
-              .overrideWithValue(secureStorageService),
-          authRepositoryProvider.overrideWithValue(fakeRepo),
-        ],
-      );
-      addTearDown(container.dispose);
+    test(
+      'remains unauthenticated on cold start when no session exists',
+      () async {
+        final container = ProviderContainer(
+          overrides: [
+            secureStorageServiceProvider.overrideWithValue(
+              secureStorageService,
+            ),
+            authRepositoryProvider.overrideWithValue(fakeRepo),
+          ],
+        );
+        addTearDown(container.dispose);
 
-      final notifier = container.read(authNotifierProvider.notifier);
-      await notifier.initAuth();
+        final notifier = container.read(authNotifierProvider.notifier);
+        await notifier.initAuth();
 
-      final authState = container.read(authNotifierProvider);
-      expect(authState.isAuthenticated, isFalse);
-      expect(authState.user, isNull);
-    });
+        final authState = container.read(authNotifierProvider);
+        expect(authState.isAuthenticated, isFalse);
+        expect(authState.user, isNull);
+      },
+    );
 
     test('purges legacy dev-local-offline-token on init', () async {
       await secureStorageService.saveUserId('legacy-id');
@@ -236,8 +252,7 @@ void main() {
 
       final container = ProviderContainer(
         overrides: [
-          secureStorageServiceProvider
-              .overrideWithValue(secureStorageService),
+          secureStorageServiceProvider.overrideWithValue(secureStorageService),
           authRepositoryProvider.overrideWithValue(fakeRepo),
         ],
       );
@@ -251,13 +266,10 @@ void main() {
       expect(await secureStorageService.getAuthToken(), isNull);
     });
 
-    test(
-        'handles signup -> email OTP -> FLE encrypted mobile & UPI sync without SMS',
-        () async {
+    test('handles signup -> email OTP -> FLE encrypted mobile & UPI sync without SMS', () async {
       final container = ProviderContainer(
         overrides: [
-          secureStorageServiceProvider
-              .overrideWithValue(secureStorageService),
+          secureStorageServiceProvider.overrideWithValue(secureStorageService),
           authRepositoryProvider.overrideWithValue(fakeRepo),
         ],
       );
@@ -286,7 +298,10 @@ void main() {
       expect(fakeRepo.lastOtpType, equals(OtpType.signup));
       expect(fakeRepo.lastSyncedPhone, equals('+919876543210'));
       expect(fakeRepo.lastSavedUpi, equals('priya@okaxis'));
-      expect(await secureStorageService.getHostPayoutUpi(), equals('priya@okaxis'));
+      expect(
+        await secureStorageService.getHostPayoutUpi(),
+        equals('priya@okaxis'),
+      );
 
       state = container.read(authNotifierProvider);
       expect(state.isAuthenticated, isTrue);
@@ -298,8 +313,7 @@ void main() {
     test('signs in with Google and clears state on signOut', () async {
       final container = ProviderContainer(
         overrides: [
-          secureStorageServiceProvider
-              .overrideWithValue(secureStorageService),
+          secureStorageServiceProvider.overrideWithValue(secureStorageService),
           authRepositoryProvider.overrideWithValue(fakeRepo),
         ],
       );
@@ -315,6 +329,13 @@ void main() {
       var state = container.read(authNotifierProvider);
       expect(state.isAuthenticated, isTrue);
       expect(state.user?.displayName, equals('Google Diner'));
+      expect(state.needsProfileCompletion, isTrue);
+
+      final completed = await notifier.completeGoogleOnboarding('Priya');
+      expect(completed, isTrue);
+      state = container.read(authNotifierProvider);
+      expect(state.needsProfileCompletion, isFalse);
+      expect(state.user?.displayName, equals('Priya'));
 
       await notifier.signOut();
       state = container.read(authNotifierProvider);
@@ -322,6 +343,122 @@ void main() {
       expect(state.user, isNull);
       expect(fakeRepo.signedOut, isTrue);
       expect(await secureStorageService.getAuthToken(), isNull);
+    });
+
+    test('reopens name confirmation on app restart if exited before confirming, with no false positives after confirming', () async {
+      // 1. New Google user signs in and exits before confirming name.
+      final container1 = ProviderContainer(
+        overrides: [
+          secureStorageServiceProvider.overrideWithValue(secureStorageService),
+          authRepositoryProvider.overrideWithValue(fakeRepo),
+        ],
+      );
+      addTearDown(container1.dispose);
+
+      final notifier1 = container1.read(authNotifierProvider.notifier);
+      await notifier1.initAuth();
+      await notifier1.signInWithGoogle();
+      expect(
+        container1.read(authNotifierProvider).needsProfileCompletion,
+        isTrue,
+      );
+
+      // 2. App restarts (new ProviderContainer reading persisted secure storage).
+      final container2 = ProviderContainer(
+        overrides: [
+          secureStorageServiceProvider.overrideWithValue(secureStorageService),
+          authRepositoryProvider.overrideWithValue(fakeRepo),
+        ],
+      );
+      addTearDown(container2.dispose);
+
+      final notifier2 = container2.read(authNotifierProvider.notifier);
+      await notifier2.initAuth();
+      expect(
+        container2.read(authNotifierProvider).needsProfileCompletion,
+        isTrue,
+      );
+
+      // 3. User confirms their name.
+      await notifier2.completeGoogleOnboarding('Priya');
+      expect(
+        container2.read(authNotifierProvider).needsProfileCompletion,
+        isFalse,
+      );
+
+      // 4. App restarts again -> must NOT re-prompt (no false positive).
+      final container3 = ProviderContainer(
+        overrides: [
+          secureStorageServiceProvider.overrideWithValue(secureStorageService),
+          authRepositoryProvider.overrideWithValue(fakeRepo),
+        ],
+      );
+      addTearDown(container3.dispose);
+
+      final notifier3 = container3.read(authNotifierProvider.notifier);
+      await notifier3.initAuth();
+      expect(
+        container3.read(authNotifierProvider).needsProfileCompletion,
+        isFalse,
+      );
+    });
+
+    test('reopens name confirmation on app restart if exited before confirming, with no false positives after confirming', () async {
+      // 1. New Google user signs in and exits before confirming name.
+      final container1 = ProviderContainer(
+        overrides: [
+          secureStorageServiceProvider.overrideWithValue(secureStorageService),
+          authRepositoryProvider.overrideWithValue(fakeRepo),
+        ],
+      );
+      addTearDown(container1.dispose);
+
+      final notifier1 = container1.read(authNotifierProvider.notifier);
+      await notifier1.initAuth();
+      await notifier1.signInWithGoogle();
+      expect(
+        container1.read(authNotifierProvider).needsProfileCompletion,
+        isTrue,
+      );
+
+      // 2. App restarts (new ProviderContainer reading persisted secure storage).
+      final container2 = ProviderContainer(
+        overrides: [
+          secureStorageServiceProvider.overrideWithValue(secureStorageService),
+          authRepositoryProvider.overrideWithValue(fakeRepo),
+        ],
+      );
+      addTearDown(container2.dispose);
+
+      final notifier2 = container2.read(authNotifierProvider.notifier);
+      await notifier2.initAuth();
+      expect(
+        container2.read(authNotifierProvider).needsProfileCompletion,
+        isTrue,
+      );
+
+      // 3. User confirms their name.
+      await notifier2.completeGoogleOnboarding('Priya');
+      expect(
+        container2.read(authNotifierProvider).needsProfileCompletion,
+        isFalse,
+      );
+
+      // 4. App restarts again -> must NOT re-prompt (no false positive).
+      final container3 = ProviderContainer(
+        overrides: [
+          secureStorageServiceProvider.overrideWithValue(secureStorageService),
+          authRepositoryProvider.overrideWithValue(fakeRepo),
+        ],
+      );
+      addTearDown(container3.dispose);
+
+      final notifier3 = container3.read(authNotifierProvider.notifier);
+      await notifier3.initAuth();
+      expect(
+        container3.read(authNotifierProvider).needsProfileCompletion,
+        isFalse,
+      );
     });
   });
 }

@@ -16,8 +16,9 @@ import 'package:spliqo/presentation/screens/splash_screen.dart';
 import 'package:spliqo/presentation/widgets/main_shell_scaffold.dart';
 import 'package:spliqo/state/auth_provider.dart';
 
-final GlobalKey<NavigatorState> rootNavigatorKey =
-    GlobalKey<NavigatorState>(debugLabel: 'rootNav');
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>(
+  debugLabel: 'rootNav',
+);
 
 /// Centralized GoRouter provider enforcing authenticated access across app routes.
 final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
@@ -40,9 +41,26 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
         return null;
       }
 
-      final isAuthRoute = location == AppRoutes.login ||
+      final isAuthRoute =
+          location == AppRoutes.login ||
           location == AppRoutes.signup ||
           location == AppRoutes.verifyOtp;
+
+      // Handle Supabase OAuth / OTP / Password Reset deep link callback URIs.
+      final isLoginCallback =
+          location == '/login-callback' || state.uri.host == 'login-callback';
+      if (isLoginCallback) {
+        if (!authState.isAuthenticated) {
+          return AppRoutes.login;
+        }
+        if (authState.needsPasswordReset) {
+          return AppRoutes.verifyOtp;
+        }
+        if (authState.needsProfileCompletion) {
+          return AppRoutes.signup;
+        }
+        return AppRoutes.home;
+      }
 
       if (!authState.isAuthenticated) {
         if (isAuthRoute) {
@@ -55,9 +73,29 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
         return '${AppRoutes.login}?next=${Uri.encodeComponent(fullPath)}';
       }
 
+      // Authenticated user: keep on verify-otp during password recovery.
+      if (authState.needsPasswordReset) {
+        if (location == AppRoutes.verifyOtp) {
+          return null;
+        }
+        return AppRoutes.verifyOtp;
+      }
+
       // Authenticated user: allow verify-otp only when linking phone or resetting password.
       if (location == AppRoutes.verifyOtp && authState.pendingOtp != null) {
         return null;
+      }
+
+      // New Google user: keep them on /signup to confirm or edit their display name.
+      if (authState.needsProfileCompletion) {
+        if (location == AppRoutes.signup) {
+          return null;
+        }
+        final next = state.uri.queryParameters['next'];
+        final nextParam = next != null
+            ? '?next=${Uri.encodeComponent(next)}'
+            : '';
+        return '${AppRoutes.signup}$nextParam';
       }
 
       if (isAuthRoute) {
@@ -80,10 +118,7 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
           child: const SplashScreen(),
           transitionDuration: const Duration(milliseconds: 350),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return FadeTransition(
-              opacity: animation,
-              child: child,
-            );
+            return FadeTransition(opacity: animation, child: child);
           },
         ),
       ),
@@ -94,9 +129,7 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.login,
         pageBuilder: (context, state) => CustomTransitionPage<void>(
           key: state.pageKey,
-          child: LoginScreen(
-            redirectTo: state.uri.queryParameters['next'],
-          ),
+          child: LoginScreen(redirectTo: state.uri.queryParameters['next']),
           transitionDuration: const Duration(milliseconds: 280),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             return FadeTransition(opacity: animation, child: child);
@@ -108,9 +141,7 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.signup,
         pageBuilder: (context, state) => CustomTransitionPage<void>(
           key: state.pageKey,
-          child: SignupScreen(
-            redirectTo: state.uri.queryParameters['next'],
-          ),
+          child: SignupScreen(redirectTo: state.uri.queryParameters['next']),
           transitionDuration: const Duration(milliseconds: 280),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             return FadeTransition(opacity: animation, child: child);
@@ -212,9 +243,7 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
     ],
     errorBuilder: (context, state) => Scaffold(
       appBar: AppBar(title: const Text('Page Not Found')),
-      body: Center(
-        child: Text('Route ${state.uri} does not exist.'),
-      ),
+      body: Center(child: Text('Route ${state.uri} does not exist.')),
     ),
   );
 });

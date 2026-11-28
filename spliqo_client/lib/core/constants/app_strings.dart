@@ -64,7 +64,8 @@ abstract final class AppStrings {
   static const String payoutSettingsSubtitle =
       'Encrypted with hardware KeyStore/Keychain (FLE). Friends pay you directly via UPI.';
   static const String saveUpiCTA = 'Save UPI ID';
-  static const String securityBadge = 'Hardware-Encrypted Secure Storage Active';
+  static const String securityBadge =
+      'Hardware-Encrypted Secure Storage Active';
 
   // Join Screen
   static const String joinTitle = 'Join a Split';
@@ -80,19 +81,57 @@ abstract final class AppStrings {
   static const String copyIntentCTA = 'Copy Intent';
 
   // Authentication & Onboarding
-  static const String loginTitle = 'Welcome back';
+  static const String brandTaglineShort = 'SPLIT IT RIGHT.';
+  static const String loginTitle = 'Welcome back!';
   static const String loginSubtitle =
-      'Sign in to split restaurant bills fairly with your table.';
+      'Split bills, trips & fun times with your favorite humans.';
   static const String signupTitle = 'Create account';
   static const String signupSubtitle =
-      'Join Spliqo to host receipts, claim items, and settle via UPI.';
+      'Join Spliqo to split any expense, track shares, and settle via UPI.';
   static const String continueWithGoogle = 'Continue with Google';
   static const String signUpWithGoogle = 'Sign up with Google';
+  static const String orSignInWithEmail = 'or sign in with email';
+  static const String orSignUpWithEmail = 'or sign up with email';
+  static const String displayNameLabel = 'Display name';
+  static const String displayNameHint = 'How friends see you at the table';
+  static const String confirmPasswordLabel = 'Confirm password';
+  static const String createAccountButton = 'Create account';
+  static const String alreadyHaveAccount = 'Already have an account?';
+  static const String completeProfileTitle = 'Almost there!';
+  static const String completeProfileSubtitle =
+      'Confirm or update the display name your friends will see.';
+  static const String continueCTA = 'Continue';
+  static const String passwordTab = 'Password';
+  static const String emailOtpTab = 'Email OTP';
+  static const String emailLabel = 'Email address';
+  static const String emailHint = 'you@example.com';
+  static const String passwordLabel = 'Password';
+  static const String passwordHint = '••••••••';
+  static const String passwordRequired = 'Password is required.';
+  static const String showPasswordTooltip = 'Show password';
+  static const String hidePasswordTooltip = 'Hide password';
+  static const String forgotPassword = 'Forgot password?';
+  static const String resetPasswordTitle = 'Reset password';
+  static const String resetPasswordSubtitle =
+      'We will send a 6-digit recovery code to your registered email.';
+  static const String sendRecoveryCode = 'Send recovery code';
+  static const String signInCTA = 'Sign in';
+  static const String sendEmailCodeCTA = 'Send email code';
+  static const String emailOtpHelper =
+      'We will email you a 6-digit one-time code.';
+  static const String newToSpliqo = 'New to Spliqo?';
+  static const String createAccountCTA = 'Create an account';
   static const String verifyOtpTitle = 'Verify your email';
   static const String verifyEmailOtpSubtitle =
       'Enter the 6-digit verification code sent to';
+  static const String pasteCodeCTA = 'Paste code';
+  static const String noOtpInClipboard = 'No 6-digit code found in clipboard.';
+  static const String verifyCodeCTA = 'Verify code';
+  static const String resendCodeCTA = 'Resend verification code';
+  static const String clearKeypadTooltip = 'Clear';
+  static const String backspaceKeypadTooltip = 'Backspace';
   static const String privacyClaimsNotice =
-      'Item claims and your display name are visible to session members to enable shared splits. Your mobile number and UPI ID are encrypted at rest for payments only.';
+      'Item claims and your display name are visible to session members to enable shared splits.';
   static const String rateLimitNotice =
       'Too many attempts. Please wait a moment before trying again.';
 }

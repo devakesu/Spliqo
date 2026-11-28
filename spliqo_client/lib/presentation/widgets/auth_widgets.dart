@@ -11,42 +11,91 @@ class AuthScaffold extends StatelessWidget {
     required this.child,
     super.key,
     this.appBar,
+    this.backgroundDecorations = const <Widget>[],
   });
 
   final Widget child;
   final PreferredSizeWidget? appBar;
+  final List<Widget> backgroundDecorations;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final canvasColor = isDark ? AppColors.canvasDark : AppColors.canvasLight;
 
     return Scaffold(
-      backgroundColor: canvasColor,
+      backgroundColor: isDark
+          ? AppColors.authCanvasDarkTop
+          : AppColors.authCanvasLightTop,
       extendBodyBehindAppBar: true,
       appBar: appBar,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          Positioned(
-            top: -110,
-            right: -90,
-            child: _AmbientGlowOrb(
-              size: 300,
-              color: AppColors.radiantViolet
-                  .withValues(alpha: isDark ? 0.22 : 0.11),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: isDark
+                    ? const [
+                        AppColors.authCanvasDarkTop,
+                        AppColors.authCanvasDarkMid,
+                        AppColors.authCanvasDarkBottom,
+                      ]
+                    : const [
+                        AppColors.authCanvasLightTop,
+                        AppColors.authCanvasLightMid,
+                        AppColors.authCanvasLightBottom,
+                      ],
+              ),
+            ),
+          ),
+          ExcludeSemantics(
+            child: CustomPaint(
+              painter: _DotPatternPainter(
+                color: AppColors.radiantViolet.withValues(
+                  alpha: isDark ? 0.10 : 0.06,
+                ),
+              ),
             ),
           ),
           Positioned(
-            bottom: -120,
-            left: -80,
-            child: _AmbientGlowOrb(
-              size: 280,
-              color: AppColors.electricSky
-                  .withValues(alpha: isDark ? 0.16 : 0.09),
+            top: -70,
+            left: -70,
+            child: ExcludeSemantics(
+              child: _AmbientGlowOrb(
+                size: 260,
+                color: AppColors.bubblegumPink.withValues(
+                  alpha: isDark ? 0.22 : 0.14,
+                ),
+              ),
             ),
           ),
+          Positioned(
+            top: 160,
+            right: -60,
+            child: ExcludeSemantics(
+              child: _AmbientGlowOrb(
+                size: 260,
+                color: AppColors.radiantViolet.withValues(
+                  alpha: isDark ? 0.22 : 0.13,
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: 40,
+            left: 20,
+            child: ExcludeSemantics(
+              child: _AmbientGlowOrb(
+                size: 220,
+                color: (isDark ? AppColors.electricSky : AppColors.sunbeamAmber)
+                    .withValues(alpha: isDark ? 0.14 : 0.12),
+              ),
+            ),
+          ),
+          ...backgroundDecorations,
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
@@ -67,11 +116,29 @@ class AuthScaffold extends StatelessWidget {
   }
 }
 
+class _DotPatternPainter extends CustomPainter {
+  const new({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    const step = 22.0;
+    for (var x = step / 2; x < size.width; x += step) {
+      for (var y = step / 2; y < size.height; y += step) {
+        canvas.drawCircle(Offset(x, y), 1.1, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DotPatternPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
 class _AmbientGlowOrb extends StatelessWidget {
-  const new({
-    required this.size,
-    required this.color,
-  });
+  const new({required this.size, required this.color});
 
   final double size;
   final Color color;
@@ -84,12 +151,7 @@ class _AmbientGlowOrb extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [
-              color,
-              color.withValues(alpha: 0),
-            ],
-          ),
+          gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
         ),
       ),
     );
@@ -104,12 +166,14 @@ class AuthPrimaryButton extends StatefulWidget {
     super.key,
     this.isLoading = false,
     this.icon,
+    this.trailingIcon,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final bool isLoading;
   final IconData? icon;
+  final IconData? trailingIcon;
 
   @override
   State<AuthPrimaryButton> createState() => _AuthPrimaryButtonState();
@@ -120,64 +184,87 @@ class _AuthPrimaryButtonState extends State<AuthPrimaryButton> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final enabled = widget.onPressed != null && !widget.isLoading;
+    final showGradient = enabled || widget.isLoading;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final fgColor = showGradient
+        ? Colors.white
+        : theme.colorScheme.onSurface.withValues(alpha: 0.45);
 
-    return GestureDetector(
-      onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
-      onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
-      onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
-      child: AnimatedScale(
-        scale: (_pressed && !reduceMotion) ? 0.98 : 1,
-        duration: const Duration(milliseconds: 110),
-        curve: Curves.easeOut,
-        child: Container(
-          height: 54,
-          decoration: BoxDecoration(
-            gradient: enabled ? AppGradients.primaryRadiance : null,
-            color: enabled
-                ? null
-                : Theme.of(context).colorScheme.surfaceContainerHighest,
-            borderRadius: AppRadius.roundedFull,
-            boxShadow: enabled ? AppShadows.primaryGlow : null,
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.label,
+      child: GestureDetector(
+        onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+        onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
+        onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
+        child: AnimatedScale(
+          scale: (_pressed && !reduceMotion) ? 0.97 : 1,
+          duration: const Duration(milliseconds: 110),
+          curve: Curves.easeOut,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 54),
+            decoration: BoxDecoration(
+              gradient: showGradient ? AppGradients.primaryRadiance : null,
+              color: showGradient
+                  ? null
+                  : theme.colorScheme.surfaceContainerHighest,
               borderRadius: AppRadius.roundedFull,
-              onTap: enabled ? widget.onPressed : null,
-              child: Center(
-                child: widget.isLoading
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (widget.icon != null) ...[
-                            Icon(
-                              widget.icon,
+              boxShadow: enabled ? AppShadows.primaryGlow : null,
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: AppRadius.roundedFull,
+                onTap: enabled ? widget.onPressed : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                    vertical: AppSpacing.md,
+                  ),
+                  child: Center(
+                    child: widget.isLoading
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.5,
                               color: Colors.white,
-                              size: 20,
                             ),
-                            const SizedBox(width: AppSpacing.sm),
-                          ],
-                          Text(
-                            widget.label,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.2,
-                            ),
+                          )
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (widget.icon != null) ...[
+                                Icon(widget.icon, color: fgColor, size: 20),
+                                const SizedBox(width: AppSpacing.sm),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  widget.label,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: fgColor,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.2,
+                                  ),
+                                ),
+                              ),
+                              if (widget.trailingIcon != null) ...[
+                                const SizedBox(width: AppSpacing.sm),
+                                Icon(
+                                  widget.trailingIcon,
+                                  color: fgColor,
+                                  size: 20,
+                                ),
+                              ],
+                            ],
                           ),
-                        ],
-                      ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -214,60 +301,82 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
     final enabled = widget.onPressed != null && !widget.isLoading;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
-    return GestureDetector(
-      onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
-      onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
-      onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
-      child: AnimatedScale(
-        scale: (_pressed && !reduceMotion) ? 0.98 : 1,
-        duration: const Duration(milliseconds: 110),
-        curve: Curves.easeOut,
-        child: Container(
-          height: 52,
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
-            borderRadius: AppRadius.roundedFull,
-            border: Border.all(
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.label,
+      child: GestureDetector(
+        onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+        onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
+        onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
+        child: AnimatedScale(
+          scale: (_pressed && !reduceMotion) ? 0.97 : 1,
+          duration: const Duration(milliseconds: 110),
+          curve: Curves.easeOut,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 54),
+            decoration: BoxDecoration(
               color: isDark
-                  ? const Color(0xFF334155)
-                  : const Color(0xFFE2E8F0),
-              width: 1.5,
-            ),
-            boxShadow: isDark ? null : AppShadows.softCard,
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
+                  ? AppColors.authSurfaceDark
+                  : AppColors.surfaceLight,
               borderRadius: AppRadius.roundedFull,
-              onTap: enabled ? widget.onPressed : null,
-              child: Center(
-                child: widget.isLoading
-                    ? SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.2,
-                          color: theme.colorScheme.primary,
-                        ),
-                      )
-                    : Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const SizedBox(
+              border: Border.all(
+                color: isDark
+                    ? AppColors.radiantVioletLight.withValues(alpha: 0.45)
+                    : const Color(0xFFDDD6FE),
+                width: 1.5,
+              ),
+              boxShadow: isDark ? null : AppShadows.softCard,
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: AppRadius.roundedFull,
+                onTap: enabled ? widget.onPressed : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm + 4,
+                  ),
+                  child: Center(
+                    child: widget.isLoading
+                        ? SizedBox(
                             width: 20,
                             height: 20,
-                            child: CustomPaint(painter: _GoogleLogoPainter()),
-                          ),
-                          const SizedBox(width: AppSpacing.sm + 4),
-                          Text(
-                            widget.label,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: theme.colorScheme.primary,
                             ),
+                          )
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CustomPaint(
+                                  painter: _GoogleLogoPainter(),
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm + 4),
+                              Flexible(
+                                child: Text(
+                                  widget.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark
+                                        ? AppColors.textPrimaryDark
+                                        : AppColors.textPrimaryLight,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -325,10 +434,7 @@ class _GoogleLogoPainter extends CustomPainter {
 
 /// Animated inline error alert for authentication forms.
 class AuthErrorBanner extends StatelessWidget {
-  const new({
-    required this.message,
-    super.key,
-  });
+  const new({required this.message, super.key});
 
   final String? message;
 
@@ -337,59 +443,59 @@ class AuthErrorBanner extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final hasError = message != null && message!.isNotEmpty;
 
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-      child: hasError
-          ? Container(
-              margin: const EdgeInsets.only(bottom: AppSpacing.md),
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.sm + 4,
-              ),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? AppColors.errorRed.withValues(alpha: 0.15)
-                    : AppColors.errorRedSoft,
-                borderRadius: AppRadius.roundedMd,
-                border: Border.all(
-                  color: AppColors.errorRed.withValues(alpha: 0.35),
+    return Semantics(
+      liveRegion: true,
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        child: hasError
+            ? Container(
+                margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm + 4,
                 ),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(
-                    Icons.error_outline_rounded,
-                    color: AppColors.errorRed,
-                    size: 18,
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppColors.errorRed.withValues(alpha: 0.15)
+                      : AppColors.errorRedSoft,
+                  borderRadius: AppRadius.roundedMd,
+                  border: Border.all(
+                    color: AppColors.errorRed.withValues(alpha: 0.35),
                   ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      message!,
-                      style: AppTypography.bodySmall.copyWith(
-                        color: isDark
-                            ? const Color(0xFFFCA5A5)
-                            : const Color(0xFFB91C1C),
-                        fontWeight: FontWeight.w600,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      color: AppColors.errorRed,
+                      size: 18,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        message!,
+                        style: AppTypography.bodySmall.copyWith(
+                          color: isDark
+                              ? const Color(0xFFFCA5A5)
+                              : const Color(0xFFB91C1C),
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            )
-          : const SizedBox.shrink(),
+                  ],
+                ),
+              )
+            : const SizedBox.shrink(),
+      ),
     );
   }
 }
 
 /// Real-time animated password strength meter + requirement chips.
 class PasswordStrengthMeter extends StatelessWidget {
-  const new({
-    required this.password,
-    super.key,
-  });
+  const new({required this.password, super.key});
 
   final String password;
 
@@ -421,8 +527,8 @@ class PasswordStrengthMeter extends StatelessWidget {
                     color: (password.isNotEmpty && i < check.strengthScore)
                         ? activeColor
                         : (isDark
-                            ? AppColors.surfaceVariantDark
-                            : const Color(0xFFE2E8F0)),
+                              ? AppColors.surfaceVariantDark
+                              : const Color(0xFFE2E8F0)),
                     borderRadius: AppRadius.roundedFull,
                   ),
                 ),
@@ -433,15 +539,13 @@ class PasswordStrengthMeter extends StatelessWidget {
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 180),
               child: Text(
-                password.isEmpty ? 'Min 10 chars' : check.strengthLabel,
-                key: ValueKey(
-                  password.isEmpty ? 'empty' : check.strengthLabel,
-                ),
+                password.isEmpty ? 'Min 8 chars' : check.strengthLabel,
+                key: ValueKey(password.isEmpty ? 'empty' : check.strengthLabel),
                 style: AppTypography.labelSmall.copyWith(
                   color: password.isEmpty
                       ? (isDark
-                          ? AppColors.textMutedDark
-                          : AppColors.textMutedLight)
+                            ? AppColors.textMutedDark
+                            : AppColors.textMutedLight)
                       : activeColor,
                   fontWeight: FontWeight.w700,
                 ),
@@ -455,13 +559,12 @@ class PasswordStrengthMeter extends StatelessWidget {
           runSpacing: 6,
           children: [
             _RequirementChip(
-              label: '10+ chars',
+              label: '8+ chars',
               met: check.hasMinLength && check.hasMaxLength,
             ),
             _RequirementChip(label: 'Uppercase', met: check.hasUppercase),
             _RequirementChip(label: 'Lowercase', met: check.hasLowercase),
             _RequirementChip(label: 'Number', met: check.hasDigit),
-            _RequirementChip(label: 'Symbol', met: check.hasSymbol),
           ],
         ),
       ],
@@ -470,10 +573,7 @@ class PasswordStrengthMeter extends StatelessWidget {
 }
 
 class _RequirementChip extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.met,
-  });
+  const new({required this.label, required this.met});
 
   final String label;
   final bool met;
@@ -483,11 +583,11 @@ class _RequirementChip extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bgColor = met
         ? (isDark
-            ? AppColors.mintFresh.withValues(alpha: 0.18)
-            : AppColors.mintFreshSoft)
+              ? AppColors.mintFresh.withValues(alpha: 0.18)
+              : AppColors.mintFreshSoft)
         : (isDark
-            ? AppColors.surfaceVariantDark
-            : AppColors.surfaceVariantLight);
+              ? AppColors.surfaceVariantDark
+              : AppColors.surfaceVariantLight);
     final fgColor = met
         ? AppColors.mintFresh
         : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight);
@@ -529,35 +629,52 @@ class _RequirementChip extends StatelessWidget {
 
 /// Clean "or continue with" divider.
 class AuthDivider extends StatelessWidget {
-  const new({
-    super.key,
-    this.text = 'or continue with',
-  });
+  const new({super.key, this.text = 'or continue with'});
 
   final String text;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final lineColor =
-        isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
-    final textColor =
-        isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight;
+    final lineColor = isDark
+        ? AppColors.radiantVioletLight.withValues(alpha: 0.30)
+        : const Color(0xFFE9D5FF);
+    final textColor = isDark
+        ? AppColors.textSecondaryDark
+        : AppColors.textSecondaryLight;
 
     return Row(
       children: [
-        Expanded(child: Divider(color: lineColor, thickness: 1)),
+        Expanded(
+          child: Container(
+            height: 1,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [lineColor.withValues(alpha: 0), lineColor],
+              ),
+            ),
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
           child: Text(
             text,
             style: AppTypography.bodySmall.copyWith(
               color: textColor,
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ),
-        Expanded(child: Divider(color: lineColor, thickness: 1)),
+        Expanded(
+          child: Container(
+            height: 1,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [lineColor, lineColor.withValues(alpha: 0)],
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }

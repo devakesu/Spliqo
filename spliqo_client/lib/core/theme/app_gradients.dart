@@ -3,42 +3,28 @@ import 'package:spliqo/core/theme/app_colors.dart';
 
 /// Centralized gradients for crystal glass, primary actions, and playful cards.
 abstract final class AppGradients {
-  /// Primary vibrant radiance (Violet to Bubblegum Pink)
+  /// Primary vibrant radiance (Violet to Berry Pink, >= 4.5:1 with white text)
   static const LinearGradient primaryRadiance = LinearGradient(
-    colors: [
-      AppColors.radiantViolet,
-      AppColors.bubblegumPink,
-    ],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+    colors: [AppColors.radiantViolet, Color(0xFFDB2777), Color(0xFFE11D48)],
   );
 
   /// Secondary candy aura (Electric Sky to Radiant Violet)
   static const LinearGradient electricAura = LinearGradient(
-    colors: [
-      AppColors.electricSky,
-      AppColors.radiantVioletLight,
-    ],
+    colors: [AppColors.electricSky, AppColors.radiantVioletLight],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   /// Mint sparkle for payment confirmation & success states
   static const LinearGradient mintSparkle = LinearGradient(
-    colors: [
-      AppColors.mintFresh,
-      AppColors.electricSky,
-    ],
+    colors: [AppColors.mintFresh, AppColors.electricSky],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   /// Sunset gradient for warm highlights
   static const LinearGradient warmSunset = LinearGradient(
-    colors: [
-      AppColors.sunbeamAmber,
-      AppColors.bubblegumPink,
-    ],
+    colors: [AppColors.sunbeamAmber, AppColors.bubblegumPink],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );

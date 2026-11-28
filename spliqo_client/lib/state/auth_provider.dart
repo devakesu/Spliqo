@@ -11,11 +11,7 @@ import 'package:spliqo/state/session_providers.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supa;
 
 /// Identifies which email verification step the OTP flow is currently executing.
-enum OtpFlowKind {
-  signupEmail,
-  loginEmail,
-  passwordRecovery,
-}
+enum OtpFlowKind { signupEmail, loginEmail, passwordRecovery }
 
 /// Captures context for an active Email OTP verification flow.
 @immutable
@@ -81,6 +77,8 @@ class AppAuthState {
     this.authToken,
     this.isInitializing = false,
     this.isLoading = false,
+    this.needsProfileCompletion = false,
+    this.needsPasswordReset = false,
     this.errorMessage,
     this.pendingOtp,
   });
@@ -89,6 +87,8 @@ class AppAuthState {
   final String? authToken;
   final bool isInitializing;
   final bool isLoading;
+  final bool needsProfileCompletion;
+  final bool needsPasswordReset;
   final String? errorMessage;
   final PendingOtpContext? pendingOtp;
 
@@ -101,6 +101,8 @@ class AppAuthState {
     String? authToken,
     bool? isInitializing,
     bool? isLoading,
+    bool? needsProfileCompletion,
+    bool? needsPasswordReset,
     String? errorMessage,
     PendingOtpContext? pendingOtp,
     bool clearUser = false,
@@ -112,6 +114,10 @@ class AppAuthState {
       authToken: clearUser ? null : (authToken ?? this.authToken),
       isInitializing: isInitializing ?? this.isInitializing,
       isLoading: isLoading ?? this.isLoading,
+      needsProfileCompletion:
+          !clearUser && (needsProfileCompletion ?? this.needsProfileCompletion),
+      needsPasswordReset:
+          !clearUser && (needsPasswordReset ?? this.needsPasswordReset),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       pendingOtp: clearPendingOtp ? null : (pendingOtp ?? this.pendingOtp),
     );
@@ -121,11 +127,11 @@ class AppAuthState {
 /// Provider for [AuthRepository].
 final Provider<AuthRepository> authRepositoryProvider =
     Provider<AuthRepository>((ref) {
-  return AuthRepository(
-    supabase: ref.watch(supabaseClientProvider),
-    apiClient: ref.watch(apiClientProvider),
-  );
-});
+      return AuthRepository(
+        supabase: ref.watch(supabaseClientProvider),
+        apiClient: ref.watch(apiClientProvider),
+      );
+    });
 
 /// Listenable bridge allowing GoRouter to refresh redirects on auth state changes.
 class AuthRouterRefreshNotifier extends ChangeNotifier {
@@ -134,17 +140,19 @@ class AuthRouterRefreshNotifier extends ChangeNotifier {
 
 final Provider<AuthRouterRefreshNotifier> authRouterRefreshProvider =
     Provider<AuthRouterRefreshNotifier>((ref) {
-  final notifier = AuthRouterRefreshNotifier();
-  ref
-    ..listen<AppAuthState>(authNotifierProvider, (prev, next) {
-      if (prev?.isAuthenticated != next.isAuthenticated ||
-          prev?.isInitializing != next.isInitializing) {
-        notifier.notify();
-      }
-    })
-    ..onDispose(notifier.dispose);
-  return notifier;
-});
+      final notifier = AuthRouterRefreshNotifier();
+      ref
+        ..listen<AppAuthState>(authNotifierProvider, (prev, next) {
+          if (prev?.isAuthenticated != next.isAuthenticated ||
+              prev?.isInitializing != next.isInitializing ||
+              prev?.needsProfileCompletion != next.needsProfileCompletion ||
+              prev?.needsPasswordReset != next.needsPasswordReset) {
+            notifier.notify();
+          }
+        })
+        ..onDispose(notifier.dispose);
+      return notifier;
+    });
 
 /// Strictly authenticated auth state notifier backed by Supabase Auth + KeyStore.
 class AuthNotifier extends Notifier<AppAuthState> {
@@ -179,6 +187,18 @@ class AuthNotifier extends Notifier<AppAuthState> {
       return;
     }
 
+    if (authEvent.event == supa.AuthChangeEvent.passwordRecovery) {
+      await _applySupabaseSession(session);
+      state = state.copyWith(
+        needsPasswordReset: true,
+        pendingOtp: PendingOtpContext(
+          kind: OtpFlowKind.passwordRecovery,
+          email: session.user.email ?? '',
+        ),
+      );
+      return;
+    }
+
     if (authEvent.event == supa.AuthChangeEvent.signedIn ||
         authEvent.event == supa.AuthChangeEvent.tokenRefreshed ||
         authEvent.event == supa.AuthChangeEvent.userUpdated) {
@@ -205,12 +225,16 @@ class AuthNotifier extends Notifier<AppAuthState> {
           savedToken != null &&
           savedToken.isNotEmpty &&
           savedToken != 'dev-local-offline-token') {
+        final alreadyConfirmed = await _secureStorage.isProfileSetupConfirmed(
+          savedUserId,
+        );
+        final pendingUserId = await _secureStorage
+            .getPendingProfileSetupUserId();
         state = AppAuthState(
-          user: UserModel(
-            id: savedUserId,
-            displayName: savedName ?? '',
-          ),
+          user: UserModel(id: savedUserId, displayName: savedName ?? ''),
           authToken: savedToken,
+          needsProfileCompletion:
+              !alreadyConfirmed && pendingUserId == savedUserId,
         );
         return;
       }
@@ -221,9 +245,7 @@ class AuthNotifier extends Notifier<AppAuthState> {
 
       state = const AppAuthState();
     } on Object catch (e) {
-      state = AppAuthState(
-        errorMessage: 'Auth initialization error: $e',
-      );
+      state = AppAuthState(errorMessage: 'Auth initialization error: $e');
     }
   }
 
@@ -232,15 +254,14 @@ class AuthNotifier extends Notifier<AppAuthState> {
     String? preferredDisplayName,
     String? phoneE164ToSync,
     String? upiIdToSync,
+    bool? needsProfileCompletion,
   }) async {
     final supaUser = session.user;
     final savedName = await _secureStorage.getUserDisplayName();
     final meta = supaUser.userMetadata ?? const <String, dynamic>{};
-    final metaName = (meta['display_name'] ??
-            meta['full_name'] ??
-            meta['name'] ??
-            '')
-        .toString();
+    final metaName =
+        (meta['display_name'] ?? meta['full_name'] ?? meta['name'] ?? '')
+            .toString();
 
     final resolvedName = AuthValidators.normalizeDisplayName(
       preferredDisplayName ??
@@ -251,6 +272,21 @@ class AuthNotifier extends Notifier<AppAuthState> {
     await _secureStorage.saveAuthToken(session.accessToken);
     if (resolvedName.isNotEmpty) {
       await _secureStorage.saveUserDisplayName(resolvedName);
+    }
+
+    final alreadyConfirmed = await _secureStorage.isProfileSetupConfirmed(
+      supaUser.id,
+    );
+    final pendingUserId = await _secureStorage.getPendingProfileSetupUserId();
+
+    var effectiveNeedsCompletion = false;
+    if (!alreadyConfirmed) {
+      if (pendingUserId == supaUser.id) {
+        effectiveNeedsCompletion = true;
+      } else if (needsProfileCompletion == true) {
+        effectiveNeedsCompletion = true;
+        await _secureStorage.setPendingProfileSetupUserId(supaUser.id);
+      }
     }
 
     state = state.copyWith(
@@ -265,8 +301,13 @@ class AuthNotifier extends Notifier<AppAuthState> {
       authToken: session.accessToken,
       isInitializing: false,
       isLoading: false,
+      needsProfileCompletion: effectiveNeedsCompletion,
       clearError: true,
     );
+
+    if (effectiveNeedsCompletion) {
+      return;
+    }
 
     // Sync profile & FLE-encrypted payment mobile number to FastAPI
     if (resolvedName.isNotEmpty || phoneE164ToSync != null) {
@@ -277,11 +318,13 @@ class AuthNotifier extends Notifier<AppAuthState> {
       if (profile != null && state.user != null) {
         state = state.copyWith(
           user: state.user!.copyWith(
-            displayName: (profile['display_name'] as String?) ??
-                state.user!.displayName,
-            hasPhoneNumber: (profile['has_phone_number'] as bool?) ??
+            displayName:
+                (profile['display_name'] as String?) ?? state.user!.displayName,
+            hasPhoneNumber:
+                (profile['has_phone_number'] as bool?) ??
                 state.user!.hasPhoneNumber,
-            maskedPhone: (profile['masked_phone_number'] as String?) ??
+            maskedPhone:
+                (profile['masked_phone_number'] as String?) ??
                 state.user!.maskedPhone,
           ),
         );
@@ -291,11 +334,14 @@ class AuthNotifier extends Notifier<AppAuthState> {
       if (existing != null && state.user != null) {
         state = state.copyWith(
           user: state.user!.copyWith(
-            displayName: (existing['display_name'] as String?) ??
+            displayName:
+                (existing['display_name'] as String?) ??
                 state.user!.displayName,
-            hasPhoneNumber: (existing['has_phone_number'] as bool?) ??
+            hasPhoneNumber:
+                (existing['has_phone_number'] as bool?) ??
                 state.user!.hasPhoneNumber,
-            maskedPhone: (existing['masked_phone_number'] as String?) ??
+            maskedPhone:
+                (existing['masked_phone_number'] as String?) ??
                 state.user!.maskedPhone,
           ),
         );
@@ -366,20 +412,22 @@ class AuthNotifier extends Notifier<AppAuthState> {
     }
   }
 
-  /// Registers a new user with display_name, email, password, and payment mobile/UPI.
-  /// Mobile & UPI are NEVER sent to Supabase SMS; they are stored FLE-encrypted in Backend DB.
+  /// Registers a new user with display_name, email, and password.
+  /// Payment mobile & UPI are collected later after sign-up.
   Future<bool> signUpWithEmail({
     required String displayName,
     required String email,
     required String password,
-    required String phone,
+    String? phone,
     String? upiId,
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final cleanName = AuthValidators.normalizeDisplayName(displayName);
       final cleanEmail = AuthValidators.normalizeEmail(email);
-      final cleanPhone = AuthValidators.normalizePhoneE164(phone);
+      final cleanPhone = phone != null
+          ? AuthValidators.normalizePhoneE164(phone)
+          : '';
       final cleanUpi = upiId?.trim();
 
       final res = await _authRepository.signUpWithEmail(
@@ -394,8 +442,9 @@ class AuthNotifier extends Notifier<AppAuthState> {
           session,
           preferredDisplayName: cleanName,
           phoneE164ToSync: cleanPhone.isNotEmpty ? cleanPhone : null,
-          upiIdToSync:
-              (cleanUpi != null && cleanUpi.isNotEmpty) ? cleanUpi : null,
+          upiIdToSync: (cleanUpi != null && cleanUpi.isNotEmpty)
+              ? cleanUpi
+              : null,
         );
         return true;
       }
@@ -407,8 +456,9 @@ class AuthNotifier extends Notifier<AppAuthState> {
           email: cleanEmail,
           displayName: cleanName,
           pendingPhoneToSync: cleanPhone.isNotEmpty ? cleanPhone : null,
-          pendingUpiToSync:
-              (cleanUpi != null && cleanUpi.isNotEmpty) ? cleanUpi : null,
+          pendingUpiToSync: (cleanUpi != null && cleanUpi.isNotEmpty)
+              ? cleanUpi
+              : null,
         ),
       );
       return true;
@@ -601,12 +651,16 @@ class AuthNotifier extends Notifier<AppAuthState> {
     }
   }
 
-  /// Completes password reset after recovery OTP verification.
+  /// Completes password reset after recovery OTP verification or deep link.
   Future<bool> completePasswordReset({required String newPassword}) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       await _authRepository.updatePassword(newPassword: newPassword);
-      state = state.copyWith(isLoading: false, clearPendingOtp: true);
+      state = state.copyWith(
+        isLoading: false,
+        needsPasswordReset: false,
+        clearPendingOtp: true,
+      );
       return true;
     } on Failure catch (f) {
       state = state.copyWith(isLoading: false, errorMessage: f.message);
@@ -618,6 +672,21 @@ class AuthNotifier extends Notifier<AppAuthState> {
       );
       return false;
     }
+  }
+
+  /// Returns true when the Supabase user appears to have just been created.
+  bool _isNewUser(supa.User user) {
+    final createdAt = DateTime.tryParse(user.createdAt);
+    final lastSignIn = user.lastSignInAt != null
+        ? DateTime.tryParse(user.lastSignInAt!)
+        : null;
+    if (createdAt == null) {
+      return false;
+    }
+    if (lastSignIn == null) {
+      return true;
+    }
+    return lastSignIn.difference(createdAt).inSeconds.abs() <= 15;
   }
 
   /// Signs in (or registers) via native Google Sign-In.
@@ -634,7 +703,8 @@ class AuthNotifier extends Notifier<AppAuthState> {
         return false;
       }
 
-      await _applySupabaseSession(session);
+      final isNew = _isNewUser(session.user);
+      await _applySupabaseSession(session, needsProfileCompletion: isNew);
       return true;
     } on AuthCanceledException {
       state = state.copyWith(isLoading: false);
@@ -649,6 +719,23 @@ class AuthNotifier extends Notifier<AppAuthState> {
       );
       return false;
     }
+  }
+
+  /// Completes new-user Google onboarding after the user confirms/edits their name.
+  Future<bool> completeGoogleOnboarding(String displayName) async {
+    final cleanName = AuthValidators.normalizeDisplayName(displayName);
+    if (cleanName.isEmpty) {
+      return false;
+    }
+    state = state.copyWith(isLoading: true, clearError: true);
+    await updateDisplayName(cleanName);
+    final userId = state.user?.id;
+    if (userId != null && userId.isNotEmpty) {
+      await _secureStorage.markProfileSetupConfirmed(userId);
+    }
+    await _secureStorage.clearPendingProfileSetup();
+    state = state.copyWith(isLoading: false, needsProfileCompletion: false);
+    return true;
   }
 
   /// Sets or updates the user's table display name and persists to KeyStore.
@@ -670,9 +757,7 @@ class AuthNotifier extends Notifier<AppAuthState> {
         await _authRepository.syncUserProfile(displayName: cleanName);
       }
     } on Object catch (e) {
-      state = state.copyWith(
-        errorMessage: 'Could not sync display name: $e',
-      );
+      state = state.copyWith(errorMessage: 'Could not sync display name: $e');
     }
   }
 

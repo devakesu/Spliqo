@@ -19,6 +19,9 @@ abstract final class SecureStorageKeys {
   static const String userId = 'spliqo_sec_user_id';
   static const String userDisplayName = 'spliqo_sec_user_display_name';
   static const String hostPayoutUpi = 'spliqo_sec_host_payout_upi';
+  static const String pendingProfileSetupUserId =
+      'spliqo_sec_pending_profile_user_id';
+  static const String profileConfirmedPrefix = 'spliqo_sec_profile_confirmed_';
 }
 
 /// Enterprise-grade secure storage service enforcing hardware-backed encryption.
@@ -28,28 +31,26 @@ abstract final class SecureStorageKeys {
 /// - iOS: Keychain with FirstUnlockThisDeviceOnly.
 /// - Fail-closed: Never falls back to unencrypted SharedPreferences or plaintext.
 class SecureStorageService {
-  new({
-    FlutterSecureStorage? storage,
-  }) : _storage = storage ??
-            const FlutterSecureStorage(
-              aOptions: AndroidOptions(
-                resetOnError: false, // Strict: Never reset or wipe silently on error
-              ),
-              iOptions: IOSOptions(
-                accessibility: KeychainAccessibility.first_unlock_this_device,
-              ),
-              mOptions: MacOsOptions(
-                accessibility: KeychainAccessibility.first_unlock_this_device,
-              ),
-            );
+  new({FlutterSecureStorage? storage})
+    : _storage =
+          storage ??
+          const FlutterSecureStorage(
+            aOptions: AndroidOptions(
+              resetOnError:
+                  false, // Strict: Never reset or wipe silently on error
+            ),
+            iOptions: IOSOptions(
+              accessibility: KeychainAccessibility.first_unlock_this_device,
+            ),
+            mOptions: MacOsOptions(
+              accessibility: KeychainAccessibility.first_unlock_this_device,
+            ),
+          );
 
   final FlutterSecureStorage _storage;
 
   /// Writes a key-value pair strictly to encrypted storage.
-  Future<void> write({
-    required String key,
-    required String value,
-  }) async {
+  Future<void> write({required String key, required String value}) async {
     try {
       await _storage.write(key: key, value: value);
     } catch (e) {
@@ -109,9 +110,7 @@ class SecureStorageService {
     try {
       await _storage.deleteAll();
     } catch (e) {
-      throw SecureStorageFailure(
-        message: 'Failed to wipe secure storage: $e',
-      );
+      throw SecureStorageFailure(message: 'Failed to wipe secure storage: $e');
     }
   }
 
@@ -145,6 +144,27 @@ class SecureStorageService {
 
   Future<void> deleteHostPayoutUpi() =>
       delete(key: SecureStorageKeys.hostPayoutUpi);
+
+  Future<void> setPendingProfileSetupUserId(String userId) =>
+      write(key: SecureStorageKeys.pendingProfileSetupUserId, value: userId);
+
+  Future<String?> getPendingProfileSetupUserId() =>
+      read(key: SecureStorageKeys.pendingProfileSetupUserId);
+
+  Future<void> clearPendingProfileSetup() =>
+      delete(key: SecureStorageKeys.pendingProfileSetupUserId);
+
+  Future<void> markProfileSetupConfirmed(String userId) => write(
+    key: '${SecureStorageKeys.profileConfirmedPrefix}$userId',
+    value: 'true',
+  );
+
+  Future<bool> isProfileSetupConfirmed(String userId) async {
+    final val = await read(
+      key: '${SecureStorageKeys.profileConfirmedPrefix}$userId',
+    );
+    return val == 'true';
+  }
 }
 
 /// Global provider for [SecureStorageService].

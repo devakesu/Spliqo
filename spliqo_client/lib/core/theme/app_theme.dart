@@ -20,6 +20,7 @@ abstract final class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
+      fontFamily: AppTypography.fontFamily,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppColors.canvasLight,
       textTheme: const TextTheme(
@@ -88,10 +89,7 @@ abstract final class AppTheme {
             horizontal: AppSpacing.lg,
             vertical: AppSpacing.md,
           ),
-          textStyle: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
       inputDecorationTheme: const InputDecorationTheme(
@@ -117,21 +115,13 @@ abstract final class AppTheme {
           borderRadius: AppRadius.roundedMd,
           borderSide: BorderSide(color: AppColors.errorRed),
         ),
-        hintStyle: TextStyle(
-          color: AppColors.textMutedLight,
-          fontSize: 14,
-        ),
+        hintStyle: TextStyle(color: AppColors.textMutedLight, fontSize: 14),
       ),
       chipTheme: const ChipThemeData(
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.roundedFull,
-        ),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.roundedFull),
         side: BorderSide.none,
         backgroundColor: AppColors.surfaceVariantLight,
-        labelStyle: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        ),
+        labelStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
         padding: EdgeInsets.symmetric(
           horizontal: AppSpacing.sm,
           vertical: AppSpacing.xs,
@@ -155,6 +145,7 @@ abstract final class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
+      fontFamily: AppTypography.fontFamily,
       brightness: Brightness.dark,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppColors.canvasDark,
@@ -216,8 +207,10 @@ abstract final class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.radiantVioletLight,
-          side:
-              const BorderSide(color: AppColors.radiantVioletLight, width: 1.5),
+          side: const BorderSide(
+            color: AppColors.radiantVioletLight,
+            width: 1.5,
+          ),
           shape: const RoundedRectangleBorder(
             borderRadius: AppRadius.roundedFull,
           ),
@@ -225,10 +218,7 @@ abstract final class AppTheme {
             horizontal: AppSpacing.lg,
             vertical: AppSpacing.md,
           ),
-          textStyle: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
       inputDecorationTheme: const InputDecorationTheme(
@@ -254,15 +244,10 @@ abstract final class AppTheme {
           borderRadius: AppRadius.roundedMd,
           borderSide: BorderSide(color: AppColors.errorRed),
         ),
-        hintStyle: TextStyle(
-          color: AppColors.textMutedDark,
-          fontSize: 14,
-        ),
+        hintStyle: TextStyle(color: AppColors.textMutedDark, fontSize: 14),
       ),
       chipTheme: const ChipThemeData(
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.roundedFull,
-        ),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.roundedFull),
         side: BorderSide.none,
         backgroundColor: AppColors.surfaceVariantDark,
         labelStyle: TextStyle(

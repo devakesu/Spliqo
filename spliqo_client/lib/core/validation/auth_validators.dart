@@ -19,31 +19,26 @@ class PasswordCheckResult {
   final bool hasDigit;
   final bool hasSymbol;
 
-  /// Number of complexity criteria satisfied (0..4 excluding max-length guard).
+  /// Number of required complexity criteria satisfied (0..4).
   int get strengthScore {
     var score = 0;
     if (hasMinLength) {
       score++;
     }
-    if (hasUppercase && hasLowercase) {
+    if (hasUppercase) {
+      score++;
+    }
+    if (hasLowercase) {
       score++;
     }
     if (hasDigit) {
-      score++;
-    }
-    if (hasSymbol) {
       score++;
     }
     return score;
   }
 
   bool get isValid =>
-      hasMinLength &&
-      hasMaxLength &&
-      hasUppercase &&
-      hasLowercase &&
-      hasDigit &&
-      hasSymbol;
+      hasMinLength && hasMaxLength && hasUppercase && hasLowercase && hasDigit;
 
   String get strengthLabel {
     switch (strengthScore) {
@@ -64,7 +59,7 @@ class PasswordCheckResult {
 abstract final class AuthValidators {
   static const int minDisplayNameLength = 1;
   static const int maxDisplayNameLength = 40;
-  static const int minPasswordLength = 10;
+  static const int minPasswordLength = 8;
   static const int maxPasswordLength = 72;
   static const int otpLength = 6;
   static const int otpResendCooldownSeconds = 60;
@@ -76,12 +71,15 @@ abstract final class AuthValidators {
   static final RegExp _e164Regex = RegExp(r'^\+[1-9]\d{6,14}$');
   static final RegExp _indianMobileE164Regex = RegExp(r'^\+91[6-9]\d{9}$');
   static final RegExp _indianTenDigitRegex = RegExp(r'^[6-9]\d{9}$');
-  static final RegExp _upiRegex =
-      RegExp(r'^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$');
+  static final RegExp _upiRegex = RegExp(
+    r'^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$',
+  );
   static final RegExp _uppercaseRegex = RegExp('[A-Z]');
   static final RegExp _lowercaseRegex = RegExp('[a-z]');
   static final RegExp _digitRegex = RegExp('[0-9]');
-  static final RegExp _symbolRegex = RegExp(r'''[!@#$%^&*()\-_=+\[\]{};:'",.<>/?\\|`~]''');
+  static final RegExp _symbolRegex = RegExp(
+    r'''[!@#$%^&*()\-_=+\[\]{};:'",.<>/?\\|`~]''',
+  );
   static final RegExp _otpRegex = RegExp(r'^\d{6}$');
 
   /// Strips control characters and trims surrounding whitespace.
@@ -179,11 +177,8 @@ abstract final class AuthValidators {
     if (!check.hasMaxLength) {
       return 'Password must be at most $maxPasswordLength characters.';
     }
-    if (!check.hasUppercase ||
-        !check.hasLowercase ||
-        !check.hasDigit ||
-        !check.hasSymbol) {
-      return 'Include uppercase, lowercase, a number, and a symbol.';
+    if (!check.hasUppercase || !check.hasLowercase || !check.hasDigit) {
+      return 'Include uppercase, lowercase, and a number.';
     }
     return null;
   }
