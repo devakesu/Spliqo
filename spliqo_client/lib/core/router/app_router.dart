@@ -32,6 +32,30 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
       final authState = ref.read(authNotifierProvider);
       final location = state.uri.path;
 
+      // Handle Supabase OAuth / OTP / Password Reset deep link callback URIs.
+      final isLoginCallback =
+          location == '/login-callback' || state.uri.host == 'login-callback';
+      if (isLoginCallback) {
+        final deepLinkUri = state.uri;
+        Future.microtask(
+          () => ref.read(authNotifierProvider.notifier).handleAuthDeepLink(
+            deepLinkUri,
+          ),
+        );
+        if (!authState.isAuthenticated) {
+          return authState.pendingOtp != null
+              ? AppRoutes.verifyOtp
+              : AppRoutes.login;
+        }
+        if (authState.needsPasswordReset) {
+          return AppRoutes.verifyOtp;
+        }
+        if (authState.needsProfileCompletion) {
+          return AppRoutes.signup;
+        }
+        return AppRoutes.home;
+      }
+
       // Keep splash visible until its minimum animation finishes.
       if (location == AppRoutes.splash) {
         return null;
@@ -45,22 +69,6 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
           location == AppRoutes.login ||
           location == AppRoutes.signup ||
           location == AppRoutes.verifyOtp;
-
-      // Handle Supabase OAuth / OTP / Password Reset deep link callback URIs.
-      final isLoginCallback =
-          location == '/login-callback' || state.uri.host == 'login-callback';
-      if (isLoginCallback) {
-        if (!authState.isAuthenticated) {
-          return AppRoutes.login;
-        }
-        if (authState.needsPasswordReset) {
-          return AppRoutes.verifyOtp;
-        }
-        if (authState.needsProfileCompletion) {
-          return AppRoutes.signup;
-        }
-        return AppRoutes.home;
-      }
 
       if (!authState.isAuthenticated) {
         if (isAuthRoute) {

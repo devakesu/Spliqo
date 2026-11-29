@@ -679,3 +679,159 @@ class AuthDivider extends StatelessWidget {
     );
   }
 }
+
+/// Presents a modern, theme-aware error dialog for failed authentication deep links.
+Future<void> showAuthDeepLinkErrorDialog(
+  BuildContext context, {
+  required String message,
+  String title = 'Link could not be verified',
+}) {
+  final reduceMotion = MediaQuery.disableAnimationsOf(context);
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: Colors.black.withValues(alpha: 0.55),
+    transitionDuration: reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 240),
+    pageBuilder: (dialogContext, _, _) => _AuthDeepLinkErrorDialog(
+      title: title,
+      message: message,
+    ),
+    transitionBuilder: (dialogContext, animation, _, child) {
+      if (reduceMotion) {
+        return child;
+      }
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutBack,
+        reverseCurve: Curves.easeIn,
+      );
+      return FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.92, end: 1).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+class _AuthDeepLinkErrorDialog extends StatelessWidget {
+  const new({required this.title, required this.message});
+
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final surfaceColor = isDark
+        ? AppColors.authSurfaceDark
+        : AppColors.surfaceLight;
+    final borderColor = isDark
+        ? AppColors.authBorderDark
+        : const Color(0xFFE9D5FF);
+    final titleColor = isDark
+        ? AppColors.textPrimaryDark
+        : AppColors.textPrimaryLight;
+    final bodyColor = isDark
+        ? AppColors.textSecondaryDark
+        : AppColors.textSecondaryLight;
+    final iconBgColor = isDark
+        ? AppColors.errorRed.withValues(alpha: 0.16)
+        : AppColors.errorRedSoft;
+    final iconBorderColor = AppColors.errorRed.withValues(
+      alpha: isDark ? 0.38 : 0.24,
+    );
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          child: Material(
+            color: surfaceColor,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+              side: BorderSide(color: borderColor, width: 1.5),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  height: 5,
+                  decoration: const BoxDecoration(
+                    gradient: AppGradients.primaryRadiance,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.lg + 4,
+                    AppSpacing.lg,
+                    AppSpacing.lg,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 64,
+                        height: 64,
+                        decoration: BoxDecoration(
+                          color: iconBgColor,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: iconBorderColor,
+                            width: 1.5,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.link_off_rounded,
+                          size: 30,
+                          color: AppColors.errorRed,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        style: AppTypography.headlineMedium.copyWith(
+                          color: titleColor,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        message,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: bodyColor,
+                          height: 1.45,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      SizedBox(
+                        width: double.infinity,
+                        child: AuthPrimaryButton(
+                          label: 'Got it',
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

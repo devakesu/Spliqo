@@ -236,7 +236,10 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) {
-          ref.read(authNotifierProvider.notifier).clearError();
+          final notifier = ref.read(authNotifierProvider.notifier);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            notifier.clearError();
+          });
         }
       },
       child: AuthScaffold(

@@ -139,7 +139,7 @@ class AuthRepository {
         password: password,
       );
     } on AuthException catch (e) {
-      throw _mapAuthException(e, isSignIn: true);
+      throw mapAuthException(e, isSignIn: true);
     }
   }
 
@@ -157,7 +157,7 @@ class AuthRepository {
         emailRedirectTo: 'devakesu-spliqo://login-callback',
       );
     } on AuthException catch (e) {
-      throw _mapAuthException(e);
+      throw mapAuthException(e);
     }
   }
 
@@ -173,7 +173,7 @@ class AuthRepository {
         emailRedirectTo: 'devakesu-spliqo://login-callback',
       );
     } on AuthException catch (e) {
-      throw _mapAuthException(e);
+      throw mapAuthException(e);
     }
   }
 
@@ -182,7 +182,7 @@ class AuthRepository {
     try {
       await supabase.auth.resend(type: type, email: email);
     } on AuthException catch (e) {
-      throw _mapAuthException(e);
+      throw mapAuthException(e);
     }
   }
 
@@ -199,7 +199,7 @@ class AuthRepository {
         email: email,
       );
     } on AuthException catch (e) {
-      throw _mapAuthException(e);
+      throw mapAuthException(e);
     }
   }
 
@@ -211,7 +211,7 @@ class AuthRepository {
         redirectTo: 'devakesu-spliqo://login-callback',
       );
     } on AuthException catch (e) {
-      throw _mapAuthException(e);
+      throw mapAuthException(e);
     }
   }
 
@@ -222,7 +222,7 @@ class AuthRepository {
         UserAttributes(password: newPassword),
       );
     } on AuthException catch (e) {
-      throw _mapAuthException(e);
+      throw mapAuthException(e);
     }
   }
 
@@ -240,7 +240,7 @@ class AuthRepository {
         accessToken: googleResult.accessToken,
       );
     } on AuthException catch (e) {
-      throw _mapAuthException(e);
+      throw mapAuthException(e);
     }
   }
 
@@ -285,12 +285,49 @@ class AuthRepository {
     }
   }
 
+  /// Processes a Supabase Auth deep link callback URI (signup confirmation,
+  /// magic link, password recovery, or OAuth).
+  Future<void> handleAuthDeepLink(Uri uri) async {
+    final fragmentParams = uri.fragment.isNotEmpty
+        ? Uri.splitQueryString(uri.fragment)
+        : const <String, String>{};
+    const authKeys = {
+      'code',
+      'access_token',
+      'refresh_token',
+      'token_hash',
+      'error',
+      'error_code',
+      'error_description',
+    };
+    final hasAuthParams = authKeys.any(
+      (k) =>
+          uri.queryParameters.containsKey(k) || fragmentParams.containsKey(k),
+    );
+    if (!hasAuthParams) {
+      return;
+    }
+
+    try {
+      await supabase.auth.getSessionFromUrl(uri);
+    } on AuthException catch (e) {
+      throw mapAuthException(e);
+    }
+  }
+
   /// Signs out from Supabase and native Google Sign-In.
   Future<void> signOut() async {
     await Future.wait([_googleAuthClient.signOut(), supabase.auth.signOut()]);
   }
 
-  Failure _mapAuthException(AuthException e, {bool isSignIn = false}) {
+  Failure mapAuthException(AuthException e, {bool isSignIn = false}) {
+    if (e is AuthRetryableFetchException) {
+      return const Failure(
+        code: 'network_error',
+        message: 'Connection interrupted. Please check your internet and try again.',
+      );
+    }
+
     final status = e.statusCode ?? '';
     final msg = e.message.toLowerCase();
 

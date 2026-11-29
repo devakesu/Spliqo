@@ -80,6 +80,7 @@ class AppAuthState {
     this.needsProfileCompletion = false,
     this.needsPasswordReset = false,
     this.errorMessage,
+    this.deepLinkErrorMessage,
     this.pendingOtp,
   });
 
@@ -90,6 +91,7 @@ class AppAuthState {
   final bool needsProfileCompletion;
   final bool needsPasswordReset;
   final String? errorMessage;
+  final String? deepLinkErrorMessage;
   final PendingOtpContext? pendingOtp;
 
   bool get isAuthenticated =>
@@ -104,10 +106,12 @@ class AppAuthState {
     bool? needsProfileCompletion,
     bool? needsPasswordReset,
     String? errorMessage,
+    String? deepLinkErrorMessage,
     PendingOtpContext? pendingOtp,
     bool clearUser = false,
     bool clearPendingOtp = false,
     bool clearError = false,
+    bool clearDeepLinkError = false,
   }) {
     return AppAuthState(
       user: clearUser ? null : (user ?? this.user),
@@ -119,6 +123,9 @@ class AppAuthState {
       needsPasswordReset:
           !clearUser && (needsPasswordReset ?? this.needsPasswordReset),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      deepLinkErrorMessage: clearDeepLinkError
+          ? null
+          : (deepLinkErrorMessage ?? this.deepLinkErrorMessage),
       pendingOtp: clearPendingOtp ? null : (pendingOtp ?? this.pendingOtp),
     );
   }
@@ -158,6 +165,7 @@ final Provider<AuthRouterRefreshNotifier> authRouterRefreshProvider =
 class AuthNotifier extends Notifier<AppAuthState> {
   Future<void>? _initFuture;
   StreamSubscription<supa.AuthState>? _authSubscription;
+  String? _lastHandledDeepLink;
 
   SecureStorageService get _secureStorage =>
       ref.read(secureStorageServiceProvider);
@@ -166,15 +174,76 @@ class AuthNotifier extends Notifier<AppAuthState> {
   @override
   AppAuthState build() {
     unawaited(_authSubscription?.cancel());
-    _authSubscription = _authRepository.onAuthStateChange.listen((event) {
-      unawaited(_handleSupabaseAuthEvent(event));
-    });
+    _authSubscription = _authRepository.onAuthStateChange.listen(
+      (event) {
+        unawaited(_handleSupabaseAuthEvent(event));
+      },
+      onError: _handleSupabaseAuthError,
+    );
     ref.onDispose(() {
       unawaited(_authSubscription?.cancel());
     });
 
     unawaited(initAuth());
     return const AppAuthState(isInitializing: true);
+  }
+
+  void _handleSupabaseAuthError(Object error, StackTrace stackTrace) {
+    if (error is supa.AuthRetryableFetchException) {
+      // Ignore transient offline token-refresh failures while already signed in.
+      if (state.isAuthenticated) {
+        return;
+      }
+      state = state.copyWith(
+        isLoading: false,
+        deepLinkErrorMessage: _authRepository.mapAuthException(error).message,
+      );
+      return;
+    }
+
+    if (error is supa.AuthException) {
+      state = state.copyWith(
+        isLoading: false,
+        deepLinkErrorMessage: _authRepository.mapAuthException(error).message,
+      );
+      return;
+    }
+
+    state = state.copyWith(
+      isLoading: false,
+      deepLinkErrorMessage: 'Authentication error: $error',
+    );
+  }
+
+  Future<void> handleAuthDeepLink(Uri uri) async {
+    final uriKey = uri.toString();
+    if (_lastHandledDeepLink == uriKey) {
+      return;
+    }
+    _lastHandledDeepLink = uriKey;
+
+    state = state.copyWith(
+      isLoading: true,
+      clearError: true,
+      clearDeepLinkError: true,
+    );
+    try {
+      await _authRepository.handleAuthDeepLink(uri);
+      // Session events (signedIn / passwordRecovery) arrive via onAuthStateChange.
+      if (state.isLoading) {
+        state = state.copyWith(isLoading: false);
+      }
+    } on Failure catch (f) {
+      state = state.copyWith(
+        isLoading: false,
+        deepLinkErrorMessage: f.message,
+      );
+    } on Object catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        deepLinkErrorMessage: 'Could not verify email link: $e',
+      );
+    }
   }
 
   Future<void> _handleSupabaseAuthEvent(supa.AuthState authEvent) async {
@@ -188,8 +257,8 @@ class AuthNotifier extends Notifier<AppAuthState> {
     }
 
     if (authEvent.event == supa.AuthChangeEvent.passwordRecovery) {
-      await _applySupabaseSession(session);
-      state = state.copyWith(
+      await _applySupabaseSession(
+        session,
         needsPasswordReset: true,
         pendingOtp: PendingOtpContext(
           kind: OtpFlowKind.passwordRecovery,
@@ -255,6 +324,8 @@ class AuthNotifier extends Notifier<AppAuthState> {
     String? phoneE164ToSync,
     String? upiIdToSync,
     bool? needsProfileCompletion,
+    bool? needsPasswordReset,
+    PendingOtpContext? pendingOtp,
   }) async {
     final supaUser = session.user;
     final savedName = await _secureStorage.getUserDisplayName();
@@ -302,6 +373,8 @@ class AuthNotifier extends Notifier<AppAuthState> {
       isInitializing: false,
       isLoading: false,
       needsProfileCompletion: effectiveNeedsCompletion,
+      needsPasswordReset: needsPasswordReset,
+      pendingOtp: pendingOtp,
       clearError: true,
     );
 
@@ -359,6 +432,12 @@ class AuthNotifier extends Notifier<AppAuthState> {
   void clearError() {
     if (state.errorMessage != null) {
       state = state.copyWith(clearError: true);
+    }
+  }
+
+  void clearDeepLinkError() {
+    if (state.deepLinkErrorMessage != null) {
+      state = state.copyWith(clearDeepLinkError: true);
     }
   }
 

@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spliqo/core/config/app_config.dart';
 import 'package:spliqo/core/router/app_router.dart';
 import 'package:spliqo/core/theme/app_theme.dart';
+import 'package:spliqo/presentation/widgets/auth_widgets.dart';
+import 'package:spliqo/state/auth_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 Future<void> main() async {
@@ -14,6 +18,9 @@ Future<void> main() async {
     await Supabase.initialize(
       url: config.supabaseUrl,
       publishableKey: config.supabasePublishableKey,
+      authOptions: const FlutterAuthClientOptions(
+        detectSessionInUri: false,
+      ),
     );
   }
 
@@ -30,6 +37,23 @@ class SpliqoApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+
+    ref.listen<String?>(
+      authNotifierProvider.select((s) => s.deepLinkErrorMessage),
+      (previous, next) {
+        if (next == null || next.isEmpty) {
+          return;
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          ref.read(authNotifierProvider.notifier).clearDeepLinkError();
+          final navContext = rootNavigatorKey.currentContext;
+          if (navContext == null || !navContext.mounted) {
+            return;
+          }
+          unawaited(showAuthDeepLinkErrorDialog(navContext, message: next));
+        });
+      },
+    );
 
     return MaterialApp.router(
       title: AppConfig.current.appName,

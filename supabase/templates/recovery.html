@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="supported-color-schemes" content="light dark" />
+  <title>Reset your Spliqo password</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body { margin: 0; padding: 0; background-color: #FAF7FD; font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0F172A; }
+    @media (prefers-color-scheme: dark) {
+      .email-bg { background-color: #0F0C1B !important; }
+      .email-card { background-color: #18132B !important; border-color: #352A56 !important; }
+      .heading-text { color: #F8FAFC !important; }
+      .body-text { color: #CBD5E1 !important; }
+      .muted-text { color: #94A3B8 !important; }
+      .otp-box { background-color: #120E22 !important; border-color: #6D28D9 !important; }
+      .otp-code { color: #EDE9FE !important; }
+      .otp-label { color: #C4B5FD !important; }
+      .divider-line { border-color: #352A56 !important; }
+      .url-box { background-color: #120E22 !important; border-color: #352A56 !important; color: #C4B5FD !important; }
+    }
+  </style>
+</head>
+<body class="email-bg" style="margin:0;padding:0;background-color:#FAF7FD;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="email-bg" style="background-color:#FAF7FD;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="email-card" style="max-width:520px;background-color:#FFFFFF;border:1.5px solid #E9D5FF;border-radius:28px;overflow:hidden;box-shadow:0 16px 40px -12px rgba(124,58,237,0.14);">
+          <tr>
+            <td style="height:6px;background:linear-gradient(90deg,#7C3AED 0%,#DB2777 55%,#E11D48 100%);font-size:0;line-height:0;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td style="padding:32px 28px 28px 28px;text-align:center;">
+              <div style="margin-bottom:18px;text-align:center;">
+                <img src="https://spliqo.devakesu.com/static/icon-192.png" alt="Spliqo" width="76" height="76" style="display:inline-block;width:76px;height:76px;border-radius:20px;border:2px solid #FFFFFF;box-shadow:0 10px 24px -6px rgba(124,58,237,0.28);" />
+              </div>
+
+              <h1 class="heading-text" style="margin:0 0 10px 0;font-size:26px;line-height:1.25;font-weight:800;color:#0F172A;letter-spacing:-0.4px;">
+                Reset your password
+              </h1>
+              <p class="body-text" style="margin:0 0 24px 0;font-size:15px;line-height:1.6;color:#475569;">
+                We received a password reset request for <strong style="color:#6D28D9;">{{ .Email }}</strong>. Enter this 6-digit recovery code in Spliqo, or tap the button below.
+              </p>
+
+              <!-- Big Stylized OTP Box -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="otp-box" style="background-color:#FAF7FD;border:1.5px dashed #C4B5FD;border-radius:20px;margin-bottom:24px;">
+                <tr>
+                  <td style="padding:22px 16px;text-align:center;">
+                    <div class="otp-label" style="font-size:11px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:#6D28D9;margin-bottom:10px;">
+                      6-Digit Recovery Code
+                    </div>
+                    <div class="otp-code" style="font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:38px;line-height:1.1;font-weight:800;letter-spacing:10px;color:#4C1D95;padding-left:10px;">
+                      {{ .Token }}
+                    </div>
+                    <div class="muted-text" style="font-size:12px;font-weight:600;color:#64748B;margin-top:10px;">
+                      Expires in 10 minutes &bull; Never share this code
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Primary Pill CTA -->
+              <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto 24px auto;">
+                <tr>
+                  <td align="center" style="border-radius:999px;background-color:#7C3AED;background:linear-gradient(90deg,#7C3AED 0%,#DB2777 55%,#E11D48 100%);">
+                    <a href="{{ .ConfirmationURL }}" target="_blank" style="display:inline-block;padding:15px 34px;font-size:15px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:999px;letter-spacing:0.2px;">
+                      Reset password &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <p class="muted-text" style="margin:0 0 10px 0;font-size:12px;line-height:1.5;color:#64748B;">
+                Or copy and paste this link into your browser:
+              </p>
+              <div class="url-box" style="padding:10px 12px;background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;font-size:11px;line-height:1.4;color:#475569;word-break:break-all;text-align:left;">
+                {{ .ConfirmationURL }}
+              </div>
+
+              <hr class="divider-line" style="border:none;border-top:1px solid #F1E8FB;margin:24px 0 16px 0;" />
+              <p class="muted-text" style="margin:0;font-size:12px;line-height:1.5;color:#64748B;">
+                If you didn&rsquo;t request a password reset, you can safely ignore this email. Your password will remain unchanged.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
