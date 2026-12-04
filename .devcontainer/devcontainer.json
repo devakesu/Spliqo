@@ -2,7 +2,7 @@
   "name": "Spliqo Development",
   "build": {
     "dockerfile": "Dockerfile",
-    "context": "..",
+    "context": ".",
     "options": ["-t", "spliqo-dev:latest"]
   },
   "workspaceFolder": "/workspaces/Spliqo",
@@ -10,7 +10,7 @@
 
   "features": {
     "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {
-      "version": "latest",
+      "version": "29.10.1",
       "enableNonRootDocker": "true",
       "moby": false
     }
@@ -20,27 +20,28 @@
     "source=devhub-pub-cache,target=/home/vscode/.pub-cache,type=volume",
     "source=devhub-gradle-cache,target=/home/vscode/.gradle,type=volume",
     "source=devhub-npm-cache,target=/home/vscode/.npm,type=volume",
-    "source=devhub-pip-cache,target=/home/vscode/.cache,type=volume",
-    "target=/workspaces/Spliqo/spliqo_client/.dart_tool,type=volume",
-    "target=/workspaces/Spliqo/spliqo_client/build,type=volume"
+    "source=devhub-pip-cache,target=/home/vscode/.cache/pip,type=volume",
+    "source=devhub-uv-cache,target=/home/vscode/.cache/uv,type=volume",
+    "source=devhub-vscode-extensions,target=/home/vscode/.vscode-server/extensions,type=volume",
+    "source=spliqo-android,target=/home/vscode/.android,type=volume",
+    "source=spliqo-dart-tool,target=/workspaces/Spliqo/spliqo_client/.dart_tool,type=volume",
+    "source=spliqo-build,target=/workspaces/Spliqo/spliqo_client/build,type=volume"
   ],
 
   "forwardPorts": [8000, 8181],
   "portsAttributes": {
-    "8000": {
-      "label": "FastAPI Backend",
-      "onAutoForward": "notify"
-    },
-    "8181": {
-      "label": "Dart DevTools",
-      "onAutoForward": "silent"
-    }
+    "8000": { "label": "FastAPI Backend", "onAutoForward": "notify" },
+    "8181": { "label": "Dart DevTools", "onAutoForward": "silent" }
   },
 
   "containerEnv": {
     "ADB_SERVER_SOCKET": "tcp:host.docker.internal:5037",
+    "ANDROID_USER_HOME": "/home/vscode/.android",
+    "GRADLE_USER_HOME": "/home/vscode/.gradle",
+    "PUB_CACHE": "/home/vscode/.pub-cache",
     "NODE_OPTIONS": "--max-old-space-size=9216",
     "SUPABASE_SERVICES_HOSTNAME": "host.docker.internal",
+    "CHROME_EXECUTABLE": "/usr/bin/google-chrome",
     "PYTHONUNBUFFERED": "1",
     "PYTHONDONTWRITEBYTECODE": "1",
     "UV_LINK_MODE": "copy"
@@ -53,7 +54,7 @@
     "--restart=unless-stopped"
   ],
 
-  "postCreateCommand": "touch ~/.sudo_as_admin_successful ~/.hushlogin 2>/dev/null || true; for gid in $(id -G); do if ! getent group $gid >/dev/null 2>&1; then sudo groupadd -g $gid host-group-$gid 2>/dev/null || true; fi; done; if [ -f /workspaces/Spliqo/.devcontainer/init_workspace.sh ]; then bash /workspaces/Spliqo/.devcontainer/init_workspace.sh; else bash /home/vscode/init_workspace.sh; fi",
+  "postCreateCommand": "bash /home/vscode/init_workspace.sh",
   "postStartCommand": "/usr/local/bin/supabase-proxy start",
 
   "customizations": {
@@ -124,21 +125,11 @@
             "source.organizeImports": "explicit"
           }
         },
-        "[json]": {
-          "editor.defaultFormatter": "esbenp.prettier-vscode"
-        },
-        "[jsonc]": {
-          "editor.defaultFormatter": "esbenp.prettier-vscode"
-        },
-        "[markdown]": {
-          "editor.defaultFormatter": "esbenp.prettier-vscode"
-        },
-        "[yaml]": {
-          "editor.defaultFormatter": "esbenp.prettier-vscode"
-        },
-        "[toml]": {
-          "editor.formatOnSave": true
-        }
+        "[json]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+        "[jsonc]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+        "[markdown]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+        "[yaml]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+        "[toml]": { "editor.formatOnSave": true }
       }
     }
   }
