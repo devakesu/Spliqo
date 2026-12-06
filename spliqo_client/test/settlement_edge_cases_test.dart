@@ -92,8 +92,9 @@ void main() {
   );
 
   group('Settlement Screen Edge Cases & Host Actions', () {
-    testWidgets('host rejects pending payment with confirmation dialog',
-        (tester) async {
+    testWidgets('host rejects pending payment with confirmation dialog', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -157,114 +158,120 @@ void main() {
       expect(fakeRepo.confirmedAction, 'reject_unpaid');
     });
 
-    testWidgets('renders celebratory banner when all participants are settled',
-        (tester) async {
-      tester.view.physicalSize = const Size(800, 1600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets(
+      'renders celebratory banner when all participants are settled',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      const allSettledState = SessionRoomState(
-        session: sampleSession,
-        participants: [hostParticipant, guestParticipant],
-        settlements: [
-          SettlementModel(
-            participantId: 'part-host',
-            sessionId: sessionId,
-            finalAmountPaise: 30000,
-            payPreference: PayPreference.selfPay,
-            payStatus: PayStatus.paid,
-          ),
-          SettlementModel(
-            participantId: 'part-guest',
-            sessionId: sessionId,
-            finalAmountPaise: 30000,
-            payPreference: PayPreference.selfPay,
-            payStatus: PayStatus.paid,
-          ),
-        ],
-        currentParticipantId: 'part-host',
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            paymentRepositoryProvider
-                .overrideWithValue(TestEdgePaymentRepository()),
-            sessionRoomProvider(sessionId).overrideWith(
-              () => TestSettlementRoomNotifier(sessionId, allSettledState),
+        const allSettledState = SessionRoomState(
+          session: sampleSession,
+          participants: [hostParticipant, guestParticipant],
+          settlements: [
+            SettlementModel(
+              participantId: 'part-host',
+              sessionId: sessionId,
+              finalAmountPaise: 30000,
+              payPreference: PayPreference.selfPay,
+              payStatus: PayStatus.paid,
+            ),
+            SettlementModel(
+              participantId: 'part-guest',
+              sessionId: sessionId,
+              finalAmountPaise: 30000,
+              payPreference: PayPreference.selfPay,
+              payStatus: PayStatus.paid,
             ),
           ],
-          child: const MaterialApp(
-            home: SettlementScreen(sessionId: sessionId),
+          currentParticipantId: 'part-host',
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              paymentRepositoryProvider.overrideWithValue(
+                TestEdgePaymentRepository(),
+              ),
+              sessionRoomProvider(sessionId).overrideWith(
+                () => TestSettlementRoomNotifier(sessionId, allSettledState),
+              ),
+            ],
+            child: const MaterialApp(
+              home: SettlementScreen(sessionId: sessionId),
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('All Shares Settled! 🎉'), findsOneWidget);
-      expect(
-        find.text(
-          'Every participant has completed their share. The dining session is fully settled.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Export & Share Breakdown'), findsOneWidget);
-    });
-
-    testWidgets('participant directly opens fallback sheet via Copy UPI Details',
-        (tester) async {
-      tester.view.physicalSize = const Size(800, 1600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      const guestUnpaidState = SessionRoomState(
-        session: sampleSession,
-        participants: [hostParticipant, guestParticipant],
-        settlements: [
-          SettlementModel(
-            participantId: 'part-host',
-            sessionId: sessionId,
-            finalAmountPaise: 30000,
-            payPreference: PayPreference.selfPay,
-            payStatus: PayStatus.paid,
+        expect(find.text('All Shares Settled'), findsOneWidget);
+        expect(
+          find.text(
+            'Every participant has completed their share. The dining session is fully settled.',
           ),
-          SettlementModel(
-            participantId: 'part-guest',
-            sessionId: sessionId,
-            finalAmountPaise: 30000,
-            payPreference: PayPreference.selfPay,
-            payStatus: PayStatus.unpaid,
-          ),
-        ],
-        currentParticipantId: 'part-guest',
-      );
+          findsOneWidget,
+        );
+        expect(find.text('Export & Share Breakdown'), findsOneWidget);
+      },
+    );
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            paymentRepositoryProvider
-                .overrideWithValue(TestEdgePaymentRepository()),
-            sessionRoomProvider(sessionId).overrideWith(
-              () => TestSettlementRoomNotifier(sessionId, guestUnpaidState),
+    testWidgets(
+      'participant directly opens fallback sheet via Copy UPI Details',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        const guestUnpaidState = SessionRoomState(
+          session: sampleSession,
+          participants: [hostParticipant, guestParticipant],
+          settlements: [
+            SettlementModel(
+              participantId: 'part-host',
+              sessionId: sessionId,
+              finalAmountPaise: 30000,
+              payPreference: PayPreference.selfPay,
+              payStatus: PayStatus.paid,
+            ),
+            SettlementModel(
+              participantId: 'part-guest',
+              sessionId: sessionId,
+              finalAmountPaise: 30000,
+              payPreference: PayPreference.selfPay,
+              payStatus: PayStatus.unpaid,
             ),
           ],
-          child: const MaterialApp(
-            home: SettlementScreen(sessionId: sessionId),
+          currentParticipantId: 'part-guest',
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              paymentRepositoryProvider.overrideWithValue(
+                TestEdgePaymentRepository(),
+              ),
+              sessionRoomProvider(sessionId).overrideWith(
+                () => TestSettlementRoomNotifier(sessionId, guestUnpaidState),
+              ),
+            ],
+            child: const MaterialApp(
+              home: SettlementScreen(sessionId: sessionId),
+            ),
           ),
-        ),
-      );
+        );
 
-      // Tap Copy UPI Details button
-      expect(find.text('Copy UPI Details'), findsOneWidget);
-      await tester.tap(find.text('Copy UPI Details'));
-      await tester.pumpAndSettle();
+        // Tap Copy UPI Details button
+        expect(find.text('Copy UPI Details'), findsOneWidget);
+        await tester.tap(find.text('Copy UPI Details'));
+        await tester.pumpAndSettle();
 
-      // Verify UpiClipboardFallbackSheet is displayed
-      expect(find.text('UPI App Not Available'), findsOneWidget);
-      expect(find.text('host@okaxis'), findsOneWidget);
-      expect(find.text('Copy UPI ID'), findsOneWidget);
-      expect(find.text('Copy Amount'), findsOneWidget);
-    });
+        // Verify UpiClipboardFallbackSheet is displayed
+        expect(find.text('UPI App Not Available'), findsOneWidget);
+        expect(find.text('host@okaxis'), findsOneWidget);
+        expect(find.text('Copy UPI ID'), findsOneWidget);
+        expect(find.text('Copy Amount'), findsOneWidget);
+      },
+    );
   });
 }

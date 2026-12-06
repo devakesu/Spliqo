@@ -10,6 +10,7 @@ import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/validation/auth_validators.dart';
 import 'package:spliqo/presentation/widgets/main_shell_scaffold.dart';
 import 'package:spliqo/state/auth_provider.dart';
@@ -58,11 +59,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   static const int _mobileDigitCount = 10;
 
   static const List<Color> _upiAccentColors = [
-    AppColors.radiantViolet,
-    AppColors.bubblegumPink,
-    AppColors.electricSky,
-    AppColors.mintFresh,
-    AppColors.sunbeamAmber,
+    AppColors.brandPrimary,
+    AppColors.terracotta,
+    AppColors.oceanBlue,
+    AppColors.tealAccent,
+    AppColors.amberWarm,
   ];
 
   GlobalKey<FormState> _usernameFormKey = GlobalKey<FormState>();
@@ -576,22 +577,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
 
     final action = await showDialog<_UnsavedExitAction>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        shape: const RoundedRectangleBorder(borderRadius: AppRadius.roundedLg),
-        title: const Text(AppStrings.unsavedChangesTitle),
-        content: const Text(AppStrings.unsavedChangesMessage),
-        actions: [
-          TextButton(
-            onPressed: () =>
-                Navigator.of(dialogCtx).pop(_UnsavedExitAction.discard),
-            child: const Text(AppStrings.discardChangesCTA),
-          ),
-          ElevatedButton(
-            onPressed: () =>
-                Navigator.of(dialogCtx).pop(_UnsavedExitAction.save),
-            child: const Text(AppStrings.saveBeforeLeavingCTA),
-          ),
-        ],
+      builder: (dialogCtx) => _UnsavedChangesDialog(
+        hasUsernameChanges: _hasUsernameChanges,
+        hasPayoutChanges: _hasPayoutChanges,
       ),
     );
 
@@ -627,66 +615,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   }
 
   void _showProfilePictureOptions() {
+    final colors = AppSemanticColors.of(context);
     unawaited(
       showModalBottomSheet<void>(
         context: context,
         showDragHandle: true,
-        builder: (sheetCtx) {
-          final sheetTheme = Theme.of(sheetCtx);
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                0,
-                AppSpacing.lg,
-                AppSpacing.lg,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Profile picture',
-                    style: sheetTheme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.photo_library_outlined),
-                    title: const Text('Replace profile picture'),
-                    onTap: () {
-                      Navigator.of(sheetCtx).pop();
-                      _showTopToast(
-                        message: 'Profile picture replacement coming soon.',
-                        type: _TopToastType.info,
-                      );
-                    },
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(
-                      Icons.delete_outline_rounded,
-                      color: AppColors.errorRed,
-                    ),
-                    title: const Text(
-                      'Remove profile picture',
-                      style: TextStyle(color: AppColors.errorRed),
-                    ),
-                    onTap: () {
-                      Navigator.of(sheetCtx).pop();
-                      _showTopToast(
-                        message: 'Profile picture removal coming soon.',
-                        type: _TopToastType.info,
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+        backgroundColor: colors.surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
+        ),
+        builder: (sheetCtx) => _ProfilePictureSheet(
+          onReplace: () {
+            Navigator.of(sheetCtx).pop();
+            _showTopToast(
+              message: 'Profile picture replacement coming soon.',
+              type: _TopToastType.info,
+            );
+          },
+          onRemove: () {
+            Navigator.of(sheetCtx).pop();
+            _showTopToast(
+              message: 'Profile picture removal coming soon.',
+              type: _TopToastType.info,
+            );
+          },
+        ),
       ),
     );
   }
@@ -705,6 +658,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     });
 
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final authState = ref.watch(authNotifierProvider);
     final payoutState = ref.watch(payoutProfileProvider);
@@ -729,91 +683,58 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           ),
         ],
       ),
-      body: Stack(
-        children: [
-          Positioned(
-            top: -80,
-            left: 0,
-            right: 0,
-            child: ExcludeSemantics(
-              child: Center(
-                child: Container(
-                  width: 300,
-                  height: 220,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        AppColors.radiantViolet.withValues(
-                          alpha: isDark ? 0.20 : 0.12,
-                        ),
-                        AppColors.bubblegumPink.withValues(
-                          alpha: isDark ? 0.10 : 0.05,
-                        ),
-                        Colors.transparent,
-                      ],
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.sm,
+          AppSpacing.lg,
+          AppSpacing.lg,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Profile Avatar + Edit Trigger
+                _ProfileIdentityHeader(
+                  displayName: (user?.displayName.isNotEmpty ?? false)
+                      ? user!.displayName
+                      : 'Spliqo Member',
+                  email: user?.email,
+                  isDark: isDark,
+                  onEditAvatar: _showProfilePictureOptions,
+                ),
+                const SizedBox(height: AppSpacing.lg),
+
+                // Username Card
+                _buildUsernameCard(theme: theme, isDark: isDark),
+                const SizedBox(height: AppSpacing.lg),
+
+                // Payout Form Card
+                _buildPayoutFormCard(
+                  theme: theme,
+                  isDark: isDark,
+                  reduceMotion: reduceMotion,
+                  payoutState: payoutState,
+                ),
+
+                const SizedBox(height: AppSpacing.lg),
+
+                // App Version Info
+                Center(
+                  child: Text(
+                    'Spliqo v${AppConfig.current.appVersion} (${AppConfig.current.environment})',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.textMuted,
                     ),
                   ),
                 ),
-              ),
+                const SizedBox(height: 108),
+              ],
             ),
           ),
-          SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.sm,
-              AppSpacing.lg,
-              AppSpacing.lg,
-            ),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Profile Avatar + Edit Trigger
-                    _ProfileIdentityHeader(
-                      displayName: (user?.displayName.isNotEmpty ?? false)
-                          ? user!.displayName
-                          : 'Spliqo Member',
-                      email: user?.email,
-                      isDark: isDark,
-                      onEditAvatar: _showProfilePictureOptions,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-
-                    // Username Card
-                    _buildUsernameCard(theme: theme, isDark: isDark),
-                    const SizedBox(height: AppSpacing.lg),
-
-                    // Payout Form Card
-                    _buildPayoutFormCard(
-                      theme: theme,
-                      isDark: isDark,
-                      reduceMotion: reduceMotion,
-                      payoutState: payoutState,
-                    ),
-
-                    const SizedBox(height: AppSpacing.lg),
-
-                    // App Version Info
-                    Center(
-                      child: Text(
-                        'Spliqo v${AppConfig.current.appVersion} (${AppConfig.current.environment})',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: isDark
-                              ? AppColors.textMutedDark
-                              : AppColors.textMutedLight,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 108),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
 
@@ -833,42 +754,28 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   }
 
   Widget _buildUsernameCard({required ThemeData theme, required bool isDark}) {
-    final surfaceColor = isDark
-        ? AppColors.surfaceDark
-        : AppColors.surfaceLight;
-    final borderColor = isDark
-        ? AppColors.electricSkyLight.withValues(alpha: 0.24)
-        : const Color(0xFFBAE6FD);
-    final headerTint = isDark
-        ? AppColors.electricSky.withValues(alpha: 0.12)
-        : AppColors.electricSkySoft.withValues(alpha: 0.65);
-    final subtitleColor = isDark
-        ? AppColors.textSecondaryDark
-        : AppColors.textSecondaryLight;
-    final violetFg = isDark ? const Color(0xFFC4B5FD) : AppColors.navHomeDeep;
-    final violetBg = isDark
-        ? AppColors.radiantViolet.withValues(alpha: 0.18)
-        : AppColors.radiantVioletSoft;
+    final colors = AppSemanticColors.of(context);
+    final borderColor = colors.infoBorder;
+    final headerTint = colors.infoSoftBg;
+    final primaryFg = colors.primaryFg;
+    final primaryBg = colors.primarySoftBg;
     final isNameValid =
         AuthValidators.validateDisplayName(_usernameController.text) == null;
 
     return Container(
       decoration: BoxDecoration(
-        color: surfaceColor,
+        color: colors.surface,
+        borderRadius: AppRadius.roundedLg,
+        boxShadow: isDark ? null : AppShadows.softCard,
+      ),
+      foregroundDecoration: BoxDecoration(
         borderRadius: AppRadius.roundedLg,
         border: Border.all(color: borderColor, width: 1.25),
-        boxShadow: isDark ? null : AppShadows.softCard,
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            height: 4,
-            decoration: const BoxDecoration(
-              gradient: AppGradients.electricAura,
-            ),
-          ),
           Container(
             color: headerTint,
             padding: const EdgeInsets.fromLTRB(
@@ -883,12 +790,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                   width: 44,
                   height: 44,
                   decoration: const BoxDecoration(
-                    gradient: AppGradients.primaryRadiance,
+                    gradient: AppGradients.primaryAction,
                     borderRadius: AppRadius.roundedMd,
                   ),
                   child: const Icon(
                     Icons.badge_rounded,
-                    color: Colors.white,
+                    color: AppColors.white,
                     size: 22,
                   ),
                 ),
@@ -907,7 +814,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       Text(
                         AppStrings.usernameCardSubtitle,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: subtitleColor,
+                          color: colors.textSecondary,
                           height: 1.35,
                         ),
                       ),
@@ -951,26 +858,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       ),
                       decoration: _buildColoredInputDecoration(
                         isDark: isDark,
-                        accentColor: AppColors.radiantViolet,
+                        accentColor: AppColors.brandPrimary,
                         hintText: AppStrings.usernameHint,
                         prefixIcon: Container(
                           margin: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                           width: 34,
                           height: 34,
                           decoration: BoxDecoration(
-                            color: violetBg,
+                            color: primaryBg,
                             borderRadius: AppRadius.roundedSm,
                           ),
                           child: Icon(
                             Icons.face_rounded,
-                            color: violetFg,
+                            color: primaryFg,
                             size: 19,
                           ),
                         ),
                         suffixIcon: isNameValid
-                            ? const Icon(
+                            ? Icon(
                                 Icons.verified_rounded,
-                                color: AppColors.mintFresh,
+                                color: colors.successFg,
                                 size: 20,
                               )
                             : null,
@@ -980,7 +887,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                     const SizedBox(height: AppSpacing.md),
                     _GradientSaveButton(
                       label: AppStrings.saveUsernameCTA,
-                      gradient: AppGradients.electricAura,
+                      gradient: AppGradients.secondaryOcean,
                       isSaving: _isSavingUsername,
                       onPressed: _isSavingUsername
                           ? null
@@ -1004,38 +911,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     required bool reduceMotion,
     required PayoutProfileState payoutState,
   }) {
-    final surfaceColor = isDark
-        ? AppColors.surfaceDark
-        : AppColors.surfaceLight;
-    final borderColor = isDark
-        ? AppColors.radiantVioletLight.withValues(alpha: 0.24)
-        : const Color(0xFFE9D5FF);
-    final headerTint = isDark
-        ? AppColors.radiantViolet.withValues(alpha: 0.12)
-        : AppColors.radiantVioletSoft.withValues(alpha: 0.45);
-    final subtitleColor = isDark
-        ? AppColors.textSecondaryDark
-        : AppColors.textSecondaryLight;
+    final colors = AppSemanticColors.of(context);
+    final borderColor = colors.primaryBorder;
+    final headerTint = colors.primarySoftBg;
 
     return Container(
       decoration: BoxDecoration(
-        color: surfaceColor,
+        color: colors.surface,
+        borderRadius: AppRadius.roundedLg,
+        boxShadow: isDark ? null : AppShadows.softCard,
+      ),
+      foregroundDecoration: BoxDecoration(
         borderRadius: AppRadius.roundedLg,
         border: Border.all(color: borderColor, width: 1.25),
-        boxShadow: isDark ? null : AppShadows.softCard,
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Chromatic Top Accent Strip
-          Container(
-            height: 4,
-            decoration: const BoxDecoration(
-              gradient: AppGradients.primaryRadiance,
-            ),
-          ),
-
           // Form Header Band
           Container(
             color: headerTint,
@@ -1051,12 +944,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                   width: 44,
                   height: 44,
                   decoration: const BoxDecoration(
-                    gradient: AppGradients.electricAura,
+                    gradient: AppGradients.secondaryOcean,
                     borderRadius: AppRadius.roundedMd,
                   ),
                   child: const Icon(
                     Icons.account_balance_wallet_rounded,
-                    color: Colors.white,
+                    color: AppColors.white,
                     size: 22,
                   ),
                 ),
@@ -1075,7 +968,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                       Text(
                         AppStrings.payoutSettingsSubtitle,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: subtitleColor,
+                          color: colors.textSecondary,
                           height: 1.35,
                         ),
                       ),
@@ -1142,13 +1035,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
   }
 
   Widget _buildMobileSection({required ThemeData theme, required bool isDark}) {
+    final colors = AppSemanticColors.of(context);
     final mobileReady = _isMobileValid;
-    final skyFg = isDark
-        ? AppColors.electricSkyLight
-        : AppColors.navActivityDeep;
-    final skyBg = isDark
-        ? AppColors.electricSky.withValues(alpha: 0.16)
-        : AppColors.electricSkySoft;
+    final skyFg = colors.infoFg;
+    final skyBg = colors.infoSoftBg;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1165,9 +1055,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           child: Text(
             AppStrings.upiMobileClarification,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: isDark
-                  ? AppColors.textSecondaryDark
-                  : AppColors.textSecondaryLight,
+              color: colors.textSecondary,
               height: 1.35,
             ),
           ),
@@ -1189,7 +1077,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           ),
           decoration: _buildColoredInputDecoration(
             isDark: isDark,
-            accentColor: AppColors.electricSky,
+            accentColor: AppColors.oceanBlue,
             hintText: AppStrings.upiMobileHint,
             prefixIcon: Container(
               margin: const EdgeInsets.fromLTRB(10, 8, 10, 8),
@@ -1208,9 +1096,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
               ),
             ),
             suffixIcon: mobileReady
-                ? const Icon(
+                ? Icon(
                     Icons.verified_rounded,
-                    color: AppColors.mintFresh,
+                    color: colors.successFg,
                     size: 20,
                   )
                 : null,
@@ -1226,12 +1114,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     required bool isDark,
     required bool reduceMotion,
   }) {
-    final pinkFg = isDark
-        ? AppColors.bubblegumPinkLight
-        : AppColors.navProfileDeep;
-    final pinkBg = isDark
-        ? AppColors.bubblegumPink.withValues(alpha: 0.16)
-        : AppColors.bubblegumPinkSoft;
+    final colors = AppSemanticColors.of(context);
+    final secondaryFg = colors.secondaryFg;
+    final secondaryBg = colors.secondarySoftBg;
     final remaining = _maxUpiIds - _upiEntries.length;
 
     return Column(
@@ -1239,8 +1124,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
       children: [
         _FormSectionHeader(
           icon: Icons.alternate_email_rounded,
-          iconColor: pinkFg,
-          iconBackground: pinkBg,
+          iconColor: secondaryFg,
+          iconBackground: secondaryBg,
           title: AppStrings.upiIdsLabel,
           trailing: Container(
             padding: const EdgeInsets.symmetric(
@@ -1248,7 +1133,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
               vertical: AppSpacing.xs,
             ),
             decoration: BoxDecoration(
-              color: pinkBg,
+              color: secondaryBg,
               borderRadius: AppRadius.roundedFull,
             ),
             child: Text(
@@ -1256,7 +1141,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: pinkFg,
+                color: secondaryFg,
               ),
             ),
           ),
@@ -1303,11 +1188,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     required ThemeData theme,
     required bool isDark,
   }) {
+    final colors = AppSemanticColors.of(context);
     final accentColor = _upiAccentColors[index % _upiAccentColors.length];
     final rowValid = _validateUpiField(index, entry.controller.text) == null;
     final canRemove = _upiEntries.length > 1;
     final badgeBg = accentColor.withValues(alpha: isDark ? 0.20 : 0.12);
-    final badgeFg = _readableAccentForeground(accentColor, isDark: isDark);
+    final badgeFg = colors.readableAccent(accentColor);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1355,9 +1241,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                 ),
               ),
               suffixIcon: rowValid
-                  ? const Icon(
+                  ? Icon(
                       Icons.check_circle_rounded,
-                      color: AppColors.mintFresh,
+                      color: colors.successFg,
                       size: 20,
                     )
                   : null,
@@ -1373,16 +1259,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
             child: Tooltip(
               message: 'Remove UPI ID',
               child: Material(
-                color: isDark
-                    ? AppColors.errorRed.withValues(alpha: 0.16)
-                    : AppColors.errorRedSoft,
+                color: colors.errorSoftBg,
                 shape: RoundedRectangleBorder(
                   borderRadius: AppRadius.roundedMd,
-                  side: BorderSide(
-                    color: AppColors.errorRed.withValues(
-                      alpha: isDark ? 0.36 : 0.25,
-                    ),
-                  ),
+                  side: BorderSide(color: colors.errorBorder),
                 ),
                 child: InkWell(
                   borderRadius: AppRadius.roundedMd,
@@ -1392,9 +1272,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                     height: 54,
                     child: Icon(
                       Icons.delete_outline_rounded,
-                      color: isDark
-                          ? const Color(0xFFF87171)
-                          : const Color(0xFFDC2626),
+                      color: colors.errorFg,
                       size: 21,
                     ),
                   ),
@@ -1415,25 +1293,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     String? labelText,
     Widget? suffixIcon,
   }) {
+    final colors = AppSemanticColors.of(context);
     final fillColor = isDark
-        ? AppColors.surfaceVariantDark.withValues(alpha: 0.65)
-        : AppColors.canvasLight;
-    final enabledBorderColor = isDark
-        ? const Color(0xFF334155)
-        : const Color(0xFFE2E8F0);
-    final labelFg = isDark
-        ? AppColors.textSecondaryDark
-        : AppColors.textSecondaryLight;
+        ? colors.surfaceVariant.withValues(alpha: 0.65)
+        : colors.canvas;
 
     return InputDecoration(
       labelText: labelText,
       labelStyle: TextStyle(
-        color: labelFg,
+        color: colors.textSecondary,
         fontSize: 13,
         fontWeight: FontWeight.w600,
       ),
       floatingLabelStyle: TextStyle(
-        color: _readableAccentForeground(accentColor, isDark: isDark),
+        color: colors.readableAccent(accentColor),
         fontSize: 13,
         fontWeight: FontWeight.w700,
       ),
@@ -1449,41 +1322,367 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
       ),
       border: OutlineInputBorder(
         borderRadius: AppRadius.roundedMd,
-        borderSide: BorderSide(color: enabledBorderColor),
+        borderSide: BorderSide(color: colors.border),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: AppRadius.roundedMd,
-        borderSide: BorderSide(color: enabledBorderColor),
+        borderSide: BorderSide(color: colors.border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: AppRadius.roundedMd,
         borderSide: BorderSide(color: accentColor, width: 1.8),
       ),
-      errorBorder: const OutlineInputBorder(
+      errorBorder: OutlineInputBorder(
         borderRadius: AppRadius.roundedMd,
-        borderSide: BorderSide(color: AppColors.errorRed, width: 1.4),
+        borderSide: BorderSide(color: colors.errorFg, width: 1.4),
       ),
-      focusedErrorBorder: const OutlineInputBorder(
+      focusedErrorBorder: OutlineInputBorder(
         borderRadius: AppRadius.roundedMd,
-        borderSide: BorderSide(color: AppColors.errorRed, width: 1.8),
+        borderSide: BorderSide(color: colors.errorFg, width: 1.8),
       ),
     );
   }
+}
 
-  Color _readableAccentForeground(Color accent, {required bool isDark}) {
-    if (accent == AppColors.radiantViolet) {
-      return isDark ? const Color(0xFFC4B5FD) : AppColors.navHomeDeep;
-    }
-    if (accent == AppColors.bubblegumPink) {
-      return isDark ? AppColors.bubblegumPinkLight : AppColors.navProfileDeep;
-    }
-    if (accent == AppColors.electricSky) {
-      return isDark ? AppColors.electricSkyLight : AppColors.navActivityDeep;
-    }
-    if (accent == AppColors.mintFresh) {
-      return isDark ? AppColors.mintFreshLight : AppColors.finalBadgeText;
-    }
-    return isDark ? AppColors.sunbeamAmberLight : const Color(0xFFB45309);
+class _ProfilePictureSheet extends StatelessWidget {
+  const new({required this.onReplace, required this.onRemove});
+
+  final VoidCallback onReplace;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
+
+    return SafeArea(
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.xs,
+              AppSpacing.lg,
+              AppSpacing.lg,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: const BoxDecoration(
+                        gradient: AppGradients.primaryAction,
+                        borderRadius: AppRadius.roundedMd,
+                      ),
+                      child: const Icon(
+                        Icons.photo_camera_rounded,
+                        color: AppColors.white,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md - 4),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Profile picture',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Choose how friends recognise you at the table.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md + 4),
+                _SheetActionTile(
+                  icon: Icons.add_photo_alternate_rounded,
+                  title: 'Replace profile picture',
+                  subtitle: 'Upload a new photo from your gallery',
+                  iconColor: colors.infoFg,
+                  iconBackground: colors.surface,
+                  tileBackground: colors.infoSoftBg,
+                  borderColor: colors.infoBorder,
+                  titleColor: colors.textPrimary,
+                  subtitleColor: colors.textSecondary,
+                  trailingColor: colors.infoFg,
+                  onTap: onReplace,
+                ),
+                const SizedBox(height: AppSpacing.sm + 4),
+                _SheetActionTile(
+                  icon: Icons.delete_outline_rounded,
+                  title: 'Remove profile picture',
+                  subtitle: 'Revert to your default Spliqo avatar',
+                  iconColor: colors.errorFg,
+                  iconBackground: colors.surface,
+                  tileBackground: colors.errorSoftBg,
+                  borderColor: colors.errorBorder,
+                  titleColor: colors.errorFg,
+                  subtitleColor: colors.textSecondary,
+                  trailingColor: colors.errorFg,
+                  onTap: onRemove,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SheetActionTile extends StatelessWidget {
+  const new({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.iconColor,
+    required this.iconBackground,
+    required this.tileBackground,
+    required this.borderColor,
+    required this.titleColor,
+    required this.subtitleColor,
+    required this.trailingColor,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color iconColor;
+  final Color iconBackground;
+  final Color tileBackground;
+  final Color borderColor;
+  final Color titleColor;
+  final Color subtitleColor;
+  final Color trailingColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Semantics(
+      button: true,
+      label: title,
+      child: Material(
+        color: tileBackground,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.roundedMd,
+          side: BorderSide(color: borderColor, width: 1.25),
+        ),
+        child: InkWell(
+          borderRadius: AppRadius.roundedMd,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 60),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm + 4,
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: iconBackground,
+                      borderRadius: AppRadius.roundedSm,
+                    ),
+                    child: Icon(icon, color: iconColor, size: 21),
+                  ),
+                  const SizedBox(width: AppSpacing.md - 4),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: titleColor,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: subtitleColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: trailingColor,
+                    size: 22,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _UnsavedChangesDialog extends StatelessWidget {
+  const new({
+    required this.hasUsernameChanges,
+    required this.hasPayoutChanges,
+  });
+
+  final bool hasUsernameChanges;
+  final bool hasPayoutChanges;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
+
+    return AlertDialog(
+      shape: const RoundedRectangleBorder(borderRadius: AppRadius.roundedLg),
+      title: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: const BoxDecoration(
+              gradient: AppGradients.navProfileActive,
+              borderRadius: AppRadius.roundedSm,
+            ),
+            child: const Icon(
+              Icons.save_as_rounded,
+              color: AppColors.white,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm + 4),
+          const Expanded(child: Text(AppStrings.unsavedChangesTitle)),
+        ],
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                AppStrings.unsavedChangesMessage,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+              if (hasUsernameChanges || hasPayoutChanges) ...[
+                const SizedBox(height: AppSpacing.md),
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.sm + 4),
+                  decoration: BoxDecoration(
+                    color: colors.warningSoftBg,
+                    borderRadius: AppRadius.roundedMd,
+                    border: Border.all(color: colors.warningBorder),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (hasUsernameChanges)
+                        _UnsavedItemRow(
+                          icon: Icons.badge_rounded,
+                          label: AppStrings.usernameCardTitle,
+                          color: colors.warningFg,
+                        ),
+                      if (hasUsernameChanges && hasPayoutChanges)
+                        const SizedBox(height: AppSpacing.xs + 2),
+                      if (hasPayoutChanges)
+                        _UnsavedItemRow(
+                          icon: Icons.account_balance_wallet_rounded,
+                          label: AppStrings.payoutSettingsTitle,
+                          color: colors.warningFg,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton.icon(
+          onPressed: () =>
+              Navigator.of(context).pop(_UnsavedExitAction.discard),
+          style: TextButton.styleFrom(
+            foregroundColor: colors.errorFg,
+            minimumSize: const Size(48, 48),
+          ),
+          icon: const Icon(Icons.delete_sweep_rounded, size: 18),
+          label: const Text(AppStrings.discardChangesCTA),
+        ),
+        ElevatedButton.icon(
+          onPressed: () => Navigator.of(context).pop(_UnsavedExitAction.save),
+          style: ElevatedButton.styleFrom(
+            minimumSize: const Size(48, 48),
+          ),
+          icon: const Icon(Icons.check_rounded, size: 18),
+          label: const Text(AppStrings.saveBeforeLeavingCTA),
+        ),
+      ],
+    );
+  }
+}
+
+class _UnsavedItemRow extends StatelessWidget {
+  const new({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Row(
+      children: [
+        Icon(icon, size: 17, color: color),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Text(
+            label,
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -1495,23 +1694,23 @@ class _ConfirmChangesDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final colors = AppSemanticColors.of(context);
 
     return AlertDialog(
       shape: const RoundedRectangleBorder(borderRadius: AppRadius.roundedLg),
       title: Row(
         children: [
           Container(
-            width: 36,
-            height: 36,
+            width: 40,
+            height: 40,
             decoration: const BoxDecoration(
-              gradient: AppGradients.electricAura,
+              gradient: AppGradients.secondaryOcean,
               borderRadius: AppRadius.roundedSm,
             ),
             child: const Icon(
               Icons.fact_check_rounded,
-              color: Colors.white,
-              size: 19,
+              color: AppColors.white,
+              size: 20,
             ),
           ),
           const SizedBox(width: AppSpacing.sm + 4),
@@ -1527,15 +1726,14 @@ class _ConfirmChangesDialog extends StatelessWidget {
             children: [
               Text(
                 'Review the updates below before saving:',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: isDark
-                      ? AppColors.textSecondaryDark
-                      : AppColors.textSecondaryLight,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.textSecondary,
+                  height: 1.4,
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
               for (var i = 0; i < changes.length; i++) ...[
-                _ChangeSummaryRow(change: changes[i], isDark: isDark),
+                _ChangeSummaryRow(change: changes[i]),
                 if (i < changes.length - 1)
                   const SizedBox(height: AppSpacing.sm),
               ],
@@ -1544,13 +1742,22 @@ class _ConfirmChangesDialog extends StatelessWidget {
         ),
       ),
       actions: [
-        TextButton(
+        TextButton.icon(
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
+          style: TextButton.styleFrom(
+            foregroundColor: colors.textSecondary,
+            minimumSize: const Size(48, 48),
+          ),
+          icon: const Icon(Icons.close_rounded, size: 18),
+          label: const Text('Cancel'),
         ),
-        ElevatedButton(
+        ElevatedButton.icon(
           onPressed: () => Navigator.of(context).pop(true),
-          child: const Text(AppStrings.confirmSaveCTA),
+          style: ElevatedButton.styleFrom(
+            minimumSize: const Size(48, 48),
+          ),
+          icon: const Icon(Icons.check_rounded, size: 18),
+          label: const Text(AppStrings.confirmSaveCTA),
         ),
       ],
     );
@@ -1558,53 +1765,62 @@ class _ConfirmChangesDialog extends StatelessWidget {
 }
 
 class _ChangeSummaryRow extends StatelessWidget {
-  const new({required this.change, required this.isDark});
+  const new({required this.change});
 
   final _ProfileChange change;
-  final bool isDark;
 
   @override
   Widget build(BuildContext context) {
-    final (IconData icon, Color fg, Color bg) = switch (change.kind) {
+    final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
+    final (IconData icon, Color fg, Color bg, Color border) = switch (change.kind) {
       _ChangeKind.added => (
-        Icons.add_circle_outline_rounded,
-        isDark ? AppColors.mintFreshLight : AppColors.finalBadgeText,
-        isDark
-            ? AppColors.mintFresh.withValues(alpha: 0.16)
-            : AppColors.mintFreshSoft,
+        Icons.add_circle_rounded,
+        colors.successFg,
+        colors.successSoftBg,
+        colors.successBorder,
       ),
       _ChangeKind.updated => (
-        Icons.edit_outlined,
-        isDark ? AppColors.electricSkyLight : AppColors.navActivityDeep,
-        isDark
-            ? AppColors.electricSky.withValues(alpha: 0.16)
-            : AppColors.electricSkySoft,
+        Icons.edit_rounded,
+        colors.infoFg,
+        colors.infoSoftBg,
+        colors.infoBorder,
       ),
       _ChangeKind.removed => (
-        Icons.remove_circle_outline_rounded,
-        isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
-        isDark
-            ? AppColors.errorRed.withValues(alpha: 0.16)
-            : AppColors.errorRedSoft,
+        Icons.remove_circle_rounded,
+        colors.errorFg,
+        colors.errorSoftBg,
+        colors.errorBorder,
       ),
     };
 
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.sm + 2),
-      decoration: BoxDecoration(color: bg, borderRadius: AppRadius.roundedSm),
+      padding: const EdgeInsets.all(AppSpacing.sm + 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: AppRadius.roundedMd,
+        border: Border.all(color: border),
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 18, color: fg),
-          const SizedBox(width: AppSpacing.sm),
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: AppRadius.roundedSm,
+            ),
+            child: Icon(icon, size: 18, color: fg),
+          ),
+          const SizedBox(width: AppSpacing.sm + 2),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   change.label,
-                  style: TextStyle(
-                    fontSize: 12,
+                  style: theme.textTheme.labelMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                     color: fg,
                   ),
@@ -1612,12 +1828,10 @@ class _ChangeSummaryRow extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   change.detail,
-                  style: TextStyle(
+                  style: theme.textTheme.bodyMedium?.copyWith(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: isDark
-                        ? AppColors.textPrimaryDark
-                        : AppColors.textPrimaryLight,
+                    color: colors.textPrimary,
                   ),
                 ),
               ],
@@ -1642,13 +1856,10 @@ class _SquareSignOutButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fgColor = isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626);
-    final bgColor = isDark
-        ? AppColors.errorRed.withValues(alpha: 0.16)
-        : AppColors.errorRedSoft;
-    final borderColor = AppColors.errorRed.withValues(
-      alpha: isDark ? 0.40 : 0.32,
-    );
+    final colors = AppSemanticColors.of(context);
+    final fgColor = colors.errorFg;
+    final bgColor = colors.errorSoftBg;
+    final borderColor = colors.errorBorder;
 
     return Semantics(
       button: true,
@@ -1710,9 +1921,8 @@ class _ProfileIdentityHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final secondaryColor = isDark
-        ? AppColors.textSecondaryDark
-        : AppColors.textSecondaryLight;
+    final colors = AppSemanticColors.of(context);
+    final secondaryColor = colors.textSecondary;
 
     return Column(
       children: [
@@ -1728,17 +1938,17 @@ class _ProfileIdentityHeader extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: theme.scaffoldBackgroundColor,
-                  boxShadow: AppShadows.primaryGlow,
+                  boxShadow: isDark ? null : AppShadows.softCard,
                 ),
                 child: const DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: AppGradients.primaryRadiance,
+                    gradient: AppGradients.primaryAction,
                     shape: BoxShape.circle,
                   ),
                   child: Center(
                     child: Icon(
                       Icons.person_rounded,
-                      color: Colors.white,
+                      color: AppColors.white,
                       size: 42,
                     ),
                   ),
@@ -1765,7 +1975,7 @@ class _ProfileIdentityHeader extends StatelessWidget {
                               width: 32,
                               height: 32,
                               decoration: BoxDecoration(
-                                color: AppColors.radiantViolet,
+                                color: AppColors.brandPrimary,
                                 shape: BoxShape.circle,
                                 border: Border.all(
                                   color: theme.scaffoldBackgroundColor,
@@ -1774,7 +1984,7 @@ class _ProfileIdentityHeader extends StatelessWidget {
                               ),
                               child: const Icon(
                                 Icons.edit_rounded,
-                                color: Colors.white,
+                                color: AppColors.white,
                                 size: 15,
                               ),
                             ),
@@ -1869,16 +2079,11 @@ class _AddUpiIdButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fgColor = isDark ? const Color(0xFFC4B5FD) : AppColors.navHomeDeep;
-    final bgColor = isDark
-        ? AppColors.radiantViolet.withValues(alpha: 0.14)
-        : AppColors.radiantVioletSoft.withValues(alpha: 0.7);
-    final borderColor = AppColors.radiantViolet.withValues(
-      alpha: isDark ? 0.42 : 0.28,
-    );
-    final badgeBg = isDark
-        ? AppColors.radiantViolet.withValues(alpha: 0.26)
-        : AppColors.surfaceLight;
+    final colors = AppSemanticColors.of(context);
+    final fgColor = colors.primaryFg;
+    final bgColor = colors.primarySoftBg;
+    final borderColor = colors.primaryBorder;
+    final badgeBg = colors.surface;
 
     return Semantics(
       button: true,
@@ -1948,10 +2153,9 @@ class _MaxUpiBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = isDark
-        ? AppColors.mintFresh.withValues(alpha: 0.14)
-        : AppColors.mintFreshSoft;
-    final fg = isDark ? AppColors.mintFreshLight : AppColors.finalBadgeText;
+    final colors = AppSemanticColors.of(context);
+    final bg = colors.successSoftBg;
+    final fg = colors.successFg;
 
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -1961,9 +2165,7 @@ class _MaxUpiBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: AppRadius.roundedMd,
-        border: Border.all(
-          color: AppColors.mintFresh.withValues(alpha: isDark ? 0.32 : 0.25),
-        ),
+        border: Border.all(color: colors.successBorder),
       ),
       child: Row(
         children: [
@@ -1999,26 +2201,13 @@ class _ColorfulTopToast extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final (Gradient gradient, IconData icon, Color glowColor) = switch (type) {
+    final (Gradient gradient, IconData icon) = switch (type) {
       _TopToastType.success => (
-        AppGradients.mintSparkle,
+        AppGradients.successConfirm,
         Icons.check_circle_rounded,
-        AppColors.mintFresh,
       ),
-      _TopToastType.error => (
-        const LinearGradient(
-          colors: [AppColors.errorRed, AppColors.navProfileCoral],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        Icons.error_rounded,
-        AppColors.errorRed,
-      ),
-      _TopToastType.info => (
-        AppGradients.primaryRadiance,
-        Icons.auto_awesome_rounded,
-        AppColors.radiantViolet,
-      ),
+      _TopToastType.error => (AppGradients.errorBanner, Icons.error_rounded),
+      _TopToastType.info => (AppGradients.primaryAction, Icons.info_rounded),
     };
 
     final toastCard = DecoratedBox(
@@ -2026,16 +2215,10 @@ class _ColorfulTopToast extends StatelessWidget {
         gradient: gradient,
         borderRadius: AppRadius.roundedLg,
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.28),
+          color: AppColors.white.withValues(alpha: 0.24),
           width: 1.2,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: glowColor.withValues(alpha: 0.35),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        boxShadow: AppShadows.floatingSurface,
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
@@ -2110,7 +2293,7 @@ class _GradientSaveButton extends StatefulWidget {
     required this.label,
     required this.onPressed,
     this.isSaving = false,
-    this.gradient = AppGradients.primaryRadiance,
+    this.gradient = AppGradients.primaryAction,
   });
 
   final String label;
@@ -2147,7 +2330,7 @@ class _GradientSaveButtonState extends State<_GradientSaveButton> {
             decoration: BoxDecoration(
               gradient: widget.gradient,
               borderRadius: AppRadius.roundedFull,
-              boxShadow: enabled ? AppShadows.primaryGlow : null,
+              boxShadow: enabled ? AppShadows.softCard : null,
             ),
             child: Material(
               color: Colors.transparent,

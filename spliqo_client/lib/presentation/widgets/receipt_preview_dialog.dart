@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
@@ -22,10 +23,8 @@ class ReceiptPreviewDialog extends StatefulWidget {
   }) {
     return showDialog<void>(
       context: context,
-      builder: (_) => ReceiptPreviewDialog(
-        imageBytes: imageBytes,
-        title: title,
-      ),
+      builder: (_) =>
+          ReceiptPreviewDialog(imageBytes: imageBytes, title: title),
     );
   }
 
@@ -53,7 +52,9 @@ class _ReceiptPreviewDialogState extends State<ReceiptPreviewDialog> {
     final isDark = theme.brightness == Brightness.dark;
 
     return Dialog.fullscreen(
-      backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFF1E293B),
+      backgroundColor: isDark
+          ? AppColors.previewBackdropDark
+          : AppColors.previewBackdropLight,
       child: SafeArea(
         child: Column(
           children: [
@@ -66,7 +67,10 @@ class _ReceiptPreviewDialogState extends State<ReceiptPreviewDialog> {
               child: Row(
                 children: [
                   IconButton(
-                    icon: const Icon(Icons.close_rounded, color: Colors.white),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: AppColors.white,
+                    ),
                     tooltip: 'Close Preview',
                     onPressed: () => Navigator.of(context).pop(),
                   ),
@@ -74,21 +78,24 @@ class _ReceiptPreviewDialogState extends State<ReceiptPreviewDialog> {
                   Text(
                     widget.title,
                     style: const TextStyle(
-                      color: Colors.white,
+                      color: AppColors.white,
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   const Spacer(),
                   IconButton(
-                    icon: const Icon(Icons.restart_alt_rounded, color: Colors.white),
+                    icon: const Icon(
+                      Icons.restart_alt_rounded,
+                      color: AppColors.white,
+                    ),
                     tooltip: 'Reset Zoom',
                     onPressed: _resetZoom,
                   ),
                 ],
               ),
             ),
-            const Divider(color: Colors.white24, height: 1),
+            const Divider(color: AppColors.previewDivider, height: 1),
 
             // Zoomable Image
             Expanded(
@@ -102,7 +109,7 @@ class _ReceiptPreviewDialogState extends State<ReceiptPreviewDialog> {
                       return const Center(
                         child: Text(
                           'Could not render receipt preview.',
-                          style: TextStyle(color: AppColors.errorRed),
+                          style: TextStyle(color: AppColors.errorRedLight),
                         ),
                       );
                     },
@@ -117,15 +124,22 @@ class _ReceiptPreviewDialogState extends State<ReceiptPreviewDialog> {
                 vertical: AppSpacing.sm,
                 horizontal: AppSpacing.md,
               ),
-              color: Colors.black26,
+              color: AppColors.previewHintBg,
               child: const Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.pinch_rounded, size: 16, color: Colors.white70),
+                  Icon(
+                    Icons.pinch_rounded,
+                    size: 16,
+                    color: AppColors.previewHintFg,
+                  ),
                   SizedBox(width: AppSpacing.xs),
                   Text(
                     'Pinch to zoom in on line items or taxes',
-                    style: TextStyle(color: Colors.white70, fontSize: 13),
+                    style: TextStyle(
+                      color: AppColors.previewHintFg,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
               ),

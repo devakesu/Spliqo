@@ -7,6 +7,7 @@ import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/theme/app_typography.dart';
 import 'package:spliqo/core/validation/auth_validators.dart';
 import 'package:spliqo/presentation/widgets/auth_widgets.dart';
@@ -170,24 +171,17 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
       }
     }
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final busy = authState.isLoading || _googleLoading;
-    final secondaryTextColor = isDark
-        ? AppColors.textSecondaryDark
-        : AppColors.textSecondaryLight;
-    final linkColor = isDark
-        ? const Color(0xFFC4B5FD)
-        : const Color(0xFF6D28D9);
-    final inputFill = isDark ? AppColors.authInputDark : AppColors.surfaceLight;
-    final inputBorder = isDark
-        ? AppColors.authBorderDark
-        : const Color(0xFFE2D9F3);
+    final secondaryTextColor = colors.textSecondary;
+    final linkColor = colors.primaryFg;
+    final inputFill = colors.inputFill;
+    final inputBorder = colors.border;
     final focusBorder = isDark
-        ? const Color(0xFFA78BFA)
-        : AppColors.radiantViolet;
-    final prefixColor = isDark
-        ? const Color(0xFFC4B5FD)
-        : AppColors.radiantViolet;
+        ? AppColors.brandPrimaryLight
+        : AppColors.brandPrimary;
+    final prefixColor = colors.primaryFg;
 
     InputDecoration fieldDecoration({
       required String hintText,
@@ -232,50 +226,6 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
         }
       },
       child: AuthScaffold(
-        backgroundDecorations: const [
-          _SignupBackdropItem(
-            top: 44,
-            left: 20,
-            angle: -0.22,
-            icon: Icons.local_pizza_rounded,
-            color: AppColors.sunbeamAmber,
-          ),
-          _SignupBackdropItem(
-            top: 76,
-            right: 26,
-            angle: 0.18,
-            icon: Icons.local_taxi_rounded,
-            color: AppColors.bubblegumPink,
-          ),
-          _SignupBackdropItem(
-            top: 210,
-            left: 12,
-            angle: 0.14,
-            icon: Icons.print_rounded,
-            color: AppColors.electricSky,
-          ),
-          _SignupBackdropItem(
-            top: 245,
-            right: 16,
-            angle: -0.20,
-            icon: Icons.confirmation_number_rounded,
-            color: AppColors.radiantViolet,
-          ),
-          _SignupBackdropItem(
-            bottom: 130,
-            left: 16,
-            angle: 0.20,
-            icon: Icons.edit_rounded,
-            color: AppColors.mintFresh,
-          ),
-          _SignupBackdropItem(
-            bottom: 110,
-            right: 20,
-            angle: -0.18,
-            icon: Icons.restaurant_rounded,
-            color: AppColors.bubblegumPink,
-          ),
-        ],
         child: FadeTransition(
           opacity: _fadeAnimation,
           child: SlideTransition(
@@ -295,15 +245,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
                         height: 100,
                         decoration: BoxDecoration(
                           borderRadius: AppRadius.roundedLg,
-                          border: Border.all(
-                            color: isDark
-                                ? AppColors.radiantVioletLight.withValues(
-                                    alpha: 0.45,
-                                  )
-                                : Colors.white,
-                            width: 2,
-                          ),
-                          boxShadow: AppShadows.crystalFloating,
+                          border: Border.all(color: colors.border, width: 1.5),
+                          boxShadow: isDark ? null : AppShadows.floatingSurface,
                         ),
                         child: ClipRRect(
                           borderRadius: AppRadius.roundedLg,
@@ -326,9 +269,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
                     textAlign: TextAlign.center,
                     style: AppTypography.displayLarge.copyWith(
                       fontWeight: FontWeight.w800,
-                      color: isDark
-                          ? AppColors.textPrimaryDark
-                          : AppColors.textPrimaryLight,
+                      color: colors.textPrimary,
                     ),
                   ),
                 ),
@@ -362,16 +303,9 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: isDark
-                        ? AppColors.authSurfaceDark.withValues(alpha: 0.92)
-                        : Colors.white.withValues(alpha: 0.92),
+                    color: colors.surface,
                     borderRadius: BorderRadius.circular(28),
-                    border: Border.all(
-                      color: isDark
-                          ? AppColors.authBorderDark
-                          : const Color(0xFFE9D5FF),
-                      width: 1.2,
-                    ),
+                    border: Border.all(color: colors.border, width: 1.2),
                     boxShadow: isDark ? null : AppShadows.softCard,
                   ),
                   child: Form(
@@ -499,9 +433,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen>
                         Text(
                           AppStrings.privacyClaimsNotice,
                           style: AppTypography.bodySmall.copyWith(
-                            color: isDark
-                                ? AppColors.textMutedDark
-                                : AppColors.textMutedLight,
+                            color: colors.textMuted,
                           ),
                         ),
                         const SizedBox(height: AppSpacing.md),
@@ -573,61 +505,6 @@ class _SignupFieldLabel extends StatelessWidget {
   }
 }
 
-class _SignupBackdropItem extends StatelessWidget {
-  const new({
-    required this.icon,
-    required this.color,
-    required this.angle,
-    this.top,
-    this.bottom,
-    this.left,
-    this.right,
-  });
-
-  final IconData icon;
-  final Color color;
-  final double angle;
-  final double? top;
-  final double? bottom;
-  final double? left;
-  final double? right;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Positioned(
-      top: top,
-      bottom: bottom,
-      left: left,
-      right: right,
-      child: ExcludeSemantics(
-        child: IgnorePointer(
-          child: Transform.rotate(
-            angle: angle,
-            child: Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: isDark ? 0.14 : 0.11),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: color.withValues(alpha: isDark ? 0.22 : 0.18),
-                ),
-              ),
-              child: Icon(
-                icon,
-                size: 19,
-                color: color.withValues(alpha: isDark ? 0.58 : 0.55),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _SignInFooterPill extends StatelessWidget {
   const new({
     required this.isDark,
@@ -644,22 +521,14 @@ class _SignInFooterPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final surfaceColor = isDark
-        ? AppColors.authSurfaceDark.withValues(alpha: 0.78)
-        : Colors.white.withValues(alpha: 0.80);
-    final borderColor = isDark
-        ? AppColors.authBorderDark
-        : const Color(0xFFE9D5FF);
-    final chipBg = isDark
-        ? AppColors.radiantViolet.withValues(alpha: 0.26)
-        : const Color(0xFFF3E8FF);
+    final colors = AppSemanticColors.of(context);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
       decoration: BoxDecoration(
-        color: surfaceColor,
+        color: colors.surface,
         borderRadius: AppRadius.roundedFull,
-        border: Border.all(color: borderColor),
+        border: Border.all(color: colors.border),
         boxShadow: isDark ? null : AppShadows.softCard,
       ),
       child: Wrap(
@@ -678,7 +547,7 @@ class _SignInFooterPill extends StatelessWidget {
           TextButton(
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 40),
-              backgroundColor: chipBg,
+              backgroundColor: colors.primarySoftBg,
               foregroundColor: linkColor,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               shape: const RoundedRectangleBorder(

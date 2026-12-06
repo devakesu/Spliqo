@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
-import 'package:spliqo/core/theme/app_colors.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/domain/allocation/allocation.dart';
 import 'package:spliqo/domain/models/session.dart';
 
@@ -9,17 +9,17 @@ enum LineItemEditAction { save, split, delete }
 
 class LineItemEditResult {
   const new save(this.item)
-      : action = LineItemEditAction.save,
-        splitItems = null;
+    : action = LineItemEditAction.save,
+      splitItems = null;
 
   const new split(this.splitItems)
-      : action = LineItemEditAction.split,
-        item = null;
+    : action = LineItemEditAction.split,
+      item = null;
 
   const new delete()
-      : action = LineItemEditAction.delete,
-        item = null,
-        splitItems = null;
+    : action = LineItemEditAction.delete,
+      item = null,
+      splitItems = null;
 
   final LineItemEditAction action;
   final BillItemModel? item;
@@ -29,11 +29,7 @@ class LineItemEditResult {
 /// Modal bottom sheet allowing host to rename items, adjust price in integer paise,
 /// split items equally without float drift, or remove misread OCR items.
 class LineItemEditSheet extends StatefulWidget {
-  const new({
-    this.initialItem,
-    this.nextPosition = 0,
-    super.key,
-  });
+  const new({this.initialItem, this.nextPosition = 0, super.key});
 
   final BillItemModel? initialItem;
   final int nextPosition;
@@ -74,9 +70,7 @@ class _LineItemEditSheetState extends State<LineItemEditSheet> {
     );
     final initialPaise = widget.initialItem?.pricePaise;
     _priceController = TextEditingController(
-      text: initialPaise != null
-          ? (initialPaise / 100).toStringAsFixed(2)
-          : '',
+      text: initialPaise != null ? (initialPaise / 100).toStringAsFixed(2) : '',
     );
   }
 
@@ -134,7 +128,9 @@ class _LineItemEditSheetState extends State<LineItemEditSheet> {
     }
 
     final item = BillItemModel(
-      id: widget.initialItem?.id ?? 'temp_${DateTime.now().millisecondsSinceEpoch}',
+      id:
+          widget.initialItem?.id ??
+          'temp_${DateTime.now().millisecondsSinceEpoch}',
       sessionId: widget.initialItem?.sessionId ?? 'draft_session',
       name: name,
       pricePaise: pricePaise,
@@ -185,6 +181,7 @@ class _LineItemEditSheetState extends State<LineItemEditSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return Container(
@@ -208,9 +205,7 @@ class _LineItemEditSheetState extends State<LineItemEditSheet> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: theme.brightness == Brightness.dark
-                    ? Colors.white24
-                    : Colors.black12,
+                color: colors.dragHandle,
                 borderRadius: AppRadius.roundedFull,
               ),
             ),
@@ -229,7 +224,10 @@ class _LineItemEditSheetState extends State<LineItemEditSheet> {
               ),
               if (_isEditing)
                 IconButton(
-                  icon: const Icon(Icons.delete_outline_rounded, color: AppColors.errorRed),
+                  icon: Icon(
+                    Icons.delete_outline_rounded,
+                    color: colors.errorFg,
+                  ),
                   tooltip: 'Delete Item',
                   onPressed: _handleDelete,
                 ),
@@ -267,7 +265,7 @@ class _LineItemEditSheetState extends State<LineItemEditSheet> {
             const SizedBox(height: AppSpacing.sm),
             Text(
               _error!,
-              style: const TextStyle(color: AppColors.errorRed, fontSize: 13),
+              style: TextStyle(color: colors.errorFg, fontSize: 13),
             ),
           ],
           const SizedBox(height: AppSpacing.lg),
@@ -277,16 +275,14 @@ class _LineItemEditSheetState extends State<LineItemEditSheet> {
             Container(
               padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
-                color: theme.brightness == Brightness.dark
-                    ? Colors.white.withValues(alpha: 0.05)
-                    : AppColors.radiantVioletSoft.withValues(alpha: 0.5),
+                color: colors.primarySoftBg,
                 borderRadius: AppRadius.roundedMd,
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.call_split_rounded,
-                    color: AppColors.radiantViolet,
+                    color: colors.primaryFg,
                     size: 20,
                   ),
                   const SizedBox(width: AppSpacing.sm),

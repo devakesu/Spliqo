@@ -2,20 +2,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/theme/app_typography.dart';
 
 /// Centralized Material 3 theme configuration for Spliqo.
 abstract final class AppTheme {
   static ThemeData get lightTheme {
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: AppColors.radiantViolet,
-      primary: AppColors.radiantViolet,
-      onPrimary: Colors.white,
-      secondary: AppColors.bubblegumPink,
-      onSecondary: Colors.white,
-      tertiary: AppColors.mintFresh,
+      seedColor: AppColors.brandPrimary,
+      primary: AppColors.brandPrimary,
+      onPrimary: AppColors.onPrimaryLight,
+      primaryContainer: AppColors.brandPrimaryBadgeBg,
+      onPrimaryContainer: AppColors.brandPrimaryDeep,
+      secondary: AppColors.terracotta,
+      onSecondary: AppColors.white,
+      secondaryContainer: AppColors.terracottaSoft,
+      onSecondaryContainer: AppColors.terracottaDeep,
+      tertiary: AppColors.oceanBlue,
+      onTertiary: AppColors.white,
+      tertiaryContainer: AppColors.oceanBlueBadgeBg,
+      onTertiaryContainer: AppColors.oceanBlueDeep,
+      error: AppColors.errorRedDeep,
+      onError: AppColors.white,
       surface: AppColors.surfaceLight,
       onSurface: AppColors.textPrimaryLight,
+      onSurfaceVariant: AppColors.textSecondaryLight,
+      surfaceContainerHighest: AppColors.surfaceVariantLight,
+      outline: AppColors.borderStrongLight,
+      outlineVariant: AppColors.borderLight,
     );
 
     return ThemeData(
@@ -23,6 +37,7 @@ abstract final class AppTheme {
       fontFamily: AppTypography.fontFamily,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppColors.canvasLight,
+      extensions: const [AppSemanticColors.light],
       textTheme: const TextTheme(
         displayLarge: AppTypography.displayLarge,
         displayMedium: AppTypography.displayMedium,
@@ -55,15 +70,15 @@ abstract final class AppTheme {
         color: AppColors.surfaceLight,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.roundedLg,
-          side: BorderSide(color: Color(0xFFE2E8F0)),
+          side: BorderSide(color: AppColors.borderLight),
         ),
         margin: EdgeInsets.symmetric(vertical: AppSpacing.xs),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           elevation: 0,
-          backgroundColor: AppColors.radiantViolet,
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.brandPrimary,
+          foregroundColor: AppColors.onPrimaryLight,
           shape: const RoundedRectangleBorder(
             borderRadius: AppRadius.roundedFull,
           ),
@@ -80,8 +95,8 @@ abstract final class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.radiantViolet,
-          side: const BorderSide(color: AppColors.radiantViolet, width: 1.5),
+          foregroundColor: AppColors.brandPrimaryDeep,
+          side: const BorderSide(color: AppColors.brandPrimary, width: 1.5),
           shape: const RoundedRectangleBorder(
             borderRadius: AppRadius.roundedFull,
           ),
@@ -101,19 +116,19 @@ abstract final class AppTheme {
         ),
         border: OutlineInputBorder(
           borderRadius: AppRadius.roundedMd,
-          borderSide: BorderSide(color: Color(0xFFCBD5E1)),
+          borderSide: BorderSide(color: AppColors.borderStrongLight),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: AppRadius.roundedMd,
-          borderSide: BorderSide(color: Color(0xFFE2E8F0)),
+          borderSide: BorderSide(color: AppColors.borderLight),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: AppRadius.roundedMd,
-          borderSide: BorderSide(color: AppColors.radiantViolet, width: 2),
+          borderSide: BorderSide(color: AppColors.brandPrimary, width: 2),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: AppRadius.roundedMd,
-          borderSide: BorderSide(color: AppColors.errorRed),
+          borderSide: BorderSide(color: AppColors.errorRedDeep),
         ),
         hintStyle: TextStyle(color: AppColors.textMutedLight, fontSize: 14),
       ),
@@ -132,15 +147,28 @@ abstract final class AppTheme {
 
   static ThemeData get darkTheme {
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: AppColors.radiantViolet,
+      seedColor: AppColors.brandPrimary,
       brightness: Brightness.dark,
-      primary: AppColors.radiantVioletLight,
-      onPrimary: Colors.white,
-      secondary: AppColors.bubblegumPinkLight,
-      onSecondary: Colors.white,
-      tertiary: AppColors.mintFreshLight,
+      primary: AppColors.brandPrimaryLight,
+      onPrimary: AppColors.onPrimaryDark,
+      primaryContainer: AppColors.brandPrimaryDeep,
+      onPrimaryContainer: AppColors.brandPrimaryInkDark,
+      secondary: AppColors.terracottaLight,
+      onSecondary: AppColors.black,
+      secondaryContainer: AppColors.terracottaDeep,
+      onSecondaryContainer: AppColors.terracottaInkDark,
+      tertiary: AppColors.oceanBlueLight,
+      onTertiary: AppColors.black,
+      tertiaryContainer: AppColors.oceanBlueDeep,
+      onTertiaryContainer: AppColors.oceanBlueInkDark,
+      error: AppColors.errorRedInkDark,
+      onError: AppColors.black,
       surface: AppColors.surfaceDark,
       onSurface: AppColors.textPrimaryDark,
+      onSurfaceVariant: AppColors.textSecondaryDark,
+      surfaceContainerHighest: AppColors.surfaceVariantDark,
+      outline: AppColors.borderStrongDark,
+      outlineVariant: AppColors.borderDark,
     );
 
     return ThemeData(
@@ -149,6 +177,7 @@ abstract final class AppTheme {
       brightness: Brightness.dark,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppColors.canvasDark,
+      extensions: [AppSemanticColors.dark],
       textTheme: const TextTheme(
         displayLarge: AppTypography.displayLarge,
         displayMedium: AppTypography.displayMedium,
@@ -181,15 +210,15 @@ abstract final class AppTheme {
         color: AppColors.surfaceDark,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.roundedLg,
-          side: BorderSide(color: Color(0xFF1E293B)),
+          side: BorderSide(color: AppColors.borderDark),
         ),
         margin: EdgeInsets.symmetric(vertical: AppSpacing.xs),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           elevation: 0,
-          backgroundColor: AppColors.radiantViolet,
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.brandPrimary,
+          foregroundColor: AppColors.white,
           shape: const RoundedRectangleBorder(
             borderRadius: AppRadius.roundedFull,
           ),
@@ -206,9 +235,9 @@ abstract final class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.radiantVioletLight,
+          foregroundColor: AppColors.brandPrimaryInkDark,
           side: const BorderSide(
-            color: AppColors.radiantVioletLight,
+            color: AppColors.brandPrimaryLight,
             width: 1.5,
           ),
           shape: const RoundedRectangleBorder(
@@ -230,19 +259,19 @@ abstract final class AppTheme {
         ),
         border: OutlineInputBorder(
           borderRadius: AppRadius.roundedMd,
-          borderSide: BorderSide(color: Color(0xFF334155)),
+          borderSide: BorderSide(color: AppColors.borderStrongDark),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: AppRadius.roundedMd,
-          borderSide: BorderSide(color: Color(0xFF1E293B)),
+          borderSide: BorderSide(color: AppColors.borderDark),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: AppRadius.roundedMd,
-          borderSide: BorderSide(color: AppColors.radiantVioletLight, width: 2),
+          borderSide: BorderSide(color: AppColors.brandPrimaryLight, width: 2),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: AppRadius.roundedMd,
-          borderSide: BorderSide(color: AppColors.errorRed),
+          borderSide: BorderSide(color: AppColors.errorRedLight),
         ),
         hintStyle: TextStyle(color: AppColors.textMutedDark, fontSize: 14),
       ),

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:spliqo/core/theme/app_colors.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/domain/models/session.dart';
@@ -19,10 +21,7 @@ import 'package:url_launcher/url_launcher.dart';
 /// - Settlement progress counter and celebratory banner when all shares are settled.
 /// - Shareable settlement breakdown export for messaging apps.
 class SettlementScreen extends ConsumerStatefulWidget {
-  const new({
-    required this.sessionId,
-    super.key,
-  });
+  const new({required this.sessionId, super.key});
 
   final String sessionId;
 
@@ -150,15 +149,19 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
     }
   }
 
-  Future<void> _showRejectDialog(String participantId, String displayName) async {
+  Future<void> _showRejectDialog(
+    String participantId,
+    String displayName,
+  ) async {
+    final colors = AppSemanticColors.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.warning_amber_rounded, color: Colors.red),
-            SizedBox(width: 8),
-            Text('Reject Payment?'),
+            Icon(Icons.warning_amber_rounded, color: colors.errorFg),
+            const SizedBox(width: 8),
+            const Text('Reject Payment?'),
           ],
         ),
         content: Text(
@@ -171,8 +174,8 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
+              backgroundColor: AppColors.errorRedDeep,
+              foregroundColor: AppColors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Reject to Unpaid'),
@@ -205,6 +208,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(sessionRoomProvider(widget.sessionId));
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
 
     if (state.isLoading && state.session == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -231,10 +235,11 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
         settledCount++;
       } else {
         final s = state.settlements.cast<SettlementModel?>().firstWhere(
-              (item) => item?.participantId == p.id,
-              orElse: () => null,
-            );
-        if (s?.payStatus == PayStatus.paid || s?.payStatus == PayStatus.waived) {
+          (item) => item?.participantId == p.id,
+          orElse: () => null,
+        );
+        if (s?.payStatus == PayStatus.paid ||
+            s?.payStatus == PayStatus.waived) {
           settledCount++;
         }
       }
@@ -249,17 +254,15 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
           IconButton(
             icon: const Icon(Icons.share_outlined),
             tooltip: 'Share Breakdown',
-            onPressed: () => _openShareSheet(
-              session,
-              state.participants,
-              state.settlements,
-            ),
+            onPressed: () =>
+                _openShareSheet(session, state.participants, state.settlements),
           ),
           IconButton(
             icon: const Icon(Icons.refresh),
             tooltip: 'Refresh',
-            onPressed: () =>
-                ref.read(sessionRoomProvider(widget.sessionId).notifier).refresh(),
+            onPressed: () => ref
+                .read(sessionRoomProvider(widget.sessionId).notifier)
+                .refresh(),
           ),
         ],
       ),
@@ -271,27 +274,27 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.green.shade50,
+                color: colors.successSoftBg,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.green.shade300),
+                border: Border.all(color: colors.successBorder),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.celebration_rounded,
-                        color: Colors.green,
+                        color: colors.successFg,
                         size: 28,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'All Shares Settled! 🎉',
+                          'All Shares Settled',
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
-                            color: Colors.green.shade800,
+                            color: colors.successFg,
                           ),
                         ),
                       ),
@@ -319,24 +322,24 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.green.shade50,
+                color: colors.successSoftBg,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.green.shade200),
+                border: Border.all(color: colors.successBorder),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.verified, color: Colors.green, size: 28),
+                  Icon(Icons.verified, color: colors.successFg, size: 28),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Bill Finalised',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
-                            color: Colors.green,
+                            color: colors.successFg,
                           ),
                         ),
                         Text(
@@ -383,13 +386,13 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.green.shade100,
+                            color: colors.successBadgeBg,
                             borderRadius: BorderRadius.circular(6),
                           ),
-                          child: const Text(
+                          child: Text(
                             'Final',
                             style: TextStyle(
-                              color: Colors.green,
+                              color: colors.successFg,
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
                             ),
@@ -419,7 +422,8 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                         Expanded(
                           child: ChoiceChip(
                             label: const Text('Pay my share'),
-                            selected: currentSettlement?.payPreference ==
+                            selected:
+                                currentSettlement?.payPreference ==
                                 PayPreference.selfPay,
                             onSelected: _isLoading
                                 ? null
@@ -438,7 +442,8 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                         Expanded(
                           child: ChoiceChip(
                             label: const Text('Let host cover'),
-                            selected: currentSettlement?.payPreference ==
+                            selected:
+                                currentSettlement?.payPreference ==
                                 PayPreference.hostPays,
                             onSelected: _isLoading
                                 ? null
@@ -477,7 +482,8 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                               child: OutlinedButton.icon(
                                 onPressed: _isLoading
                                     ? null
-                                    : () => _launchUpiIntent(forceFallback: true),
+                                    : () =>
+                                          _launchUpiIntent(forceFallback: true),
                                 icon: const Icon(Icons.copy_rounded, size: 16),
                                 label: const Text('Copy UPI Details'),
                               ),
@@ -496,15 +502,18 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: Colors.orange.shade50,
+                            color: colors.warningSoftBg,
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: Colors.orange.shade200),
+                            border: Border.all(color: colors.warningBorder),
                           ),
-                          child: const Row(
+                          child: Row(
                             children: [
-                              Icon(Icons.hourglass_top, color: Colors.orange),
-                              SizedBox(width: 8),
-                              Expanded(
+                              Icon(
+                                Icons.hourglass_top,
+                                color: colors.warningFg,
+                              ),
+                              const SizedBox(width: 8),
+                              const Expanded(
                                 child: Text(
                                   'Waiting for host to confirm your payment.',
                                   style: TextStyle(
@@ -521,18 +530,18 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: Colors.green.shade50,
+                            color: colors.successSoftBg,
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: Colors.green.shade200),
+                            border: Border.all(color: colors.successBorder),
                           ),
-                          child: const Row(
+                          child: Row(
                             children: [
-                              Icon(Icons.check_circle, color: Colors.green),
-                              SizedBox(width: 8),
+                              Icon(Icons.check_circle, color: colors.successFg),
+                              const SizedBox(width: 8),
                               Text(
                                 'Payment confirmed by host!',
                                 style: TextStyle(
-                                  color: Colors.green,
+                                  color: colors.successFg,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -545,14 +554,18 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.purple.shade50,
+                          color: colors.tealSoftBg,
                           borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: colors.tealBorder),
                         ),
                         child: Text(
                           currentSettlement?.payStatus == PayStatus.waived
                               ? 'Host has covered your share!'
                               : 'Requested host to cover your share. Awaiting host confirmation.',
-                          style: const TextStyle(fontWeight: FontWeight.w500),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w500,
+                            color: colors.tealFg,
+                          ),
                         ),
                       ),
                     ],
@@ -565,7 +578,9 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
 
           // Host Management View: All Participant Shares & Confirmation
           Text(
-            isHost ? 'Participant Settlements & Actions' : 'All Participant Shares',
+            isHost
+                ? 'Participant Settlements & Actions'
+                : 'All Participant Shares',
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.bold,
             ),
@@ -573,9 +588,9 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
           const SizedBox(height: 8),
           ...state.participants.map((p) {
             final s = state.settlements.cast<SettlementModel?>().firstWhere(
-                  (item) => item?.participantId == p.id,
-                  orElse: () => null,
-                );
+              (item) => item?.participantId == p.id,
+              orElse: () => null,
+            );
             final amountPaise = s?.finalAmountPaise ?? 0;
             final isSelf = p.id == currentParticipant?.id;
             final isPending = s?.payStatus == PayStatus.pending;
@@ -585,9 +600,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
                 side: BorderSide(
-                  color: isPending
-                      ? Colors.orange.shade300
-                      : theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
+                  color: isPending ? colors.warningBorder : colors.border,
                   width: isPending ? 1.5 : 1,
                 ),
               ),
@@ -603,14 +616,14 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                             CircleAvatar(
                               radius: 16,
                               backgroundColor: p.role == ParticipantRole.host
-                                  ? Colors.amber.shade700
-                                  : Colors.indigo,
+                                  ? colors.hostAvatarBg
+                                  : colors.guestAvatarBg,
                               child: Text(
                                 p.displayName.isNotEmpty
                                     ? p.displayName[0].toUpperCase()
                                     : '?',
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                style: TextStyle(
+                                  color: colors.avatarText,
                                   fontSize: 12,
                                 ),
                               ),
@@ -629,9 +642,9 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                                   s?.payPreference == PayPreference.hostPays
                                       ? 'Host covers'
                                       : 'Self-pay',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11,
-                                    color: Colors.grey,
+                                    color: colors.textMuted,
                                   ),
                                 ),
                               ],
@@ -653,10 +666,11 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
-                                color: s?.payStatus == PayStatus.paid ||
+                                color:
+                                    s?.payStatus == PayStatus.paid ||
                                         s?.payStatus == PayStatus.waived
-                                    ? Colors.green
-                                    : Colors.orange,
+                                    ? colors.successFg
+                                    : colors.warningFg,
                               ),
                             ),
                           ],
@@ -673,18 +687,19 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                             OutlinedButton.icon(
                               onPressed: _isLoading
                                   ? null
-                                  : () => _showRejectDialog(p.id, p.displayName),
-                              icon: const Icon(
+                                  : () =>
+                                        _showRejectDialog(p.id, p.displayName),
+                              icon: Icon(
                                 Icons.close_rounded,
                                 size: 16,
-                                color: Colors.red,
+                                color: colors.errorFg,
                               ),
-                              label: const Text(
+                              label: Text(
                                 'Reject',
-                                style: TextStyle(color: Colors.red),
+                                style: TextStyle(color: colors.errorFg),
                               ),
                               style: OutlinedButton.styleFrom(
-                                side: const BorderSide(color: Colors.red),
+                                side: BorderSide(color: colors.errorFg),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -695,8 +710,8 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                               icon: const Icon(Icons.check, size: 16),
                               label: const Text('Confirm Paid'),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.green,
-                                foregroundColor: Colors.white,
+                                backgroundColor: AppColors.brandPrimary,
+                                foregroundColor: AppColors.white,
                               ),
                             ),
                           ],
@@ -721,7 +736,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
           }),
           if (_errorMessage != null) ...[
             const SizedBox(height: 12),
-            Text(_errorMessage!, style: const TextStyle(color: Colors.red)),
+            Text(_errorMessage!, style: TextStyle(color: colors.errorFg)),
           ],
         ],
       ),

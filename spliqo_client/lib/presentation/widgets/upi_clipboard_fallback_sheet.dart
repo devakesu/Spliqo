@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:spliqo/core/theme/app_colors.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/domain/models/payment_intent.dart';
@@ -13,11 +15,7 @@ import 'package:spliqo/domain/models/payment_intent.dart';
 /// - Clear step-by-step instructions for popular bank apps.
 /// - Direct "I've Paid · Mark as Pending" action adhering to STANDARDS.md Section 11.4 & 11.5.
 class UpiClipboardFallbackSheet extends StatelessWidget {
-  const new({
-    required this.intent,
-    required this.onMarkPaid,
-    super.key,
-  });
+  const new({required this.intent, required this.onMarkPaid, super.key});
 
   final PaymentIntentModel intent;
   final VoidCallback onMarkPaid;
@@ -33,10 +31,8 @@ class UpiClipboardFallbackSheet extends StatelessWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => UpiClipboardFallbackSheet(
-        intent: intent,
-        onMarkPaid: onMarkPaid,
-      ),
+      builder: (_) =>
+          UpiClipboardFallbackSheet(intent: intent, onMarkPaid: onMarkPaid),
     );
   }
 
@@ -55,6 +51,7 @@ class UpiClipboardFallbackSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
 
     return Material(
       color: theme.colorScheme.surface,
@@ -86,12 +83,12 @@ class UpiClipboardFallbackSheet extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: Colors.orange.withValues(alpha: 0.15),
+                          color: colors.warningSoftBg,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.warning_amber_rounded,
-                          color: Colors.orange,
+                          color: colors.warningFg,
                           size: 20,
                         ),
                       ),
@@ -121,12 +118,19 @@ class UpiClipboardFallbackSheet extends StatelessWidget {
 
               // Host UPI ID Card
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(
+                    alpha: 0.3,
+                  ),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                    color: theme.colorScheme.outlineVariant.withValues(
+                      alpha: 0.5,
+                    ),
                   ),
                 ),
                 child: Row(
@@ -153,7 +157,8 @@ class UpiClipboardFallbackSheet extends StatelessWidget {
                       ),
                     ),
                     TextButton.icon(
-                      onPressed: () => _copyToClipboard(context, intent.hostVpa, 'UPI ID'),
+                      onPressed: () =>
+                          _copyToClipboard(context, intent.hostVpa, 'UPI ID'),
                       icon: const Icon(Icons.copy_rounded, size: 16),
                       label: const Text('Copy UPI ID'),
                     ),
@@ -164,12 +169,19 @@ class UpiClipboardFallbackSheet extends StatelessWidget {
 
               // Payable Amount Card
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(
+                    alpha: 0.3,
+                  ),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                    color: theme.colorScheme.outlineVariant.withValues(
+                      alpha: 0.5,
+                    ),
                   ),
                 ),
                 child: Row(
@@ -212,12 +224,19 @@ class UpiClipboardFallbackSheet extends StatelessWidget {
 
               // Raw UPI Intent URI
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(
+                    alpha: 0.3,
+                  ),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                    color: theme.colorScheme.outlineVariant.withValues(
+                      alpha: 0.5,
+                    ),
                   ),
                 ),
                 child: Column(
@@ -233,7 +252,10 @@ class UpiClipboardFallbackSheet extends StatelessWidget {
                     const SizedBox(height: 4),
                     SelectableText(
                       intent.upiUri,
-                      style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontFamily: 'monospace',
+                      ),
                     ),
                   ],
                 ),
@@ -244,32 +266,45 @@ class UpiClipboardFallbackSheet extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.amber.shade50,
+                  color: colors.warningSoftBg,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.amber.shade200),
+                  border: Border.all(color: colors.warningBorder),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Row(
+                    Row(
                       children: [
-                        Icon(Icons.info_outline, size: 16, color: Colors.amber),
-                        SizedBox(width: 6),
+                        Icon(
+                          Icons.info_outline,
+                          size: 16,
+                          color: colors.warningFg,
+                        ),
+                        const SizedBox(width: 6),
                         Text(
                           'Banking Instructions',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
-                            color: Colors.amber,
+                            color: colors.warningFg,
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 6),
-                    _buildStep(1, 'Open GPay, PhonePe, Paytm, BHIM, CRED, or your bank app.'),
+                    _buildStep(
+                      1,
+                      'Open GPay, PhonePe, Paytm, BHIM, CRED, or your bank app.',
+                    ),
                     _buildStep(2, 'Select "Pay to UPI ID / VPA".'),
-                    _buildStep(3, 'Paste the copied Host UPI ID & enter the exact amount.'),
-                    _buildStep(4, 'Complete the payment, then tap "Mark as Paid" below.'),
+                    _buildStep(
+                      3,
+                      'Paste the copied Host UPI ID & enter the exact amount.',
+                    ),
+                    _buildStep(
+                      4,
+                      'Complete the payment, then tap "Mark as Paid" below.',
+                    ),
                   ],
                 ),
               ),
@@ -299,8 +334,8 @@ class UpiClipboardFallbackSheet extends StatelessWidget {
                       icon: const Icon(Icons.check_circle_outline, size: 18),
                       label: const Text('Mark as Paid'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.green.shade700,
-                        foregroundColor: Colors.white,
+                        backgroundColor: AppColors.brandPrimary,
+                        foregroundColor: AppColors.white,
                       ),
                     ),
                   ),
@@ -323,12 +358,7 @@ class UpiClipboardFallbackSheet extends StatelessWidget {
             '$number. ',
             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
           ),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(fontSize: 11),
-            ),
-          ),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 11))),
         ],
       ),
     );

@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +9,7 @@ import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/receipt_image_service.dart';
 import 'package:spliqo/domain/models/session.dart';
@@ -94,8 +96,9 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
     });
 
     try {
-      final imageFile =
-          await widget.imageService.pickAndValidateReceipt(source: source);
+      final imageFile = await widget.imageService.pickAndValidateReceipt(
+        source: source,
+      );
       if (imageFile == null) {
         return;
       }
@@ -106,12 +109,15 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
         _loadingMessage = 'Gemini Vision is parsing receipt items & taxes...';
       });
 
-      final hostDisplayName =
-          ref.read(authNotifierProvider).user?.displayName.trim();
+      final hostDisplayName = ref
+          .read(authNotifierProvider)
+          .user
+          ?.displayName
+          .trim();
       final effectiveHostName =
           (hostDisplayName != null && hostDisplayName.isNotEmpty)
-              ? hostDisplayName
-              : 'Host';
+          ? hostDisplayName
+          : 'Host';
 
       final repo = ref.read(sessionRepositoryProvider);
       final parseResp = await repo.parseReceipt(
@@ -424,12 +430,13 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
               ),
             )
           : (_session == null && _items.isEmpty)
-              ? _buildEmptyState(theme, isDark)
-              : _buildReviewContent(theme, isDark),
+          ? _buildEmptyState(theme, isDark)
+          : _buildReviewContent(theme, isDark),
     );
   }
 
   Widget _buildEmptyState(ThemeData theme, bool isDark) {
+    final colors = AppSemanticColors.of(context);
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.lg),
@@ -439,15 +446,15 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
             Container(
               width: 80,
               height: 80,
-              decoration: const BoxDecoration(
-                gradient: AppGradients.primaryRadiance,
+              decoration: BoxDecoration(
+                gradient: AppGradients.primaryAction,
                 borderRadius: AppRadius.roundedXl,
-                boxShadow: AppShadows.softCard,
+                boxShadow: isDark ? null : AppShadows.softCard,
               ),
               child: const Icon(
                 Icons.receipt_long_rounded,
                 size: 40,
-                color: Colors.white,
+                color: AppColors.white,
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
@@ -462,9 +469,7 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
               'Take a photo of the restaurant bill. Gemini Vision will automatically extract line items and taxes in integer paise.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: isDark
-                    ? AppColors.textMutedDark
-                    : AppColors.textSecondaryLight,
+                color: colors.textSecondary,
               ),
             ),
             const SizedBox(height: AppSpacing.xl),
@@ -503,17 +508,15 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
               Container(
                 padding: const EdgeInsets.all(AppSpacing.sm),
                 decoration: BoxDecoration(
-                  color: AppColors.errorRedSoft,
+                  color: colors.errorSoftBg,
                   borderRadius: AppRadius.roundedSm,
-                  border: Border.all(
-                    color: AppColors.errorRed.withValues(alpha: 0.3),
-                  ),
+                  border: Border.all(color: colors.errorBorder),
                 ),
                 child: Text(
                   _errorMessage!,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: AppColors.errorRed,
+                  style: TextStyle(
+                    color: colors.errorFg,
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                   ),
@@ -527,6 +530,7 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
   }
 
   Widget _buildReviewContent(ThemeData theme, bool isDark) {
+    final colors = AppSemanticColors.of(context);
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.md),
       children: [
@@ -554,13 +558,13 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
                         vertical: AppSpacing.xs,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.amber.shade100,
+                        color: colors.warningBadgeBg,
                         borderRadius: AppRadius.roundedFull,
                       ),
-                      child: const Text(
+                      child: Text(
                         'DRAFT',
                         style: TextStyle(
-                          color: Color(0xFFB45309),
+                          color: colors.warningFg,
                           fontWeight: FontWeight.w800,
                           fontSize: 11,
                         ),
@@ -572,9 +576,7 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
                 Text(
                   'Review extracted items, correct misreads, and verify total before room activation.',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: isDark
-                        ? AppColors.textMutedDark
-                        : AppColors.textSecondaryLight,
+                    color: colors.textSecondary,
                   ),
                 ),
                 if (_imageFile != null) ...[
@@ -616,12 +618,12 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
 
         // Line Items List
         if (_items.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(AppSpacing.md),
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
             child: Center(
               child: Text(
                 'No line items. Tap "+ Add Item" to create one.',
-                style: TextStyle(color: Colors.grey),
+                style: TextStyle(color: colors.textMuted),
               ),
             ),
           )
@@ -634,13 +636,13 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
               child: ListTile(
                 leading: CircleAvatar(
                   radius: 14,
-                  backgroundColor: AppColors.radiantVioletSoft,
+                  backgroundColor: colors.primarySoftBg,
                   child: Text(
                     '${idx + 1}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.radiantViolet,
+                      color: colors.primaryFg,
                     ),
                   ),
                 ),
@@ -659,10 +661,10 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
                       ),
                     ),
                     const SizedBox(width: AppSpacing.xs),
-                    const Icon(
+                    Icon(
                       Icons.chevron_right_rounded,
                       size: 20,
-                      color: Colors.grey,
+                      color: colors.textMuted,
                     ),
                   ],
                 ),
@@ -675,7 +677,9 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
 
         // Adjustments & Summary Card
         Card(
-          color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+          color: theme.colorScheme.surfaceContainerHighest.withValues(
+            alpha: 0.35,
+          ),
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.md),
             child: Column(
@@ -743,14 +747,10 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
         Container(
           padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(
-            color: _isReconciled
-                ? AppColors.mintFreshSoft
-                : AppColors.errorRedSoft,
+            color: _isReconciled ? colors.successSoftBg : colors.errorSoftBg,
             borderRadius: AppRadius.roundedMd,
             border: Border.all(
-              color: _isReconciled
-                  ? AppColors.mintFresh.withValues(alpha: 0.4)
-                  : AppColors.errorRed.withValues(alpha: 0.4),
+              color: _isReconciled ? colors.successBorder : colors.errorBorder,
             ),
           ),
           child: Column(
@@ -762,9 +762,7 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
                     _isReconciled
                         ? Icons.check_circle_rounded
                         : Icons.warning_amber_rounded,
-                    color: _isReconciled
-                        ? AppColors.mintFresh
-                        : AppColors.errorRed,
+                    color: _isReconciled ? colors.successFg : colors.errorFg,
                     size: 20,
                   ),
                   const SizedBox(width: AppSpacing.sm),
@@ -773,13 +771,13 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
                       _isReconciled
                           ? 'Receipt balanced: All line items and adjustments match total exactly.'
                           : 'Reconciliation difference: ${CurrencyFormatter.formatPaise(_reconciliationDiffPaise.abs())} '
-                              '(${_reconciliationDiffPaise > 0 ? "Under" : "Over"} total)',
+                                '(${_reconciliationDiffPaise > 0 ? "Under" : "Over"} total)',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                         color: _isReconciled
-                            ? AppColors.mintFresh
-                            : AppColors.errorRed,
+                            ? colors.successFg
+                            : colors.errorFg,
                       ),
                     ),
                   ),
@@ -792,8 +790,8 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
                   icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
                   label: const Text('Auto-Balance Round Off'),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.errorRed,
-                    side: const BorderSide(color: AppColors.errorRed),
+                    foregroundColor: colors.errorFg,
+                    side: BorderSide(color: colors.errorFg),
                   ),
                 ),
               ],
@@ -805,7 +803,7 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
           const SizedBox(height: AppSpacing.sm),
           Text(
             _errorMessage!,
-            style: const TextStyle(color: AppColors.errorRed, fontSize: 13),
+            style: TextStyle(color: colors.errorFg, fontSize: 13),
           ),
         ],
 
@@ -829,7 +827,11 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
     );
   }
 
-  Widget _buildSummaryRow(String label, int amountPaise, {bool isBold = false}) {
+  Widget _buildSummaryRow(
+    String label,
+    int amountPaise, {
+    bool isBold = false,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -860,6 +862,7 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
     required VoidCallback onEdit,
     bool isBold = false,
   }) {
+    final colors = AppSemanticColors.of(context);
     return InkWell(
       onTap: onEdit,
       borderRadius: AppRadius.roundedSm,
@@ -878,11 +881,7 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
                   ),
                 ),
                 const SizedBox(width: 4),
-                const Icon(
-                  Icons.edit_outlined,
-                  size: 14,
-                  color: AppColors.radiantViolet,
-                ),
+                Icon(Icons.edit_outlined, size: 14, color: colors.primaryFg),
               ],
             ),
             Text(
@@ -890,7 +889,7 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
               style: TextStyle(
                 fontWeight: isBold ? FontWeight.w800 : FontWeight.w500,
                 fontSize: isBold ? 16 : 14,
-                color: isBold ? null : AppColors.radiantViolet,
+                color: isBold ? null : colors.primaryFg,
               ),
             ),
           ],

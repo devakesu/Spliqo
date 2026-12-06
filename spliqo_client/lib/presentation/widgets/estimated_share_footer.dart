@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:spliqo/core/theme/app_colors.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/presentation/widgets/animated_paise_counter.dart';
 
@@ -30,16 +32,17 @@ class EstimatedShareFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
-        boxShadow: [
+        boxShadow: const [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
+            color: AppColors.shadowSoft,
             blurRadius: 10,
-            offset: const Offset(0, -4),
+            offset: Offset(0, -4),
           ),
         ],
         border: Border(
@@ -81,13 +84,13 @@ class EstimatedShareFooter extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: theme.colorScheme.primaryContainer,
+                              color: colors.warningBadgeBg,
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: Text(
                               'Estimated',
                               style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.onPrimaryContainer,
+                                color: colors.warningFg,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -133,21 +136,19 @@ class EstimatedShareFooter extends StatelessWidget {
                       vertical: 10,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.green.withValues(alpha: 0.12),
+                      color: colors.successSoftBg,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: Colors.green.withValues(alpha: 0.3),
-                      ),
+                      border: Border.all(color: colors.successBorder),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.lock, size: 16, color: Colors.green),
-                        SizedBox(width: 6),
+                        Icon(Icons.lock, size: 16, color: colors.successFg),
+                        const SizedBox(width: 6),
                         Text(
                           'Selection Completed',
                           style: TextStyle(
-                            color: Colors.green,
+                            color: colors.successFg,
                             fontWeight: FontWeight.w600,
                           ),
                         ),

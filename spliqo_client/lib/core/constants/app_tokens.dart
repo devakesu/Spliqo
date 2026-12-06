@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:spliqo/core/theme/app_colors.dart';
 
 /// Spacing design tokens.
 abstract final class AppSpacing {
@@ -26,45 +27,43 @@ abstract final class AppRadius {
   static const BorderRadius roundedMd = BorderRadius.all(Radius.circular(md));
   static const BorderRadius roundedLg = BorderRadius.all(Radius.circular(lg));
   static const BorderRadius roundedXl = BorderRadius.all(Radius.circular(xl));
-  static const BorderRadius roundedCrystal =
-      BorderRadius.all(Radius.circular(crystal));
-  static const BorderRadius roundedFull =
-      BorderRadius.all(Radius.circular(full));
+  static const BorderRadius roundedCrystal = BorderRadius.all(
+    Radius.circular(crystal),
+  );
+  static const BorderRadius roundedFull = BorderRadius.all(
+    Radius.circular(full),
+  );
 }
 
-/// Shadow & elevation tokens for soft ambient card glow.
+/// Shadow & elevation tokens using clean neutral elevation rather than colored halos.
 abstract final class AppShadows {
   static const List<BoxShadow> softCard = [
     BoxShadow(
-      color: Color(0x0A0F172A),
-      blurRadius: 16,
+      color: AppColors.shadowSoft,
+      blurRadius: 12,
       offset: Offset(0, 4),
     ),
     BoxShadow(
-      color: Color(0x050F172A),
+      color: AppColors.shadowMicro,
       blurRadius: 4,
       offset: Offset(0, 1),
     ),
   ];
 
-  static const List<BoxShadow> crystalFloating = [
+  static const List<BoxShadow> floatingSurface = [
     BoxShadow(
-      color: Color(0x1F7C3AED), // Ambient violet glow
-      blurRadius: 28,
-      offset: Offset(0, 10),
-    ),
-    BoxShadow(
-      color: Color(0x260F172A), // Crisp floating elevation shadow
-      blurRadius: 18,
-      offset: Offset(0, 6),
-    ),
-  ];
-
-  static const List<BoxShadow> primaryGlow = [
-    BoxShadow(
-      color: Color(0x407C3AED),
+      color: AppColors.shadowAmbient,
       blurRadius: 20,
       offset: Offset(0, 8),
+    ),
+    BoxShadow(color: AppColors.shadowSoft, blurRadius: 8, offset: Offset(0, 2)),
+  ];
+
+  static const List<BoxShadow> subtleElevation = [
+    BoxShadow(
+      color: AppColors.shadowAmbient,
+      blurRadius: 16,
+      offset: Offset(0, 6),
     ),
   ];
 }

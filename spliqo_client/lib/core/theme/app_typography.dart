@@ -104,6 +104,6 @@ abstract final class AppTypography {
     fontSize: 30,
     fontWeight: FontWeight.w800,
     letterSpacing: -0.5,
-    color: AppColors.radiantViolet,
+    color: AppColors.brandPrimary,
   );
 }

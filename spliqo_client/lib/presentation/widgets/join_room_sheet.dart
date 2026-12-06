@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,7 @@ import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/state/auth_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
@@ -81,10 +83,7 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet> {
       final apiClient = ref.read(apiClientProvider);
       final response = await apiClient.post(
         '/sessions/join',
-        body: {
-          'invite_token': code,
-          'display_name': name,
-        },
+        body: {'invite_token': code, 'display_name': name},
       );
 
       final sessionId = response['session_id'] as String;
@@ -113,6 +112,7 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return Container(
@@ -135,9 +135,7 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: theme.brightness == Brightness.dark
-                    ? Colors.white24
-                    : Colors.black12,
+                color: colors.dragHandle,
                 borderRadius: AppRadius.roundedFull,
               ),
             ),
@@ -148,13 +146,13 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet> {
               width: 56,
               height: 56,
               decoration: const BoxDecoration(
-                gradient: AppGradients.electricAura,
+                gradient: AppGradients.secondaryOcean,
                 shape: BoxShape.circle,
               ),
               child: const Center(
                 child: Icon(
                   Icons.group_add_rounded,
-                  color: Colors.white,
+                  color: AppColors.white,
                   size: 28,
                 ),
               ),
@@ -173,18 +171,14 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet> {
             'Enter the 6-character room code shared by your host.',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.brightness == Brightness.dark
-                  ? AppColors.textMutedDark
-                  : AppColors.textSecondaryLight,
+              color: colors.textSecondary,
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
           TextField(
             controller: _codeController,
             textCapitalization: TextCapitalization.characters,
-            inputFormatters: [
-              LengthLimitingTextInputFormatter(16),
-            ],
+            inputFormatters: [LengthLimitingTextInputFormatter(16)],
             decoration: const InputDecoration(
               hintText: 'e.g. SPL7X2',
               prefixIcon: Icon(Icons.tag_rounded),
@@ -203,14 +197,14 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet> {
             const SizedBox(height: AppSpacing.md),
             Container(
               padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: const BoxDecoration(
-                color: AppColors.errorRedSoft,
+              decoration: BoxDecoration(
+                color: colors.errorSoftBg,
                 borderRadius: AppRadius.roundedSm,
               ),
               child: Text(
                 _errorMessage!,
-                style: const TextStyle(
-                  color: AppColors.errorRed,
+                style: TextStyle(
+                  color: colors.errorFg,
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                 ),
@@ -226,7 +220,7 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet> {
                     width: 20,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: Colors.white,
+                      color: AppColors.white,
                     ),
                   )
                 : const Text('Join Room'),

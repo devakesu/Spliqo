@@ -7,6 +7,8 @@ import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
+import 'package:spliqo/core/theme/app_gradients.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/theme/app_typography.dart';
 import 'package:spliqo/core/validation/auth_validators.dart';
 import 'package:spliqo/presentation/widgets/auth_widgets.dart';
@@ -179,88 +181,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   Widget build(BuildContext context) {
     final authState = ref.watch(authNotifierProvider);
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final busy = authState.isLoading || _googleLoading;
-    final secondaryTextColor = isDark
-        ? AppColors.textSecondaryDark
-        : AppColors.textSecondaryLight;
-    final linkColor = isDark
-        ? const Color(0xFFC4B5FD)
-        : const Color(0xFF6D28D9);
+    final secondaryTextColor = colors.textSecondary;
+    final linkColor = colors.primaryFg;
 
     return AuthScaffold(
-      backgroundDecorations: const [
-        _SplitBackdropItem(
-          top: 44,
-          left: 20,
-          angle: -0.22,
-          icon: Icons.local_pizza_rounded,
-          color: AppColors.sunbeamAmber,
-        ),
-        _SplitBackdropItem(
-          top: 76,
-          right: 26,
-          angle: 0.18,
-          icon: Icons.local_taxi_rounded,
-          color: AppColors.bubblegumPink,
-        ),
-        _SplitBackdropItem(
-          top: 195,
-          left: 14,
-          angle: 0.14,
-          icon: Icons.print_rounded,
-          color: AppColors.electricSky,
-        ),
-        _SplitBackdropItem(
-          top: 230,
-          right: 16,
-          angle: -0.20,
-          icon: Icons.confirmation_number_rounded,
-          color: AppColors.radiantViolet,
-        ),
-        _SplitBackdropItem(
-          top: 375,
-          left: 10,
-          angle: -0.15,
-          icon: Icons.edit_rounded,
-          color: AppColors.mintFresh,
-        ),
-        _SplitBackdropItem(
-          top: 410,
-          right: 12,
-          angle: 0.24,
-          icon: Icons.local_cafe_rounded,
-          color: AppColors.sunbeamAmber,
-        ),
-        _SplitBackdropItem(
-          bottom: 130,
-          left: 18,
-          angle: 0.20,
-          icon: Icons.shopping_bag_rounded,
-          color: AppColors.bubblegumPink,
-        ),
-        _SplitBackdropItem(
-          bottom: 110,
-          right: 22,
-          angle: -0.18,
-          icon: Icons.restaurant_rounded,
-          color: AppColors.mintFresh,
-        ),
-        _SplitBackdropItem(
-          bottom: 36,
-          left: 44,
-          angle: -0.12,
-          icon: Icons.flight_takeoff_rounded,
-          color: AppColors.electricSky,
-        ),
-        _SplitBackdropItem(
-          bottom: 42,
-          right: 48,
-          angle: 0.16,
-          icon: Icons.menu_book_rounded,
-          color: AppColors.radiantViolet,
-        ),
-      ],
       child: FadeTransition(
         opacity: _fadeAnimation,
         child: SlideTransition(
@@ -277,9 +204,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                   textAlign: TextAlign.center,
                   style: AppTypography.displayLarge.copyWith(
                     fontWeight: FontWeight.w800,
-                    color: isDark
-                        ? AppColors.textPrimaryDark
-                        : AppColors.textPrimaryLight,
+                    color: colors.textPrimary,
                   ),
                 ),
               ),
@@ -363,22 +288,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   }
 
   Widget _buildModeFields({required ThemeData theme, required bool isDark}) {
-    final inputFill = isDark ? AppColors.authInputDark : AppColors.surfaceLight;
-    final inputBorder = isDark
-        ? AppColors.authBorderDark
-        : const Color(0xFFE2D9F3);
+    final colors = AppSemanticColors.of(context);
+    final inputFill = colors.inputFill;
+    final inputBorder = colors.border;
     final focusBorder = isDark
-        ? const Color(0xFFA78BFA)
-        : AppColors.radiantViolet;
-    final prefixColor = isDark
-        ? const Color(0xFFC4B5FD)
-        : AppColors.radiantViolet;
-    final labelColor = isDark
-        ? AppColors.textSecondaryDark
-        : AppColors.textSecondaryLight;
-    final forgotColor = isDark
-        ? const Color(0xFFC4B5FD)
-        : const Color(0xFF6D28D9);
+        ? AppColors.brandPrimaryLight
+        : AppColors.brandPrimary;
+    final prefixColor = colors.primaryFg;
+    final labelColor = colors.textSecondary;
+    final forgotColor = colors.primaryFg;
 
     InputDecoration fieldDecoration({
       required String hintText,
@@ -483,9 +401,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                         ? Icons.visibility_outlined
                         : Icons.visibility_off_outlined,
                     size: 20,
-                    color: isDark
-                        ? AppColors.textSecondaryDark
-                        : AppColors.textSecondaryLight,
+                    color: colors.textSecondary,
                   ),
                 ),
               ),
@@ -550,7 +466,7 @@ class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
   @override
   Widget build(BuildContext context) {
     final sheetTheme = Theme.of(context);
-    final sheetDark = sheetTheme.brightness == Brightness.dark;
+    final colors = AppSemanticColors.of(context);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -575,9 +491,7 @@ class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
             Text(
               AppStrings.resetPasswordSubtitle,
               style: sheetTheme.textTheme.bodyMedium?.copyWith(
-                color: sheetDark
-                    ? AppColors.textSecondaryDark
-                    : AppColors.textSecondaryLight,
+                color: colors.textSecondary,
               ),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -608,67 +522,13 @@ class _ForgotPasswordSheetState extends State<_ForgotPasswordSheet> {
   }
 }
 
-class _SplitBackdropItem extends StatelessWidget {
-  const new({
-    required this.icon,
-    required this.color,
-    required this.angle,
-    this.top,
-    this.bottom,
-    this.left,
-    this.right,
-  });
-
-  final IconData icon;
-  final Color color;
-  final double angle;
-  final double? top;
-  final double? bottom;
-  final double? left;
-  final double? right;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Positioned(
-      top: top,
-      bottom: bottom,
-      left: left,
-      right: right,
-      child: ExcludeSemantics(
-        child: IgnorePointer(
-          child: Transform.rotate(
-            angle: angle,
-            child: Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: isDark ? 0.14 : 0.11),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: color.withValues(alpha: isDark ? 0.22 : 0.18),
-                ),
-              ),
-              child: Icon(
-                icon,
-                size: 19,
-                color: color.withValues(alpha: isDark ? 0.58 : 0.55),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _SpliqoBrandLogo extends StatelessWidget {
   const new();
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = AppSemanticColors.of(context);
 
     return Semantics(
       label: AppStrings.appName,
@@ -681,13 +541,8 @@ class _SpliqoBrandLogo extends StatelessWidget {
           height: 104,
           decoration: BoxDecoration(
             borderRadius: AppRadius.roundedLg,
-            border: Border.all(
-              color: isDark
-                  ? AppColors.radiantVioletLight.withValues(alpha: 0.45)
-                  : Colors.white,
-              width: 2,
-            ),
-            boxShadow: AppShadows.crystalFloating,
+            border: Border.all(color: colors.border, width: 1.5),
+            boxShadow: isDark ? null : AppShadows.floatingSurface,
           ),
           child: ClipRRect(
             borderRadius: AppRadius.roundedLg,
@@ -718,22 +573,14 @@ class _SignUpFooterPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final surfaceColor = isDark
-        ? AppColors.authSurfaceDark.withValues(alpha: 0.78)
-        : Colors.white.withValues(alpha: 0.80);
-    final borderColor = isDark
-        ? AppColors.authBorderDark
-        : const Color(0xFFE9D5FF);
-    final chipBg = isDark
-        ? AppColors.radiantViolet.withValues(alpha: 0.26)
-        : const Color(0xFFF3E8FF);
+    final colors = AppSemanticColors.of(context);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
       decoration: BoxDecoration(
-        color: surfaceColor,
+        color: colors.surface,
         borderRadius: AppRadius.roundedFull,
-        border: Border.all(color: borderColor),
+        border: Border.all(color: colors.border),
         boxShadow: isDark ? null : AppShadows.softCard,
       ),
       child: Wrap(
@@ -752,7 +599,7 @@ class _SignUpFooterPill extends StatelessWidget {
           TextButton(
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 40),
-              backgroundColor: chipBg,
+              backgroundColor: colors.primarySoftBg,
               foregroundColor: linkColor,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               shape: const RoundedRectangleBorder(
@@ -790,17 +637,13 @@ class _LoginFormCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppSemanticColors.of(context);
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: isDark
-            ? AppColors.authSurfaceDark.withValues(alpha: 0.92)
-            : Colors.white.withValues(alpha: 0.92),
+        color: colors.surface,
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(
-          color: isDark ? AppColors.authBorderDark : const Color(0xFFE9D5FF),
-          width: 1.2,
-        ),
+        border: Border.all(color: colors.border, width: 1.2),
         boxShadow: isDark ? null : AppShadows.softCard,
       ),
       child: child,
@@ -839,12 +682,9 @@ class _LoginModeSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final trackColor = isDark
-        ? const Color(0xFF161226)
-        : const Color(0xFFEDE9FE);
-    final trackBorder = isDark
-        ? AppColors.authBorderDark
-        : const Color(0xFFDDD6FE);
+    final colors = AppSemanticColors.of(context);
+    final trackColor = colors.surfaceVariant;
+    final trackBorder = colors.border;
 
     final alignment = switch (mode) {
       _LoginMode.password => Alignment.centerLeft,
@@ -870,12 +710,8 @@ class _LoginModeSelector extends StatelessWidget {
               heightFactor: 1,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  gradient: isDark
-                      ? const LinearGradient(
-                          colors: [AppColors.radiantViolet, Color(0xFF4F46E5)],
-                        )
-                      : null,
-                  color: isDark ? null : AppColors.surfaceLight,
+                  gradient: isDark ? AppGradients.primaryAction : null,
+                  color: isDark ? null : colors.surface,
                   borderRadius: AppRadius.roundedFull,
                   boxShadow: isDark ? null : AppShadows.softCard,
                 ),
@@ -920,9 +756,10 @@ class _ModeTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = AppSemanticColors.of(context);
     final color = selected
-        ? (isDark ? Colors.white : const Color(0xFF4C1D95))
-        : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight);
+        ? (isDark ? AppColors.white : colors.primaryFg)
+        : colors.textSecondary;
 
     return Expanded(
       child: Semantics(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/domain/models/session.dart';
 
 /// Row rendering an individual participant with badges for the 3 independent states:
@@ -19,25 +20,25 @@ class ParticipantStatusRow extends StatelessWidget {
   final bool hasClaims;
   final bool isCurrentUser;
 
-  Widget _buildSelectionBadge() {
+  Widget _buildSelectionBadge(AppSemanticColors colors) {
     if (participant.isSelectionCompleted) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
-          color: Colors.green.withValues(alpha: 0.12),
+          color: colors.successSoftBg,
           borderRadius: BorderRadius.circular(6),
         ),
-        child: const Row(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.check, size: 12, color: Colors.green),
-            SizedBox(width: 4),
+            Icon(Icons.check, size: 12, color: colors.successFg),
+            const SizedBox(width: 4),
             Text(
               'Completed',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: Colors.green,
+                color: colors.successFg,
               ),
             ),
           ],
@@ -49,20 +50,20 @@ class ParticipantStatusRow extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
-          color: Colors.blue.withValues(alpha: 0.12),
+          color: colors.infoSoftBg,
           borderRadius: BorderRadius.circular(6),
         ),
-        child: const Row(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.edit, size: 12, color: Colors.blue),
-            SizedBox(width: 4),
+            Icon(Icons.edit, size: 12, color: colors.infoFg),
+            const SizedBox(width: 4),
             Text(
               'Selecting',
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: Colors.blue,
+                color: colors.infoFg,
               ),
             ),
           ],
@@ -73,45 +74,50 @@ class ParticipantStatusRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: Colors.grey.withValues(alpha: 0.15),
+        color: colors.neutralBadgeBg,
         borderRadius: BorderRadius.circular(6),
       ),
-      child: const Text(
+      child: Text(
         'Not started',
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w500,
-          color: Colors.grey,
+          color: colors.neutralBadgeFg,
         ),
       ),
     );
   }
 
-  Widget? _buildPaymentBadge() {
+  Widget? _buildPaymentBadge(AppSemanticColors colors) {
     if (settlement == null) {
       return null;
     }
 
     final payStatus = settlement!.payStatus;
-    Color color;
-    IconData icon;
-    String text;
+    final Color fgColor;
+    final Color bgColor;
+    final IconData icon;
+    final String text;
 
     switch (payStatus) {
       case PayStatus.paid:
-        color = Colors.green;
+        fgColor = colors.successFg;
+        bgColor = colors.successSoftBg;
         icon = Icons.check_circle;
         text = 'Paid';
       case PayStatus.waived:
-        color = Colors.purple;
+        fgColor = colors.tealFg;
+        bgColor = colors.tealSoftBg;
         icon = Icons.handshake;
         text = 'Waived';
       case PayStatus.pending:
-        color = Colors.orange;
+        fgColor = colors.warningFg;
+        bgColor = colors.warningSoftBg;
         icon = Icons.hourglass_top;
         text = 'Pending Confirmation';
       case PayStatus.unpaid:
-        color = Colors.red;
+        fgColor = colors.errorFg;
+        bgColor = colors.errorSoftBg;
         icon = Icons.pending;
         text = settlement!.payPreference == PayPreference.hostPays
             ? 'Host requested'
@@ -121,20 +127,20 @@ class ParticipantStatusRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: bgColor,
         borderRadius: BorderRadius.circular(6),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: color),
+          Icon(icon, size: 12, color: fgColor),
           const SizedBox(width: 4),
           Text(
             text,
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
-              color: color,
+              color: fgColor,
             ),
           ),
         ],
@@ -144,7 +150,9 @@ class ParticipantStatusRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppSemanticColors.of(context);
     final isHost = participant.role == ParticipantRole.host;
+    final paymentBadge = _buildPaymentBadge(colors);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -152,13 +160,15 @@ class ParticipantStatusRow extends StatelessWidget {
         children: [
           CircleAvatar(
             radius: 18,
-            backgroundColor: isHost ? Colors.amber.shade700 : Colors.indigo,
+            backgroundColor: isHost
+                ? colors.hostAvatarBg
+                : colors.guestAvatarBg,
             child: Text(
               participant.displayName.isNotEmpty
                   ? participant.displayName[0].toUpperCase()
                   : '?',
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: colors.avatarText,
                 fontWeight: FontWeight.bold,
                 fontSize: 14,
               ),
@@ -191,15 +201,15 @@ class ParticipantStatusRow extends StatelessWidget {
                           vertical: 1,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.amber.withValues(alpha: 0.2),
+                          color: colors.warningSoftBg,
                           borderRadius: BorderRadius.circular(4),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Host',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
-                            color: Colors.amber,
+                            color: colors.warningFg,
                           ),
                         ),
                       ),
@@ -211,7 +221,7 @@ class ParticipantStatusRow extends StatelessWidget {
                     settlement!.payPreference == PayPreference.selfPay
                         ? 'Preference: Self-pay'
                         : 'Preference: Host pays',
-                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                    style: TextStyle(fontSize: 11, color: colors.textMuted),
                   ),
               ],
             ),
@@ -219,10 +229,10 @@ class ParticipantStatusRow extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              _buildSelectionBadge(),
-              if (_buildPaymentBadge() != null) ...[
+              _buildSelectionBadge(colors),
+              if (paymentBadge != null) ...[
                 const SizedBox(height: 4),
-                _buildPaymentBadge()!,
+                paymentBadge,
               ],
             ],
           ),

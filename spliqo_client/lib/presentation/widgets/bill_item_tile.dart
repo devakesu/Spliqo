@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/domain/models/session.dart';
@@ -33,6 +34,7 @@ class BillItemTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
     final isShared = claimants.length > 1;
 
     return Card(
@@ -99,14 +101,17 @@ class BillItemTile extends StatelessWidget {
                         ),
                       ),
                       if (isFrozen)
-                        const Row(
+                        Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.lock, size: 12, color: Colors.grey),
-                            SizedBox(width: 2),
+                            Icon(Icons.lock, size: 12, color: colors.textMuted),
+                            const SizedBox(width: 2),
                             Text(
                               'Locked',
-                              style: TextStyle(fontSize: 10, color: Colors.grey),
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: colors.textMuted,
+                              ),
                             ),
                           ],
                         ),

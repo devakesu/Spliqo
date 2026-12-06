@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:spliqo/core/theme/app_colors.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/domain/models/session.dart';
@@ -49,12 +51,14 @@ class SettlementShareSheet extends StatelessWidget {
     final buffer = StringBuffer()
       ..writeln('🧾 *Spliqo Bill Settlement*')
       ..writeln('📍 *${session.title}*')
-      ..writeln('💵 Total Bill: ${CurrencyFormatter.formatPaise(session.totalPaise)}');
+      ..writeln(
+        '💵 Total Bill: ${CurrencyFormatter.formatPaise(session.totalPaise)}',
+      );
 
     final hostParticipant = participants.cast<ParticipantModel?>().firstWhere(
-          (p) => p?.role == ParticipantRole.host,
-          orElse: () => null,
-        );
+      (p) => p?.role == ParticipantRole.host,
+      orElse: () => null,
+    );
     if (hostParticipant != null) {
       buffer.writeln('👑 Host: ${hostParticipant.displayName}');
     }
@@ -68,21 +72,23 @@ class SettlementShareSheet extends StatelessWidget {
 
     for (final p in participants) {
       final s = settlements.cast<SettlementModel?>().firstWhere(
-            (item) => item?.participantId == p.id,
-            orElse: () => null,
-          );
+        (item) => item?.participantId == p.id,
+        orElse: () => null,
+      );
 
       final isHost = p.role == ParticipantRole.host;
       final amountPaise = isHost
           ? (session.totalPaise -
-              settlements.fold<int>(
-                0,
-                (sum, st) =>
-                    st.participantId != p.id ? sum + (st.finalAmountPaise ?? 0) : sum,
-              ))
+                settlements.fold<int>(
+                  0,
+                  (sum, st) => st.participantId != p.id
+                      ? sum + (st.finalAmountPaise ?? 0)
+                      : sum,
+                ))
           : (s?.finalAmountPaise ?? 0);
 
-      final isSettled = isHost ||
+      final isSettled =
+          isHost ||
           s?.payStatus == PayStatus.paid ||
           s?.payStatus == PayStatus.waived;
 
@@ -106,7 +112,9 @@ class SettlementShareSheet extends StatelessWidget {
         statusTag = '[Unpaid]';
       }
 
-      buffer.writeln('• ${p.displayName}: ${CurrencyFormatter.formatPaise(amountPaise)} $statusTag');
+      buffer.writeln(
+        '• ${p.displayName}: ${CurrencyFormatter.formatPaise(amountPaise)} $statusTag',
+      );
     }
 
     buffer
@@ -114,7 +122,7 @@ class SettlementShareSheet extends StatelessWidget {
       ..writeln(
         '📊 *Progress:* $settledCount of ${participants.length} settled (${CurrencyFormatter.formatPaise(collectedPaise)} / ${CurrencyFormatter.formatPaise(session.totalPaise)})',
       )
-      ..writeln('✨ Coordinated with Spliqo');
+      ..writeln('Coordinated with Spliqo');
 
     return buffer.toString();
   }
@@ -123,10 +131,7 @@ class SettlementShareSheet extends StatelessWidget {
     unawaited(HapticFeedbackService.impact());
     final text = _generateSummaryText();
     await SharePlus.instance.share(
-      ShareParams(
-        text: text,
-        subject: 'Settlement for ${session.title}',
-      ),
+      ShareParams(text: text, subject: 'Settlement for ${session.title}'),
     );
   }
 
@@ -146,6 +151,7 @@ class SettlementShareSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
     final summaryText = _generateSummaryText();
 
     return Material(
@@ -175,7 +181,7 @@ class SettlementShareSheet extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.receipt_long_rounded, color: Colors.indigo),
+                      Icon(Icons.receipt_long_rounded, color: colors.primaryFg),
                       const SizedBox(width: 8),
                       Text(
                         'Share Settlement Breakdown',
@@ -198,10 +204,14 @@ class SettlementShareSheet extends StatelessWidget {
                 constraints: const BoxConstraints(maxHeight: 280),
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(
+                    alpha: 0.3,
+                  ),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                    color: theme.colorScheme.outlineVariant.withValues(
+                      alpha: 0.5,
+                    ),
                   ),
                 ),
                 child: SingleChildScrollView(
@@ -235,8 +245,8 @@ class SettlementShareSheet extends StatelessWidget {
                       icon: const Icon(Icons.share_rounded, size: 18),
                       label: const Text('Share to WhatsApp / Apps'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.indigo,
-                        foregroundColor: Colors.white,
+                        backgroundColor: AppColors.brandPrimary,
+                        foregroundColor: AppColors.white,
                       ),
                     ),
                   ),

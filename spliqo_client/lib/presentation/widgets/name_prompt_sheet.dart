@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/state/auth_provider.dart';
 
 /// Modal bottom sheet prompting the user for their table display name.
@@ -59,6 +60,7 @@ class _NamePromptSheetState extends ConsumerState<NamePromptSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return Container(
@@ -81,9 +83,7 @@ class _NamePromptSheetState extends ConsumerState<NamePromptSheet> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: theme.brightness == Brightness.dark
-                    ? Colors.white24
-                    : Colors.black12,
+                color: colors.dragHandle,
                 borderRadius: AppRadius.roundedFull,
               ),
             ),
@@ -94,11 +94,15 @@ class _NamePromptSheetState extends ConsumerState<NamePromptSheet> {
               width: 56,
               height: 56,
               decoration: const BoxDecoration(
-                gradient: AppGradients.primaryRadiance,
+                gradient: AppGradients.primaryAction,
                 shape: BoxShape.circle,
               ),
               child: const Center(
-                child: Text('👋', style: TextStyle(fontSize: 26)),
+                child: Icon(
+                  Icons.person_outline_rounded,
+                  color: AppColors.white,
+                  size: 28,
+                ),
               ),
             ),
           ),
@@ -115,9 +119,7 @@ class _NamePromptSheetState extends ConsumerState<NamePromptSheet> {
             'This name appears on the live room and item claims.',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.brightness == Brightness.dark
-                  ? AppColors.textMutedDark
-                  : AppColors.textSecondaryLight,
+              color: colors.textSecondary,
             ),
           ),
           const SizedBox(height: AppSpacing.lg),

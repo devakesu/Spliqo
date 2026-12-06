@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:spliqo/core/theme/app_colors.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
@@ -15,10 +17,7 @@ import 'package:spliqo/state/session_providers.dart';
 
 /// Screen 2: Active Room & Item Selection (Model C Participant Experience)
 class ActiveRoomScreen extends ConsumerWidget {
-  const new({
-    required this.sessionId,
-    super.key,
-  });
+  const new({required this.sessionId, super.key});
 
   final String sessionId;
 
@@ -27,6 +26,7 @@ class ActiveRoomScreen extends ConsumerWidget {
     final state = ref.watch(sessionRoomProvider(sessionId));
     final notifier = ref.read(sessionRoomProvider(sessionId).notifier);
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
 
     // Auto-navigate to settlement if finalized
     if (state.session?.status == SessionStatus.finalized) {
@@ -40,17 +40,13 @@ class ActiveRoomScreen extends ConsumerWidget {
     }
 
     if (state.isLoading && state.session == null) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     if (state.session == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Session Room')),
-        body: Center(
-          child: Text(state.errorMessage ?? 'Session not found.'),
-        ),
+        body: Center(child: Text(state.errorMessage ?? 'Session not found.')),
       );
     }
 
@@ -73,7 +69,9 @@ class ActiveRoomScreen extends ConsumerWidget {
                 const SizedBox(width: 8),
                 Text(
                   isReviewing ? 'Reviewing Phase' : 'Live session',
-                  style: theme.textTheme.labelSmall?.copyWith(color: Colors.grey),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.textMuted,
+                  ),
                 ),
               ],
             ),
@@ -125,22 +123,27 @@ class ActiveRoomScreen extends ConsumerWidget {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              color: Colors.amber.shade100,
+              color: colors.warningSoftBg,
               child: Row(
                 children: [
-                  const Icon(Icons.info_outline, color: Colors.amber, size: 20),
+                  Icon(Icons.info_outline, color: colors.warningFg, size: 20),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'All participants finished! Proceed to resolve unallocated costs.',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: colors.textPrimary,
+                      ),
                     ),
                   ),
                   TextButton(
                     onPressed: () {
                       Navigator.of(context).push(
                         MaterialPageRoute<void>(
-                          builder: (_) => HostReviewScreen(sessionId: sessionId),
+                          builder: (_) =>
+                              HostReviewScreen(sessionId: sessionId),
                         ),
                       );
                     },
@@ -152,7 +155,9 @@ class ActiveRoomScreen extends ConsumerWidget {
           // Total restaurant bill header
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+            color: theme.colorScheme.surfaceContainerHighest.withValues(
+              alpha: 0.3,
+            ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -174,7 +179,8 @@ class ActiveRoomScreen extends ConsumerWidget {
                   ],
                 ),
                 TextButton.icon(
-                  onPressed: () => _showParticipantsDialog(context, state, notifier),
+                  onPressed: () =>
+                      _showParticipantsDialog(context, state, notifier),
                   icon: const Icon(Icons.people_outline, size: 18),
                   label: Text('${state.participants.length} Participants'),
                 ),
@@ -186,10 +192,10 @@ class ActiveRoomScreen extends ConsumerWidget {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              color: Colors.red.shade100,
+              color: colors.errorSoftBg,
               child: Text(
                 state.errorMessage!,
-                style: const TextStyle(color: Colors.red, fontSize: 12),
+                style: TextStyle(color: colors.errorFg, fontSize: 12),
               ),
             ),
           // Bill items list
@@ -236,8 +242,10 @@ class ActiveRoomScreen extends ConsumerWidget {
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
         builder: (bottomSheetContext) {
-          final hasIncomplete =
-              state.participants.any((p) => !p.isSelectionCompleted);
+          final colors = AppSemanticColors.of(bottomSheetContext);
+          final hasIncomplete = state.participants.any(
+            (p) => !p.isSelectionCompleted,
+          );
 
           return SafeArea(
             child: Column(
@@ -265,8 +273,9 @@ class ActiveRoomScreen extends ConsumerWidget {
                             (s) => s?.participantId == p.id,
                             orElse: () => null,
                           );
-                      final hasClaims =
-                          state.claims.any((c) => c.participantId == p.id);
+                      final hasClaims = state.claims.any(
+                        (c) => c.participantId == p.id,
+                      );
 
                       return ParticipantStatusRow(
                         participant: p,
@@ -290,16 +299,16 @@ class ActiveRoomScreen extends ConsumerWidget {
                           Navigator.of(bottomSheetContext).pop();
                           _showForceLockDialog(context, notifier);
                         },
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.lock_clock_outlined,
-                          color: Colors.orange,
+                          color: colors.warningFg,
                         ),
                         label: const Text(
                           'Force Lock Room (Mark Inactive Done)',
                         ),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.orange.shade900,
-                          side: BorderSide(color: Colors.orange.shade300),
+                          foregroundColor: colors.warningFg,
+                          side: BorderSide(color: colors.warningBorder),
                         ),
                       ),
                     ),
@@ -317,15 +326,16 @@ class ActiveRoomScreen extends ConsumerWidget {
     BuildContext context,
     SessionRoomNotifier notifier,
   ) {
+    final colors = AppSemanticColors.of(context);
     unawaited(
       showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Row(
+          title: Row(
             children: [
-              Icon(Icons.lock_outline, color: Colors.orange),
-              SizedBox(width: 8),
-              Text('Force Lock Room?'),
+              Icon(Icons.lock_outline, color: colors.warningFg),
+              const SizedBox(width: 8),
+              const Text('Force Lock Room?'),
             ],
           ),
           content: const Text(
@@ -338,8 +348,8 @@ class ActiveRoomScreen extends ConsumerWidget {
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.orange.shade800,
-                foregroundColor: Colors.white,
+                backgroundColor: AppColors.amberWarm,
+                foregroundColor: AppColors.white,
               ),
               onPressed: () {
                 Navigator.of(ctx).pop();

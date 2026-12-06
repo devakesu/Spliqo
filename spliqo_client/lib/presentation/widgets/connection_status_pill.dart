@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 
 /// Connection states for real-time room synchronization.
-enum RealtimeConnectionStatus {
-  live,
-  reconnecting,
-  offline,
-}
+enum RealtimeConnectionStatus { live, reconnecting, offline }
 
 /// Visual pill widget displaying the table's real-time sync connectivity.
 class ConnectionStatusPill extends StatelessWidget {
@@ -21,30 +18,35 @@ class ConnectionStatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
 
     final Color dotColor;
     final Color bgColor;
+    final Color borderColor;
     final Color textColor;
     final String label;
     final IconData? actionIcon;
 
     switch (status) {
       case RealtimeConnectionStatus.live:
-        dotColor = Colors.green;
-        bgColor = Colors.green.withValues(alpha: 0.12);
-        textColor = Colors.green.shade800;
+        dotColor = colors.successFg;
+        bgColor = colors.successSoftBg;
+        borderColor = colors.successBorder;
+        textColor = colors.successFg;
         label = 'Live Sync';
         actionIcon = null;
       case RealtimeConnectionStatus.reconnecting:
-        dotColor = Colors.amber.shade700;
-        bgColor = Colors.amber.withValues(alpha: 0.15);
-        textColor = Colors.amber.shade900;
+        dotColor = colors.warningFg;
+        bgColor = colors.warningSoftBg;
+        borderColor = colors.warningBorder;
+        textColor = colors.warningFg;
         label = 'Reconnecting...';
         actionIcon = null;
       case RealtimeConnectionStatus.offline:
-        dotColor = Colors.red.shade700;
-        bgColor = Colors.red.withValues(alpha: 0.15);
-        textColor = Colors.red.shade900;
+        dotColor = colors.errorFg;
+        bgColor = colors.errorSoftBg;
+        borderColor = colors.errorBorder;
+        textColor = colors.errorFg;
         label = 'Offline';
         actionIcon = Icons.refresh_rounded;
     }
@@ -54,9 +56,7 @@ class ConnectionStatusPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: dotColor.withValues(alpha: 0.3),
-        ),
+        border: Border.all(color: borderColor),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -64,10 +64,7 @@ class ConnectionStatusPill extends StatelessWidget {
           Container(
             width: 8,
             height: 8,
-            decoration: BoxDecoration(
-              color: dotColor,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
           Text(

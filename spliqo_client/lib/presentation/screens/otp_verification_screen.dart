@@ -8,6 +8,7 @@ import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/theme/app_typography.dart';
 import 'package:spliqo/core/validation/auth_validators.dart';
 import 'package:spliqo/presentation/widgets/auth_widgets.dart';
@@ -203,6 +204,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
     final pending = authState.pendingOtp;
     final showResetCard = _inPasswordResetStep || authState.needsPasswordReset;
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
     if (pending == null && !showResetCard) {
@@ -210,11 +212,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
         appBar: AppBar(backgroundColor: Colors.transparent),
         child: Column(
           children: [
-            const Icon(
-              Icons.verified_outlined,
-              size: 48,
-              color: AppColors.radiantViolet,
-            ),
+            Icon(Icons.verified_outlined, size: 48, color: colors.primaryFg),
             const SizedBox(height: AppSpacing.md),
             Text(
               'No verification pending',
@@ -278,9 +276,8 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
     required String email,
   }) {
     final otpDigits = _otpController.text;
-    final secondaryColor = isDark
-        ? AppColors.textSecondaryDark
-        : AppColors.textSecondaryLight;
+    final colors = AppSemanticColors.of(context);
+    final secondaryColor = colors.textSecondary;
 
     return Column(
       key: ValueKey('otp_step_${authState.pendingOtp?.kind}'),
@@ -291,20 +288,14 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
             width: 68,
             height: 68,
             decoration: BoxDecoration(
-              color: isDark
-                  ? AppColors.radiantViolet.withValues(alpha: 0.22)
-                  : AppColors.radiantVioletSoft,
+              color: colors.primarySoftBg,
               borderRadius: AppRadius.roundedLg,
-              border: Border.all(
-                color: isDark
-                    ? AppColors.radiantVioletLight.withValues(alpha: 0.4)
-                    : const Color(0xFFDDD6FE),
-              ),
+              border: Border.all(color: colors.primaryBorder),
             ),
             child: Icon(
               Icons.mark_email_read_outlined,
               size: 32,
-              color: isDark ? const Color(0xFFC4B5FD) : AppColors.radiantViolet,
+              color: colors.primaryFg,
             ),
           ),
         ),
@@ -316,9 +307,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
             textAlign: TextAlign.center,
             style: AppTypography.displayMedium.copyWith(
               fontWeight: FontWeight.w800,
-              color: isDark
-                  ? AppColors.textPrimaryDark
-                  : AppColors.textPrimaryLight,
+              color: colors.textPrimary,
             ),
           ),
         ),
@@ -332,16 +321,9 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: isDark
-                ? AppColors.authSurfaceDark.withValues(alpha: 0.92)
-                : Colors.white.withValues(alpha: 0.92),
+            color: colors.surface,
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(
-              color: isDark
-                  ? AppColors.authBorderDark
-                  : const Color(0xFFE9D5FF),
-              width: 1.2,
-            ),
+            border: Border.all(color: colors.border, width: 1.2),
             boxShadow: isDark ? null : AppShadows.softCard,
           ),
           child: Column(
@@ -367,20 +349,18 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                           width: 44,
                           height: 54,
                           decoration: BoxDecoration(
-                            color: isDark
-                                ? AppColors.authInputDark
-                                : AppColors.canvasLight,
+                            color: colors.inputFill,
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
                               color: isCurrent
                                   ? (isDark
-                                        ? const Color(0xFFA78BFA)
-                                        : AppColors.radiantViolet)
+                                        ? AppColors.brandPrimaryLight
+                                        : AppColors.brandPrimary)
                                   : hasDigit
-                                  ? AppColors.radiantVioletLight
-                                  : (isDark
-                                        ? AppColors.authBorderDark
-                                        : const Color(0xFFD8B4FE)),
+                                  ? (isDark
+                                        ? AppColors.brandPrimaryLight
+                                        : AppColors.brandPrimary)
+                                  : colors.border,
                               width: isCurrent ? 2 : 1.4,
                             ),
                           ),
@@ -389,9 +369,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                               char,
                               style: AppTypography.headlineLarge.copyWith(
                                 fontWeight: FontWeight.w800,
-                                color: isDark
-                                    ? AppColors.textPrimaryDark
-                                    : AppColors.textPrimaryLight,
+                                color: colors.textPrimary,
                               ),
                             ),
                           ),
@@ -459,9 +437,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                     ? Text(
                         'Resend code in 00:${_secondsRemaining.toString().padLeft(2, '0')}',
                         style: AppTypography.bodySmall.copyWith(
-                          color: isDark
-                              ? AppColors.textMutedDark
-                              : AppColors.textMutedLight,
+                          color: colors.textMuted,
                           fontWeight: FontWeight.w600,
                         ),
                       )
@@ -488,13 +464,10 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
     ThemeData theme,
     bool isDark,
   ) {
-    final secondaryColor = isDark
-        ? AppColors.textSecondaryDark
-        : AppColors.textSecondaryLight;
-    final inputFill = isDark ? AppColors.authInputDark : AppColors.surfaceLight;
-    final inputBorder = isDark
-        ? AppColors.authBorderDark
-        : const Color(0xFFE2D9F3);
+    final colors = AppSemanticColors.of(context);
+    final secondaryColor = colors.textSecondary;
+    final inputFill = colors.inputFill;
+    final inputBorder = colors.border;
 
     return Column(
       key: const ValueKey('password_reset_step'),
@@ -507,9 +480,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
             textAlign: TextAlign.center,
             style: AppTypography.displayMedium.copyWith(
               fontWeight: FontWeight.w800,
-              color: isDark
-                  ? AppColors.textPrimaryDark
-                  : AppColors.textPrimaryLight,
+              color: colors.textPrimary,
             ),
           ),
         ),
@@ -523,16 +494,9 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: isDark
-                ? AppColors.authSurfaceDark.withValues(alpha: 0.92)
-                : Colors.white.withValues(alpha: 0.92),
+            color: colors.surface,
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(
-              color: isDark
-                  ? AppColors.authBorderDark
-                  : const Color(0xFFE9D5FF),
-              width: 1.2,
-            ),
+            border: Border.all(color: colors.border, width: 1.2),
             boxShadow: isDark ? null : AppShadows.softCard,
           ),
           child: Form(
@@ -618,10 +582,9 @@ class _PasteOtpPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fgColor = isDark ? const Color(0xFFC4B5FD) : const Color(0xFF6D28D9);
-    final bgColor = isDark
-        ? AppColors.radiantViolet.withValues(alpha: 0.20)
-        : const Color(0xFFF3E8FF);
+    final colors = AppSemanticColors.of(context);
+    final fgColor = colors.primaryFg;
+    final bgColor = colors.primarySoftBg;
 
     return TextButton.icon(
       style: TextButton.styleFrom(
@@ -750,15 +713,10 @@ class _KeypadKeyState extends State<_KeypadKey> {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final bgColor = widget.isDark
-        ? AppColors.authInputDark
-        : const Color(0xFFFAF7FD);
-    final borderColor = widget.isDark
-        ? AppColors.authBorderDark
-        : const Color(0xFFE9D5FF);
-    final textColor = widget.isDark
-        ? AppColors.textPrimaryDark
-        : AppColors.textPrimaryLight;
+    final colors = AppSemanticColors.of(context);
+    final bgColor = colors.inputFill;
+    final borderColor = colors.border;
+    final textColor = colors.textPrimary;
 
     return Semantics(
       button: true,
@@ -825,10 +783,9 @@ class _KeypadActionKey extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bgColor = isDark
-        ? AppColors.radiantViolet.withValues(alpha: 0.14)
-        : const Color(0xFFF3E8FF).withValues(alpha: 0.7);
-    final fgColor = isDark ? const Color(0xFFC4B5FD) : const Color(0xFF6D28D9);
+    final colors = AppSemanticColors.of(context);
+    final bgColor = colors.primarySoftBg;
+    final fgColor = colors.primaryFg;
 
     return Semantics(
       button: true,

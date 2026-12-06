@@ -5,6 +5,7 @@ import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/presentation/widgets/join_room_sheet.dart';
 
 /// Screen displaying current activity, active sessions, and quick actions.
@@ -14,6 +15,7 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
 
     return Scaffold(
       body: CustomScrollView(
@@ -75,7 +77,7 @@ class HomeScreen extends StatelessWidget {
                           title: AppStrings.startNewSplitCTA,
                           subtitle: 'Camera or receipt scan',
                           icon: Icons.camera_alt_rounded,
-                          gradient: AppGradients.primaryRadiance,
+                          gradient: AppGradients.primaryAction,
                           onTap: () => context.push(AppRoutes.create),
                         ),
                       ),
@@ -86,7 +88,7 @@ class HomeScreen extends StatelessWidget {
                           title: AppStrings.joinWithCodeCTA,
                           subtitle: 'Enter 6-char table code',
                           icon: Icons.group_add_rounded,
-                          gradient: AppGradients.electricAura,
+                          gradient: AppGradients.secondaryOcean,
                           onTap: () => JoinRoomSheet.show(context),
                         ),
                       ),
@@ -104,7 +106,7 @@ class HomeScreen extends StatelessWidget {
                   const SizedBox(height: AppSpacing.sm),
 
                   // Empty State Card
-                  _buildEmptyStateCard(theme),
+                  _buildEmptyStateCard(theme, colors),
 
                   // Bottom padding to avoid overlapping the floating navbar
                   const SizedBox(height: 100),
@@ -118,13 +120,15 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _buildHeroCard(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: const BoxDecoration(
-        gradient: AppGradients.primaryRadiance,
+      decoration: BoxDecoration(
+        gradient: AppGradients.primaryAction,
         borderRadius: AppRadius.roundedXl,
-        boxShadow: AppShadows.primaryGlow,
+        boxShadow: isDark ? null : AppShadows.floatingSurface,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -135,18 +139,22 @@ class HomeScreen extends StatelessWidget {
               vertical: AppSpacing.xs,
             ),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.25),
+              color: AppColors.white.withValues(alpha: 0.2),
               borderRadius: AppRadius.roundedFull,
             ),
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 14),
+                Icon(
+                  Icons.receipt_long_rounded,
+                  color: AppColors.white,
+                  size: 14,
+                ),
                 SizedBox(width: AppSpacing.xs),
                 Text(
-                  'Model C Hybrid Engine',
+                  'Itemized UPI Split',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: AppColors.white,
                     fontWeight: FontWeight.w700,
                     fontSize: 11,
                   ),
@@ -158,7 +166,7 @@ class HomeScreen extends StatelessWidget {
           const Text(
             'Dining with friends?',
             style: TextStyle(
-              color: Colors.white,
+              color: AppColors.white,
               fontSize: 22,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.3,
@@ -168,7 +176,7 @@ class HomeScreen extends StatelessWidget {
           Text(
             'Claim only what you consumed. Zero math, real-time shares, exact paise precision.',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.9),
+              color: AppColors.white.withValues(alpha: 0.92),
               fontSize: 13,
               height: 1.4,
             ),
@@ -186,19 +194,18 @@ class HomeScreen extends StatelessWidget {
     required LinearGradient gradient,
     required VoidCallback onTap,
   }) {
+    final colors = AppSemanticColors.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: Theme.of(context).cardTheme.color,
+          color: colors.surface,
           borderRadius: AppRadius.roundedLg,
-          border: Border.all(
-            color: Theme.of(context).brightness == Brightness.dark
-                ? const Color(0xFF1E293B)
-                : const Color(0xFFE2E8F0),
-          ),
-          boxShadow: AppShadows.softCard,
+          border: Border.all(color: colors.border),
+          boxShadow: isDark ? null : AppShadows.softCard,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -209,25 +216,17 @@ class HomeScreen extends StatelessWidget {
                 gradient: gradient,
                 borderRadius: AppRadius.roundedMd,
               ),
-              child: Icon(icon, color: Colors.white, size: 20),
+              child: Icon(icon, color: AppColors.white, size: 20),
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
               title,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
-              ),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
             ),
             const SizedBox(height: 2),
             Text(
               subtitle,
-              style: TextStyle(
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? AppColors.textMutedDark
-                    : AppColors.textSecondaryLight,
-                fontSize: 11,
-              ),
+              style: TextStyle(color: colors.textSecondary, fontSize: 11),
             ),
           ],
         ),
@@ -235,7 +234,7 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildEmptyStateCard(ThemeData theme) {
+  Widget _buildEmptyStateCard(ThemeData theme, AppSemanticColors colors) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(
@@ -243,20 +242,16 @@ class HomeScreen extends StatelessWidget {
         vertical: AppSpacing.xl,
       ),
       decoration: BoxDecoration(
-        color: theme.cardTheme.color,
+        color: colors.surface,
         borderRadius: AppRadius.roundedLg,
-        border: Border.all(
-          color: theme.brightness == Brightness.dark
-              ? const Color(0xFF1E293B)
-              : const Color(0xFFE2E8F0),
-        ),
+        border: Border.all(color: colors.border),
       ),
       child: Column(
         children: [
           Icon(
             Icons.receipt_long_outlined,
             size: 48,
-            color: theme.colorScheme.primary.withValues(alpha: 0.5),
+            color: colors.primaryFg.withValues(alpha: 0.6),
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
@@ -270,9 +265,7 @@ class HomeScreen extends StatelessWidget {
             AppStrings.noActiveSessionsSubtitle,
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.brightness == Brightness.dark
-                  ? AppColors.textMutedDark
-                  : AppColors.textSecondaryLight,
+              color: colors.textSecondary,
             ),
           ),
         ],

@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +9,7 @@ import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/state/auth_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
@@ -75,10 +77,7 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
       final apiClient = ref.read(apiClientProvider);
       final response = await apiClient.post(
         '/sessions/join',
-        body: {
-          'invite_token': code,
-          'display_name': name,
-        },
+        body: {'invite_token': code, 'display_name': name},
       );
 
       final sessionId = response['session_id'] as String;
@@ -104,6 +103,7 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
@@ -120,17 +120,17 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
               child: Container(
                 width: 76,
                 height: 76,
-                decoration: const BoxDecoration(
-                  gradient: AppGradients.electricAura,
+                decoration: BoxDecoration(
+                  gradient: AppGradients.secondaryOcean,
                   borderRadius: AppRadius.roundedXl,
-                  boxShadow: AppShadows.softCard,
+                  boxShadow: isDark ? null : AppShadows.softCard,
                 ),
                 child: Center(
                   child: Icon(
                     _isDeepLink
                         ? Icons.restaurant_rounded
                         : Icons.connect_without_contact_rounded,
-                    color: Colors.white,
+                    color: AppColors.white,
                     size: 38,
                   ),
                 ),
@@ -151,9 +151,7 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
                   : 'Enter the 6-character room code from your host or scan table QR.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: isDark
-                    ? AppColors.textMutedDark
-                    : AppColors.textSecondaryLight,
+                color: colors.textSecondary,
               ),
             ),
             const SizedBox(height: AppSpacing.xl),
@@ -163,29 +161,21 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
               Container(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: isDark
-                      ? AppColors.radiantViolet.withValues(alpha: 0.15)
-                      : AppColors.radiantVioletSoft,
+                  color: colors.primarySoftBg,
                   borderRadius: AppRadius.roundedLg,
-                  border: Border.all(
-                    color: AppColors.radiantViolet.withValues(alpha: 0.3),
-                  ),
+                  border: Border.all(color: colors.primaryBorder),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(
-                      Icons.key_rounded,
-                      color: AppColors.radiantViolet,
-                      size: 20,
-                    ),
+                    Icon(Icons.key_rounded, color: colors.primaryFg, size: 20),
                     const SizedBox(width: AppSpacing.sm),
                     Text(
                       'Room Code: ${_codeController.text}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.radiantViolet,
+                        color: colors.primaryFg,
                         letterSpacing: 1.2,
                       ),
                     ),
@@ -204,9 +194,7 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
               TextField(
                 controller: _codeController,
                 textCapitalization: TextCapitalization.characters,
-                inputFormatters: [
-                  LengthLimitingTextInputFormatter(16),
-                ],
+                inputFormatters: [LengthLimitingTextInputFormatter(16)],
                 decoration: InputDecoration(
                   hintText: 'e.g. SPL7X2',
                   prefixIcon: const Icon(Icons.tag_rounded),
@@ -250,16 +238,14 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
               Container(
                 padding: const EdgeInsets.all(AppSpacing.sm),
                 decoration: BoxDecoration(
-                  color: AppColors.errorRedSoft,
+                  color: colors.errorSoftBg,
                   borderRadius: AppRadius.roundedSm,
-                  border: Border.all(
-                    color: AppColors.errorRed.withValues(alpha: 0.3),
-                  ),
+                  border: Border.all(color: colors.errorBorder),
                 ),
                 child: Text(
                   _errorMessage!,
-                  style: const TextStyle(
-                    color: AppColors.errorRed,
+                  style: TextStyle(
+                    color: colors.errorFg,
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                   ),
@@ -285,7 +271,9 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
                       ),
                     )
                   : Text(
-                      _isDeepLink ? 'Accept & Join Table' : AppStrings.joinRoomCTA,
+                      _isDeepLink
+                          ? 'Accept & Join Table'
+                          : AppStrings.joinRoomCTA,
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,

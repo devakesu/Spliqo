@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 
 /// Modal bottom sheet presented to the host upon room activation,
@@ -47,23 +49,18 @@ class InviteShareSheet extends StatelessWidget {
     unawaited(Clipboard.setData(ClipboardData(text: text)));
     unawaited(HapticFeedback.lightImpact());
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        duration: const Duration(seconds: 2),
-      ),
+      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
     );
   }
 
   Future<void> _shareInvite() async {
-    final text = 'Join our dinner table "$sessionTitle" on Spliqo! '
+    final text =
+        'Join our dinner table "$sessionTitle" on Spliqo! '
         'Claim what you consume in real-time.\n'
         'Room code: $roomCode\n'
         'Link: $_inviteUrl';
     await SharePlus.instance.share(
-      ShareParams(
-        text: text,
-        subject: 'Spliqo Dinner Invite: $sessionTitle',
-      ),
+      ShareParams(text: text, subject: 'Spliqo Dinner Invite: $sessionTitle'),
     );
   }
 
@@ -83,6 +80,7 @@ class InviteShareSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
     return Container(
@@ -102,7 +100,7 @@ class InviteShareSheet extends StatelessWidget {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: isDark ? Colors.white24 : Colors.black12,
+                  color: colors.dragHandle,
                   borderRadius: AppRadius.roundedFull,
                 ),
               ),
@@ -122,7 +120,7 @@ class InviteShareSheet extends StatelessWidget {
               'Friends can scan the QR code or enter the code to claim items.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
-                color: isDark ? AppColors.textMutedDark : AppColors.textSecondaryLight,
+                color: colors.textSecondary,
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
@@ -132,27 +130,24 @@ class InviteShareSheet extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: AppColors.white,
                   borderRadius: AppRadius.roundedLg,
-                  boxShadow: AppShadows.softCard,
-                  border: Border.all(
-                    color: AppColors.radiantViolet.withValues(alpha: 0.3),
-                    width: 2,
-                  ),
+                  boxShadow: isDark ? null : AppShadows.softCard,
+                  border: Border.all(color: colors.primaryBorder, width: 2),
                 ),
                 child: Column(
                   children: [
                     QrImageView(
                       data: _inviteUrl,
                       size: 180,
-                      backgroundColor: Colors.white,
+                      backgroundColor: AppColors.white,
                       eyeStyle: const QrEyeStyle(
                         eyeShape: QrEyeShape.square,
-                        color: Color(0xFF1E1B4B),
+                        color: AppColors.qrInk,
                       ),
                       dataModuleStyle: const QrDataModuleStyle(
                         dataModuleShape: QrDataModuleShape.square,
-                        color: Color(0xFF1E1B4B),
+                        color: AppColors.qrInk,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
@@ -161,7 +156,7 @@ class InviteShareSheet extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF475569),
+                        color: AppColors.textSecondaryLight,
                       ),
                     ),
                   ],
@@ -177,36 +172,28 @@ class InviteShareSheet extends StatelessWidget {
                 vertical: AppSpacing.sm,
               ),
               decoration: BoxDecoration(
-                color: isDark
-                    ? AppColors.radiantViolet.withValues(alpha: 0.15)
-                    : AppColors.radiantVioletSoft,
+                color: colors.primarySoftBg,
                 borderRadius: AppRadius.roundedMd,
-                border: Border.all(
-                  color: AppColors.radiantViolet.withValues(alpha: 0.3),
-                ),
+                border: Border.all(color: colors.primaryBorder),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(
-                    Icons.tag_rounded,
-                    color: AppColors.radiantViolet,
-                    size: 20,
-                  ),
+                  Icon(Icons.tag_rounded, color: colors.primaryFg, size: 20),
                   const SizedBox(width: AppSpacing.xs),
                   Text(
                     'Room Code: $roomCode',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 1.5,
-                      color: AppColors.radiantViolet,
+                      color: colors.primaryFg,
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   IconButton(
                     icon: const Icon(Icons.copy_rounded, size: 18),
-                    color: AppColors.radiantViolet,
+                    color: colors.primaryFg,
                     tooltip: 'Copy Room Code',
                     onPressed: () => _copyToClipboard(
                       context,

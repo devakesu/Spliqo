@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:spliqo/core/theme/app_colors.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
@@ -8,10 +10,7 @@ import 'package:spliqo/state/session_providers.dart';
 
 /// Screen 3: Host Review & Finalisation Screen (Section 3.5 & 4.4 of Standards)
 class HostReviewScreen extends ConsumerStatefulWidget {
-  const new({
-    required this.sessionId,
-    super.key,
-  });
+  const new({required this.sessionId, super.key});
 
   final String sessionId;
 
@@ -25,14 +24,15 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
   String? _errorMessage;
 
   Future<void> _confirmReopenRoom() async {
+    final colors = AppSemanticColors.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.lock_open_rounded, color: Colors.blue),
-            SizedBox(width: 8),
-            Text('Reopen Room?'),
+            Icon(Icons.lock_open_rounded, color: colors.infoFg),
+            const SizedBox(width: 8),
+            const Text('Reopen Room?'),
           ],
         ),
         content: const Text(
@@ -59,7 +59,9 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
       try {
         final repo = ref.read(sessionRepositoryProvider);
         await repo.reopenRoom(widget.sessionId);
-        await ref.read(sessionRoomProvider(widget.sessionId).notifier).refresh();
+        await ref
+            .read(sessionRoomProvider(widget.sessionId).notifier)
+            .refresh();
         if (mounted) {
           Navigator.of(context).pop();
         }
@@ -85,11 +87,7 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
         return ResolveUnclaimedSheet(
           unclaimedItems: unclaimedItems,
           participants: participants,
-          onResolve: ({
-            required action,
-            targetParticipantId,
-            itemIds,
-          }) async {
+          onResolve: ({required action, targetParticipantId, itemIds}) async {
             final repo = ref.read(sessionRepositoryProvider);
             await repo.resolveUnclaimed(
               sessionId: widget.sessionId,
@@ -137,11 +135,10 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(sessionRoomProvider(widget.sessionId));
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
 
     if (state.isLoading && state.session == null) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final session = state.session;
@@ -154,8 +151,9 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
 
     // Determine unclaimed items
     final claimedItemIds = state.claims.map((c) => c.itemId).toSet();
-    final unclaimedItems =
-        session.items.where((i) => !claimedItemIds.contains(i.id)).toList();
+    final unclaimedItems = session.items
+        .where((i) => !claimedItemIds.contains(i.id))
+        .toList();
     final hasUnclaimed = unclaimedItems.isNotEmpty;
 
     return Scaffold(
@@ -163,7 +161,9 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
         title: const Text('Host Final Review'),
         actions: [
           TextButton.icon(
-            onPressed: (_isFinalizing || _isReopening) ? null : _confirmReopenRoom,
+            onPressed: (_isFinalizing || _isReopening)
+                ? null
+                : _confirmReopenRoom,
             icon: const Icon(Icons.lock_open_rounded, size: 18),
             label: const Text('Reopen'),
           ),
@@ -189,10 +189,17 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                         ),
                       ),
                       Chip(
-                        label: Text(session.status.name.toUpperCase()),
+                        label: Text(
+                          session.status.name.toUpperCase(),
+                          style: TextStyle(
+                            color: hasUnclaimed
+                                ? colors.warningFg
+                                : colors.successFg,
+                          ),
+                        ),
                         backgroundColor: hasUnclaimed
-                            ? Colors.orange.shade100
-                            : Colors.green.shade100,
+                            ? colors.warningBadgeBg
+                            : colors.successBadgeBg,
                       ),
                     ],
                   ),
@@ -213,22 +220,22 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.amber.shade50,
+                color: colors.warningSoftBg,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.amber.shade300),
+                border: Border.all(color: colors.warningBorder),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.warning, color: Colors.amber),
+                      Icon(Icons.warning, color: colors.warningFg),
                       const SizedBox(width: 8),
                       Text(
                         'Unresolved Items (${unclaimedItems.length})',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.bold,
-                          color: Colors.brown,
+                          color: colors.warningFg,
                         ),
                       ),
                     ],
@@ -240,15 +247,13 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                   ),
                   const SizedBox(height: 12),
                   ElevatedButton.icon(
-                    onPressed: () => _openResolveModal(
-                      unclaimedItems,
-                      state.participants,
-                    ),
+                    onPressed: () =>
+                        _openResolveModal(unclaimedItems, state.participants),
                     icon: const Icon(Icons.auto_fix_high),
                     label: const Text('Resolve Unclaimed Items'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.amber.shade700,
-                      foregroundColor: Colors.white,
+                      backgroundColor: AppColors.amberWarm,
+                      foregroundColor: AppColors.white,
                     ),
                   ),
                 ],
@@ -259,7 +264,9 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
           // Allocation preview per participant
           Text(
             'Participant Allocation Preview',
-            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 8),
           ...state.participants.map((p) {
@@ -267,19 +274,22 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                 .where((c) => c.participantId == p.id)
                 .map((c) => c.itemId)
                 .toSet();
-            final participantItems =
-                session.items.where((i) => participantItemIds.contains(i.id)).toList();
+            final participantItems = session.items
+                .where((i) => participantItemIds.contains(i.id))
+                .toList();
 
             return Card(
               margin: const EdgeInsets.symmetric(vertical: 4),
               child: ListTile(
                 leading: CircleAvatar(
                   backgroundColor: p.role == ParticipantRole.host
-                      ? Colors.amber.shade700
-                      : Colors.indigo,
+                      ? colors.hostAvatarBg
+                      : colors.guestAvatarBg,
                   child: Text(
-                    p.displayName.isNotEmpty ? p.displayName[0].toUpperCase() : '?',
-                    style: const TextStyle(color: Colors.white),
+                    p.displayName.isNotEmpty
+                        ? p.displayName[0].toUpperCase()
+                        : '?',
+                    style: TextStyle(color: colors.avatarText),
                   ),
                 ),
                 title: Text(p.displayName),
@@ -287,7 +297,9 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                 trailing: Text(
                   p.isSelectionCompleted ? 'Ready' : 'Selecting',
                   style: TextStyle(
-                    color: p.isSelectionCompleted ? Colors.green : Colors.blue,
+                    color: p.isSelectionCompleted
+                        ? colors.successFg
+                        : colors.infoFg,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -297,7 +309,9 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
           const SizedBox(height: 16),
           // Consolidated adjustments breakdown
           Card(
-            color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+            color: theme.colorScheme.surfaceContainerHighest.withValues(
+              alpha: 0.4,
+            ),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -314,14 +328,18 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                   _buildRow('Discount', -session.discountPaise),
                   _buildRow('Round Off', session.roundOffPaise),
                   const Divider(),
-                  _buildRow('Final Payable Total', session.totalPaise, isBold: true),
+                  _buildRow(
+                    'Final Payable Total',
+                    session.totalPaise,
+                    isBold: true,
+                  ),
                 ],
               ),
             ),
           ),
           if (_errorMessage != null) ...[
             const SizedBox(height: 12),
-            Text(_errorMessage!, style: const TextStyle(color: Colors.red)),
+            Text(_errorMessage!, style: TextStyle(color: colors.errorFg)),
           ],
           const SizedBox(height: 24),
           // Authoritative Finalisation CTA
@@ -329,8 +347,8 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
             onPressed: (_isFinalizing || hasUnclaimed) ? null : _finalizeBill,
             style: ElevatedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 16),
-              backgroundColor: Colors.green.shade700,
-              foregroundColor: Colors.white,
+              backgroundColor: AppColors.brandPrimary,
+              foregroundColor: AppColors.white,
             ),
             child: _isFinalizing
                 ? const SizedBox(
@@ -338,7 +356,7 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                     height: 20,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: Colors.white,
+                      color: AppColors.white,
                     ),
                   )
                 : const Text(
@@ -359,11 +377,15 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
         children: [
           Text(
             label,
-            style: TextStyle(fontWeight: isBold ? FontWeight.bold : FontWeight.normal),
+            style: TextStyle(
+              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+            ),
           ),
           Text(
             CurrencyFormatter.formatPaise(amountPaise),
-            style: TextStyle(fontWeight: isBold ? FontWeight.bold : FontWeight.normal),
+            style: TextStyle(
+              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+            ),
           ),
         ],
       ),

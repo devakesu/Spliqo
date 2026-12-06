@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/theme/app_typography.dart';
 import 'package:spliqo/core/validation/auth_validators.dart';
 
-/// Shared ambient, responsive scaffold for Spliqo authentication screens.
+/// Shared responsive scaffold for Spliqo authentication screens.
 class AuthScaffold extends StatelessWidget {
   const new({
     required this.child,
@@ -20,8 +21,7 @@ class AuthScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       backgroundColor: isDark
@@ -40,58 +40,12 @@ class AuthScaffold extends StatelessWidget {
                 colors: isDark
                     ? const [
                         AppColors.authCanvasDarkTop,
-                        AppColors.authCanvasDarkMid,
                         AppColors.authCanvasDarkBottom,
                       ]
                     : const [
                         AppColors.authCanvasLightTop,
-                        AppColors.authCanvasLightMid,
                         AppColors.authCanvasLightBottom,
                       ],
-              ),
-            ),
-          ),
-          ExcludeSemantics(
-            child: CustomPaint(
-              painter: _DotPatternPainter(
-                color: AppColors.radiantViolet.withValues(
-                  alpha: isDark ? 0.10 : 0.06,
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: -70,
-            left: -70,
-            child: ExcludeSemantics(
-              child: _AmbientGlowOrb(
-                size: 260,
-                color: AppColors.bubblegumPink.withValues(
-                  alpha: isDark ? 0.22 : 0.14,
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: 160,
-            right: -60,
-            child: ExcludeSemantics(
-              child: _AmbientGlowOrb(
-                size: 260,
-                color: AppColors.radiantViolet.withValues(
-                  alpha: isDark ? 0.22 : 0.13,
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: 40,
-            left: 20,
-            child: ExcludeSemantics(
-              child: _AmbientGlowOrb(
-                size: 220,
-                color: (isDark ? AppColors.electricSky : AppColors.sunbeamAmber)
-                    .withValues(alpha: isDark ? 0.14 : 0.12),
               ),
             ),
           ),
@@ -116,49 +70,7 @@ class AuthScaffold extends StatelessWidget {
   }
 }
 
-class _DotPatternPainter extends CustomPainter {
-  const new({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
-    const step = 22.0;
-    for (var x = step / 2; x < size.width; x += step) {
-      for (var y = step / 2; y < size.height; y += step) {
-        canvas.drawCircle(Offset(x, y), 1.1, paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DotPatternPainter oldDelegate) =>
-      oldDelegate.color != color;
-}
-
-class _AmbientGlowOrb extends StatelessWidget {
-  const new({required this.size, required this.color});
-
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
-        ),
-      ),
-    );
-  }
-}
-
-/// Tactile primary gradient action button for auth flows.
+/// Tactile primary action button for auth flows.
 class AuthPrimaryButton extends StatefulWidget {
   const new({
     required this.label,
@@ -186,10 +98,10 @@ class _AuthPrimaryButtonState extends State<AuthPrimaryButton> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final enabled = widget.onPressed != null && !widget.isLoading;
-    final showGradient = enabled || widget.isLoading;
+    final showFill = enabled || widget.isLoading;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final fgColor = showGradient
-        ? Colors.white
+    final fgColor = showFill
+        ? AppColors.white
         : theme.colorScheme.onSurface.withValues(alpha: 0.45);
 
     return Semantics(
@@ -207,12 +119,12 @@ class _AuthPrimaryButtonState extends State<AuthPrimaryButton> {
           child: Container(
             constraints: const BoxConstraints(minHeight: 54),
             decoration: BoxDecoration(
-              gradient: showGradient ? AppGradients.primaryRadiance : null,
-              color: showGradient
+              gradient: showFill ? AppGradients.primaryAction : null,
+              color: showFill
                   ? null
                   : theme.colorScheme.surfaceContainerHighest,
               borderRadius: AppRadius.roundedFull,
-              boxShadow: enabled ? AppShadows.primaryGlow : null,
+              boxShadow: enabled ? AppShadows.softCard : null,
             ),
             child: Material(
               color: Colors.transparent,
@@ -231,7 +143,7 @@ class _AuthPrimaryButtonState extends State<AuthPrimaryButton> {
                             height: 22,
                             child: CircularProgressIndicator(
                               strokeWidth: 2.5,
-                              color: Colors.white,
+                              color: AppColors.white,
                             ),
                           )
                         : Row(
@@ -297,6 +209,7 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final enabled = widget.onPressed != null && !widget.isLoading;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
@@ -316,16 +229,9 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
           child: Container(
             constraints: const BoxConstraints(minHeight: 54),
             decoration: BoxDecoration(
-              color: isDark
-                  ? AppColors.authSurfaceDark
-                  : AppColors.surfaceLight,
+              color: colors.surface,
               borderRadius: AppRadius.roundedFull,
-              border: Border.all(
-                color: isDark
-                    ? AppColors.radiantVioletLight.withValues(alpha: 0.45)
-                    : const Color(0xFFDDD6FE),
-                width: 1.5,
-              ),
+              border: Border.all(color: colors.borderStrong, width: 1.4),
               boxShadow: isDark ? null : AppShadows.softCard,
             ),
             child: Material(
@@ -345,7 +251,7 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
                             height: 20,
                             child: CircularProgressIndicator(
                               strokeWidth: 2.2,
-                              color: theme.colorScheme.primary,
+                              color: colors.primaryFg,
                             ),
                           )
                         : Row(
@@ -367,9 +273,7 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
                                   style: theme.textTheme.labelLarge?.copyWith(
                                     fontSize: 15.5,
                                     fontWeight: FontWeight.w700,
-                                    color: isDark
-                                        ? AppColors.textPrimaryDark
-                                        : AppColors.textPrimaryLight,
+                                    color: colors.textPrimary,
                                   ),
                                 ),
                               ),
@@ -401,7 +305,7 @@ class _GoogleLogoPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.butt
-      ..color = const Color(0xFF4285F4);
+      ..color = AppColors.googleBlue;
 
     // Blue right arc + crossbar
     canvas
@@ -410,21 +314,21 @@ class _GoogleLogoPainter extends CustomPainter {
         Offset(w * 0.50, h * 0.50),
         Offset(w * 0.94, h * 0.50),
         Paint()
-          ..color = const Color(0xFF4285F4)
+          ..color = AppColors.googleBlue
           ..strokeWidth = stroke
           ..strokeCap = StrokeCap.round,
       );
 
     // Green bottom arc
-    paint.color = const Color(0xFF34A853);
+    paint.color = AppColors.googleGreen;
     canvas.drawArc(rect, 0.92, 1.32, false, paint);
 
     // Yellow left arc
-    paint.color = const Color(0xFFFBBC05);
+    paint.color = AppColors.googleYellow;
     canvas.drawArc(rect, 2.20, 1.45, false, paint);
 
     // Red top arc
-    paint.color = const Color(0xFFEA4335);
+    paint.color = AppColors.googleRed;
     canvas.drawArc(rect, 3.60, 1.95, false, paint);
   }
 
@@ -440,7 +344,7 @@ class AuthErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = AppSemanticColors.of(context);
     final hasError = message != null && message!.isNotEmpty;
 
     return Semantics(
@@ -456,20 +360,16 @@ class AuthErrorBanner extends StatelessWidget {
                   vertical: AppSpacing.sm + 4,
                 ),
                 decoration: BoxDecoration(
-                  color: isDark
-                      ? AppColors.errorRed.withValues(alpha: 0.15)
-                      : AppColors.errorRedSoft,
+                  color: colors.errorSoftBg,
                   borderRadius: AppRadius.roundedMd,
-                  border: Border.all(
-                    color: AppColors.errorRed.withValues(alpha: 0.35),
-                  ),
+                  border: Border.all(color: colors.errorBorder),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.error_outline_rounded,
-                      color: AppColors.errorRed,
+                      color: colors.errorFg,
                       size: 18,
                     ),
                     const SizedBox(width: AppSpacing.sm),
@@ -477,9 +377,7 @@ class AuthErrorBanner extends StatelessWidget {
                       child: Text(
                         message!,
                         style: AppTypography.bodySmall.copyWith(
-                          color: isDark
-                              ? const Color(0xFFFCA5A5)
-                              : const Color(0xFFB91C1C),
+                          color: colors.errorFg,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -502,13 +400,13 @@ class PasswordStrengthMeter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final check = AuthValidators.evaluatePassword(password);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = AppSemanticColors.of(context);
 
     final activeColor = switch (check.strengthScore) {
-      0 || 1 => AppColors.errorRed,
-      2 => AppColors.sunbeamAmber,
-      3 => AppColors.electricSky,
-      _ => check.isValid ? AppColors.mintFresh : AppColors.electricSky,
+      0 || 1 => colors.errorFg,
+      2 => colors.warningFg,
+      3 => colors.infoFg,
+      _ => check.isValid ? colors.successFg : colors.infoFg,
     };
 
     return Column(
@@ -526,9 +424,7 @@ class PasswordStrengthMeter extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: (password.isNotEmpty && i < check.strengthScore)
                         ? activeColor
-                        : (isDark
-                              ? AppColors.surfaceVariantDark
-                              : const Color(0xFFE2E8F0)),
+                        : colors.border,
                     borderRadius: AppRadius.roundedFull,
                   ),
                 ),
@@ -542,11 +438,7 @@ class PasswordStrengthMeter extends StatelessWidget {
                 password.isEmpty ? 'Min 8 chars' : check.strengthLabel,
                 key: ValueKey(password.isEmpty ? 'empty' : check.strengthLabel),
                 style: AppTypography.labelSmall.copyWith(
-                  color: password.isEmpty
-                      ? (isDark
-                            ? AppColors.textMutedDark
-                            : AppColors.textMutedLight)
-                      : activeColor,
+                  color: password.isEmpty ? colors.textMuted : activeColor,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -580,17 +472,9 @@ class _RequirementChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = met
-        ? (isDark
-              ? AppColors.mintFresh.withValues(alpha: 0.18)
-              : AppColors.mintFreshSoft)
-        : (isDark
-              ? AppColors.surfaceVariantDark
-              : AppColors.surfaceVariantLight);
-    final fgColor = met
-        ? AppColors.mintFresh
-        : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight);
+    final colors = AppSemanticColors.of(context);
+    final bgColor = met ? colors.successSoftBg : colors.surfaceVariant;
+    final fgColor = met ? colors.successFg : colors.textSecondary;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
@@ -600,9 +484,7 @@ class _RequirementChip extends StatelessWidget {
         color: bgColor,
         borderRadius: AppRadius.roundedFull,
         border: Border.all(
-          color: met
-              ? AppColors.mintFresh.withValues(alpha: 0.45)
-              : Colors.transparent,
+          color: met ? colors.successBorder : Colors.transparent,
         ),
       ),
       child: Row(
@@ -635,13 +517,8 @@ class AuthDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final lineColor = isDark
-        ? AppColors.radiantVioletLight.withValues(alpha: 0.30)
-        : const Color(0xFFE9D5FF);
-    final textColor = isDark
-        ? AppColors.textSecondaryDark
-        : AppColors.textSecondaryLight;
+    final colors = AppSemanticColors.of(context);
+    final lineColor = colors.borderStrong;
 
     return Row(
       children: [
@@ -660,7 +537,7 @@ class AuthDivider extends StatelessWidget {
           child: Text(
             text,
             style: AppTypography.bodySmall.copyWith(
-              color: textColor,
+              color: colors.textSecondary,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -691,14 +568,12 @@ Future<void> showAuthDeepLinkErrorDialog(
     context: context,
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: Colors.black.withValues(alpha: 0.55),
+    barrierColor: AppColors.scrimDark,
     transitionDuration: reduceMotion
         ? Duration.zero
         : const Duration(milliseconds: 240),
-    pageBuilder: (dialogContext, _, _) => _AuthDeepLinkErrorDialog(
-      title: title,
-      message: message,
-    ),
+    pageBuilder: (dialogContext, _, _) =>
+        _AuthDeepLinkErrorDialog(title: title, message: message),
     transitionBuilder: (dialogContext, animation, _, child) {
       if (reduceMotion) {
         return child;
@@ -728,25 +603,7 @@ class _AuthDeepLinkErrorDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final surfaceColor = isDark
-        ? AppColors.authSurfaceDark
-        : AppColors.surfaceLight;
-    final borderColor = isDark
-        ? AppColors.authBorderDark
-        : const Color(0xFFE9D5FF);
-    final titleColor = isDark
-        ? AppColors.textPrimaryDark
-        : AppColors.textPrimaryLight;
-    final bodyColor = isDark
-        ? AppColors.textSecondaryDark
-        : AppColors.textSecondaryLight;
-    final iconBgColor = isDark
-        ? AppColors.errorRed.withValues(alpha: 0.16)
-        : AppColors.errorRedSoft;
-    final iconBorderColor = AppColors.errorRed.withValues(
-      alpha: isDark ? 0.38 : 0.24,
-    );
+    final colors = AppSemanticColors.of(context);
 
     return Center(
       child: ConstrainedBox(
@@ -754,80 +611,60 @@ class _AuthDeepLinkErrorDialog extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Material(
-            color: surfaceColor,
+            color: colors.surface,
             elevation: 0,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(28),
-              side: BorderSide(color: borderColor, width: 1.5),
+              side: BorderSide(color: colors.border, width: 1.5),
             ),
             clipBehavior: Clip.antiAlias,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  height: 5,
-                  decoration: const BoxDecoration(
-                    gradient: AppGradients.primaryRadiance,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: colors.errorSoftBg,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: colors.errorBorder, width: 1.5),
+                    ),
+                    child: Icon(
+                      Icons.link_off_rounded,
+                      size: 30,
+                      color: colors.errorFg,
+                    ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    AppSpacing.lg + 4,
-                    AppSpacing.lg,
-                    AppSpacing.lg,
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: AppTypography.headlineMedium.copyWith(
+                      color: colors.textPrimary,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 64,
-                        height: 64,
-                        decoration: BoxDecoration(
-                          color: iconBgColor,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: iconBorderColor,
-                            width: 1.5,
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.link_off_rounded,
-                          size: 30,
-                          color: AppColors.errorRed,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      Text(
-                        title,
-                        textAlign: TextAlign.center,
-                        style: AppTypography.headlineMedium.copyWith(
-                          color: titleColor,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        message,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: bodyColor,
-                          height: 1.45,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      SizedBox(
-                        width: double.infinity,
-                        child: AuthPrimaryButton(
-                          label: 'Got it',
-                          onPressed: () => Navigator.of(context).pop(),
-                        ),
-                      ),
-                    ],
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.textSecondary,
+                      height: 1.45,
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: AppSpacing.lg),
+                  SizedBox(
+                    width: double.infinity,
+                    child: AuthPrimaryButton(
+                      label: 'Got it',
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

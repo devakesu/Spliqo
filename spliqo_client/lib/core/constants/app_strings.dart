@@ -13,7 +13,7 @@ abstract final class AppStrings {
   static const String activityTitle = 'Activity';
 
   // Home Screen
-  static const String welcomeBack = 'Hey there! ✨';
+  static const String welcomeBack = 'Hey there!';
   static const String activeSessionsTitle = 'Active Splits';
   static const String recentSessionsTitle = 'Past Gatherings';
   static const String startNewSplitCTA = 'Start a New Split';
