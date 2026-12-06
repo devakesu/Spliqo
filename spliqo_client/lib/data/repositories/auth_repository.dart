@@ -274,6 +274,33 @@ class AuthRepository {
     }
   }
 
+  /// Fetches masked profile from FastAPI, distinguishing 404 Not Found from network errors.
+  Future<({Map<String, dynamic>? profile, bool notFound})>
+  fetchUserProfileDetailed() async {
+    try {
+      final data = await apiClient.get('/users/me/profile');
+      return (profile: data, notFound: false);
+    } on Failure catch (f) {
+      if (f.code == 'not_found' || f.code == 'http_404') {
+        return (profile: null, notFound: true);
+      }
+      return (profile: null, notFound: false);
+    } on Object catch (_) {
+      return (profile: null, notFound: false);
+    }
+  }
+
+  /// Best-effort sync of display_name in Supabase Auth user_metadata.
+  Future<void> updateAuthDisplayNameMetadata(String displayName) async {
+    try {
+      await supabase.auth.updateUser(
+        UserAttributes(data: {'display_name': displayName}),
+      );
+    } on Object catch (_) {
+      // Backend public.user_profiles is authoritative; ignore metadata sync failures.
+    }
+  }
+
   /// Saves host payout UPI ID encrypted via Backend FLE in `user_payout_profiles`.
   Future<void> savePayoutUpi({required String upiId}) async {
     try {
@@ -324,7 +351,8 @@ class AuthRepository {
     if (e is AuthRetryableFetchException) {
       return const Failure(
         code: 'network_error',
-        message: 'Connection interrupted. Please check your internet and try again.',
+        message:
+            'Connection interrupted. Please check your internet and try again.',
       );
     }
 

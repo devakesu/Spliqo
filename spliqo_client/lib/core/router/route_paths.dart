@@ -8,6 +8,7 @@ abstract final class AppRoutes {
 
   // Root Tabs
   static const String home = '/';
+  static const String activity = '/activity';
   static const String create = '/create';
   static const String scan = '/create'; // Alias for backward compatibility
   static const String join = '/join';

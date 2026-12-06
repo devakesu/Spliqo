@@ -29,6 +29,39 @@ abstract final class AppGradients {
     end: Alignment.bottomRight,
   );
 
+  /// Active pill gradient for Home tab (Deep Violet -> Radiant Violet -> Berry, >= 4.5:1 white text)
+  static const LinearGradient navHomeActive = LinearGradient(
+    colors: [
+      AppColors.navHomeDeep,
+      AppColors.radiantViolet,
+      AppColors.navProfileBerry,
+    ],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  /// Active pill gradient for Activity tab (Cobalt -> Electric Azure -> Ocean Teal, >= 4.5:1 white text)
+  static const LinearGradient navActivityActive = LinearGradient(
+    colors: [
+      AppColors.navActivityCobalt,
+      AppColors.navActivityAzure,
+      AppColors.navActivityTeal,
+    ],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  /// Active pill gradient for Profile tab (Deep Berry -> Vibrant Pink -> Rose Coral, >= 4.5:1 white text)
+  static const LinearGradient navProfileActive = LinearGradient(
+    colors: [
+      AppColors.navProfileDeep,
+      AppColors.navProfileBerry,
+      AppColors.navProfileCoral,
+    ],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
   /// Crystal Glass Specular Border Highlight
   static const LinearGradient crystalBorder = LinearGradient(
     colors: [

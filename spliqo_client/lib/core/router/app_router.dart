@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
+import 'package:spliqo/presentation/screens/activity_screen.dart';
 import 'package:spliqo/presentation/screens/home_screen.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
 import 'package:spliqo/presentation/screens/join_screen.dart';
@@ -164,13 +165,13 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
 
-      // 4-Tab Stateful Shell with persistent floating crystal navbar
+      // 3-Tab Stateful Shell with persistent floating liquid-glass navbar
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
           return MainShellScaffold(navigationShell: navigationShell);
         },
         branches: [
-          // Tab 0: Home / Activity
+          // Tab 0: Home (current activity)
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -179,25 +180,16 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
-          // Tab 1: Create / Receipt Scan
+          // Tab 1: Activity (new blank page)
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: AppRoutes.create,
-                builder: (context, state) => const ReceiptReviewScreen(),
+                path: AppRoutes.activity,
+                builder: (context, state) => const ActivityScreen(),
               ),
             ],
           ),
-          // Tab 2: Join
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.join,
-                builder: (context, state) => const JoinScreen(),
-              ),
-            ],
-          ),
-          // Tab 3: Profile
+          // Tab 2: Profile
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -207,6 +199,20 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
         ],
+      ),
+
+      // Receipt Scan / Create Session (/create)
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.create,
+        builder: (context, state) => const ReceiptReviewScreen(),
+      ),
+
+      // Join Room (/join)
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.join,
+        builder: (context, state) => const JoinScreen(),
       ),
 
       // Direct Deep Link Join (/join/:token)

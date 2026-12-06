@@ -17,5 +17,6 @@
   "max_receipt_total_paise": 10000000,
   "max_receipt_image_bytes": 8388608,
   "allowed_image_formats": ["jpeg", "jpg", "png", "webp", "heic"],
-  "session_lifetime_days": 30
+  "session_lifetime_days": 30,
+  "max_payout_upi_ids": 5
 }

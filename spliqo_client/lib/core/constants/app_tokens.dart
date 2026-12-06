@@ -49,14 +49,14 @@ abstract final class AppShadows {
 
   static const List<BoxShadow> crystalFloating = [
     BoxShadow(
-      color: Color(0x147C3AED), // Subtle violet ambient glow
+      color: Color(0x1F7C3AED), // Ambient violet glow
       blurRadius: 28,
       offset: Offset(0, 10),
     ),
     BoxShadow(
-      color: Color(0x12000000),
-      blurRadius: 12,
-      offset: Offset(0, 4),
+      color: Color(0x260F172A), // Crisp floating elevation shadow
+      blurRadius: 18,
+      offset: Offset(0, 6),
     ),
   ];
 

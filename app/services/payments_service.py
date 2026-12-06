@@ -7,8 +7,27 @@ from app.core.config import settings
 from app.core.database import get_db_connection
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.security.fle import compute_blind_index, get_envelope_encryptor
-from app.repositories import audit_repo, sessions_repo, settlements_repo
-from app.schemas.payments import PaymentIntentResponse, SettlementResponse
+from app.repositories import audit_repo, sessions_repo, settlements_repo, users_repo
+from app.schemas.payments import (
+    PaymentIntentResponse,
+    PayoutProfileResponse,
+    PayoutProfileUpsertRequest,
+    SettlementResponse,
+    normalize_upi_id,
+)
+from app.services.users_service import mask_phone_number
+
+
+def mask_upi_id(upi_id: str) -> str:
+    """Return a privacy-safe masked UPI VPA (e.g. pr••••@okaxis) for audit logs."""
+    if "@" not in upi_id:
+        return "••••"
+    local, handle = upi_id.split("@", 1)
+    if len(local) <= 2:
+        masked_local = "••"
+    else:
+        masked_local = f"{local[:2]}{'•' * min(6, len(local) - 2)}"
+    return f"{masked_local}@{handle}"
 
 
 def _validate_settlement_for_intent(settlement: dict[str, Any] | None) -> int:
@@ -58,13 +77,16 @@ def _determine_new_pay_status(action: str, current_status: str, preference: str)
 async def save_host_payout_upi(
     user_id: str,
     upi_id: str,
+    ip_address: str | None = None,
+    trace_id: str | None = None,
 ) -> None:
-    """Save or update the host's encrypted payout UPI VPA in the Backend-only table."""
-    normalized_upi = upi_id.strip()
-    if "@" not in normalized_upi or len(normalized_upi) < 5:
-        raise ConflictError("Invalid UPI ID format.")
+    """Save or update the host's primary encrypted payout UPI VPA in the Backend-only table."""
+    try:
+        normalized_upi = normalize_upi_id(upi_id)
+    except ValueError as err:
+        raise ConflictError(str(err)) from err
 
-    # Encrypt using Infisical KMS envelope encryption with user_id bound as associated data
+    # SECURITY: Encrypt using Infisical KMS envelope encryption with user_id bound as AAD.
     encryptor = get_envelope_encryptor()
     encrypted_upi = await encryptor.encrypt(
         plaintext=normalized_upi,
@@ -82,6 +104,142 @@ async def save_host_payout_upi(
             upi_encrypted=encrypted_upi,
             upi_bidx=bidx,
         )
+        await audit_repo.record_audit_event(
+            conn=conn,
+            actor_id=user_id,
+            action="payout_upi_updated",
+            resource_type="payout_profile",
+            resource_id=user_id,
+            after_state={"masked_upi_ids": [mask_upi_id(normalized_upi)]},
+            ip_address=ip_address,
+            trace_id=trace_id,
+        )
+
+
+async def get_my_payout_profile(user_id: str) -> PayoutProfileResponse:
+    """Retrieve the authenticated user's decrypted payout phone and UPI IDs."""
+    encryptor = get_envelope_encryptor()
+    aad = user_id.encode("utf-8")
+
+    async with get_db_connection() as conn:
+        user_row = await users_repo.get_user_profile(conn, user_id)
+        upi_rows = await settlements_repo.list_active_payout_profiles(conn, user_id)
+
+    phone_number: str | None = None
+    masked_phone: str | None = None
+    if user_row and user_row.get("phone_number_encrypted"):
+        phone_number = await encryptor.decrypt(
+            payload=bytes(user_row["phone_number_encrypted"]),
+            associated_data=aad,
+        )
+        masked_phone = mask_phone_number(phone_number)
+
+    upi_ids: list[str] = []
+    for row in upi_rows:
+        decrypted_vpa = await encryptor.decrypt(
+            payload=bytes(row["upi_id_encrypted"]),
+            associated_data=aad,
+        )
+        upi_ids.append(decrypted_vpa)
+
+    return PayoutProfileResponse(
+        phone_number=phone_number,
+        masked_phone_number=masked_phone,
+        upi_ids=upi_ids,
+    )
+
+
+async def save_payout_profile(
+    user_id: str,
+    data: PayoutProfileUpsertRequest,
+    ip_address: str | None = None,
+    trace_id: str | None = None,
+) -> PayoutProfileResponse:
+    """Atomically encrypt & persist UPI mobile number + 1..5 UPI IDs with audit trail."""
+    encryptor = get_envelope_encryptor()
+    aad = user_id.encode("utf-8")
+
+    # SECURITY: FLE-encrypt Confidential phone number and every VPA bound to user_id AAD.
+    phone_encrypted = await encryptor.encrypt(
+        plaintext=data.phone_number,
+        associated_data=aad,
+    )
+    phone_bidx = compute_blind_index(
+        plaintext=data.phone_number,
+        key=settings.fle_blind_index_key,
+    )
+
+    encrypted_entries: list[tuple[int, bytes, str]] = []
+    for position, vpa in enumerate(data.upi_ids):
+        upi_encrypted = await encryptor.encrypt(
+            plaintext=vpa,
+            associated_data=aad,
+        )
+        upi_bidx = compute_blind_index(
+            plaintext=vpa,
+            key=settings.fle_blind_index_key,
+        )
+        encrypted_entries.append((position, upi_encrypted, upi_bidx))
+
+    async with get_db_connection() as conn, conn.transaction():
+        prev_user = await users_repo.get_user_profile(conn, user_id)
+        prev_upis = await settlements_repo.list_active_payout_profiles(conn, user_id)
+
+        prev_masked_phone: str | None = None
+        if prev_user and prev_user.get("phone_number_encrypted"):
+            prev_phone = await encryptor.decrypt(
+                payload=bytes(prev_user["phone_number_encrypted"]),
+                associated_data=aad,
+            )
+            prev_masked_phone = mask_phone_number(prev_phone)
+
+        prev_masked_upis: list[str] = []
+        for row in prev_upis:
+            prev_vpa = await encryptor.decrypt(
+                payload=bytes(row["upi_id_encrypted"]),
+                associated_data=aad,
+            )
+            prev_masked_upis.append(mask_upi_id(prev_vpa))
+
+        await users_repo.upsert_user_phone(
+            conn=conn,
+            user_id=user_id,
+            phone_encrypted=phone_encrypted,
+            phone_bidx=phone_bidx,
+        )
+        await settlements_repo.replace_payout_profiles(
+            conn=conn,
+            user_id=user_id,
+            entries=encrypted_entries,
+        )
+
+        new_masked_phone = mask_phone_number(data.phone_number)
+        new_masked_upis = [mask_upi_id(vpa) for vpa in data.upi_ids]
+
+        # SECURITY: Audit log records masked identifiers only (Section 8.8 & 18.5).
+        await audit_repo.record_audit_event(
+            conn=conn,
+            actor_id=user_id,
+            action="payout_profile_updated",
+            resource_type="payout_profile",
+            resource_id=user_id,
+            before_state={
+                "masked_phone_number": prev_masked_phone,
+                "masked_upi_ids": prev_masked_upis,
+            },
+            after_state={
+                "masked_phone_number": new_masked_phone,
+                "masked_upi_ids": new_masked_upis,
+            },
+            ip_address=ip_address,
+            trace_id=trace_id,
+        )
+
+    return PayoutProfileResponse(
+        phone_number=data.phone_number,
+        masked_phone_number=mask_phone_number(data.phone_number),
+        upi_ids=list(data.upi_ids),
+    )
 
 
 async def get_payment_intent(

@@ -174,12 +174,9 @@ class AuthNotifier extends Notifier<AppAuthState> {
   @override
   AppAuthState build() {
     unawaited(_authSubscription?.cancel());
-    _authSubscription = _authRepository.onAuthStateChange.listen(
-      (event) {
-        unawaited(_handleSupabaseAuthEvent(event));
-      },
-      onError: _handleSupabaseAuthError,
-    );
+    _authSubscription = _authRepository.onAuthStateChange.listen((event) {
+      unawaited(_handleSupabaseAuthEvent(event));
+    }, onError: _handleSupabaseAuthError);
     ref.onDispose(() {
       unawaited(_authSubscription?.cancel());
     });
@@ -234,10 +231,7 @@ class AuthNotifier extends Notifier<AppAuthState> {
         state = state.copyWith(isLoading: false);
       }
     } on Failure catch (f) {
-      state = state.copyWith(
-        isLoading: false,
-        deepLinkErrorMessage: f.message,
-      );
+      state = state.copyWith(isLoading: false, deepLinkErrorMessage: f.message);
     } on Object catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -382,17 +376,27 @@ class AuthNotifier extends Notifier<AppAuthState> {
       return;
     }
 
-    // Sync profile & FLE-encrypted payment mobile number to FastAPI
-    if (resolvedName.isNotEmpty || phoneE164ToSync != null) {
+    // Authoritative profile resolution:
+    // - If explicit displayName or phone was passed (signup/onboarding), sync to FastAPI.
+    // - Otherwise fetch existing backend profile first so stale Supabase Auth
+    //   user_metadata (e.g. from Google Sign-In) never overwrites a saved username.
+    if (preferredDisplayName != null || phoneE164ToSync != null) {
       final profile = await _authRepository.syncUserProfile(
         displayName: resolvedName.isNotEmpty ? resolvedName : 'Spliqo User',
         phoneNumber: phoneE164ToSync,
       );
       if (profile != null && state.user != null) {
+        final syncedName = AuthValidators.normalizeDisplayName(
+          (profile['display_name'] as String?) ?? '',
+        );
+        if (syncedName.isNotEmpty) {
+          await _secureStorage.saveUserDisplayName(syncedName);
+        }
         state = state.copyWith(
           user: state.user!.copyWith(
-            displayName:
-                (profile['display_name'] as String?) ?? state.user!.displayName,
+            displayName: syncedName.isNotEmpty
+                ? syncedName
+                : state.user!.displayName,
             hasPhoneNumber:
                 (profile['has_phone_number'] as bool?) ??
                 state.user!.hasPhoneNumber,
@@ -403,13 +407,20 @@ class AuthNotifier extends Notifier<AppAuthState> {
         );
       }
     } else {
-      final existing = await _authRepository.fetchUserProfile();
+      final result = await _authRepository.fetchUserProfileDetailed();
+      final existing = result.profile;
       if (existing != null && state.user != null) {
+        final backendName = AuthValidators.normalizeDisplayName(
+          (existing['display_name'] as String?) ?? '',
+        );
+        if (backendName.isNotEmpty) {
+          await _secureStorage.saveUserDisplayName(backendName);
+        }
         state = state.copyWith(
           user: state.user!.copyWith(
-            displayName:
-                (existing['display_name'] as String?) ??
-                state.user!.displayName,
+            displayName: backendName.isNotEmpty
+                ? backendName
+                : state.user!.displayName,
             hasPhoneNumber:
                 (existing['has_phone_number'] as bool?) ??
                 state.user!.hasPhoneNumber,
@@ -418,6 +429,31 @@ class AuthNotifier extends Notifier<AppAuthState> {
                 state.user!.maskedPhone,
           ),
         );
+      } else if (result.notFound && resolvedName.isNotEmpty) {
+        final created = await _authRepository.syncUserProfile(
+          displayName: resolvedName,
+        );
+        if (created != null && state.user != null) {
+          final createdName = AuthValidators.normalizeDisplayName(
+            (created['display_name'] as String?) ?? '',
+          );
+          if (createdName.isNotEmpty) {
+            await _secureStorage.saveUserDisplayName(createdName);
+          }
+          state = state.copyWith(
+            user: state.user!.copyWith(
+              displayName: createdName.isNotEmpty
+                  ? createdName
+                  : state.user!.displayName,
+              hasPhoneNumber:
+                  (created['has_phone_number'] as bool?) ??
+                  state.user!.hasPhoneNumber,
+              maskedPhone:
+                  (created['masked_phone_number'] as String?) ??
+                  state.user!.maskedPhone,
+            ),
+          );
+        }
       }
     }
 
@@ -837,6 +873,47 @@ class AuthNotifier extends Notifier<AppAuthState> {
       }
     } on Object catch (e) {
       state = state.copyWith(errorMessage: 'Could not sync display name: $e');
+    }
+  }
+
+  /// Validates and persists the user's display name to the backend profile endpoint.
+  Future<bool> saveDisplayName(String displayName) async {
+    final validationError = AuthValidators.validateDisplayName(displayName);
+    if (validationError != null) {
+      state = state.copyWith(errorMessage: validationError);
+      return false;
+    }
+
+    final cleanName = AuthValidators.normalizeDisplayName(displayName);
+    state = state.copyWith(clearError: true);
+
+    try {
+      final profile = await _authRepository.syncUserProfile(
+        displayName: cleanName,
+      );
+      if (profile == null) {
+        state = state.copyWith(
+          errorMessage: 'Could not save username. Please try again.',
+        );
+        return false;
+      }
+
+      await _secureStorage.saveUserDisplayName(cleanName);
+      await _authRepository.updateAuthDisplayNameMetadata(cleanName);
+      if (state.user != null) {
+        state = state.copyWith(
+          user: state.user!.copyWith(displayName: cleanName),
+        );
+      }
+      return true;
+    } on Failure catch (f) {
+      state = state.copyWith(errorMessage: f.message);
+      return false;
+    } on Object {
+      state = state.copyWith(
+        errorMessage: 'Could not save username. Please try again.',
+      );
+      return false;
     }
   }
 

@@ -85,15 +85,35 @@ async def get_active_payout_profile(
     conn: asyncpg.Connection,
     user_id: str,
 ) -> dict[str, Any] | None:
-    """Fetch active payout profile for host (Backend-only query)."""
+    """Fetch primary active payout profile for host (Backend-only query)."""
     row = await conn.fetchrow(
         """
-        SELECT * FROM public.user_payout_profiles
-        WHERE user_id = $1 AND is_active = true;
+        SELECT id, user_id, upi_id_encrypted, upi_id_bidx, position, is_active
+        FROM public.user_payout_profiles
+        WHERE user_id = $1 AND is_active = true
+        ORDER BY position ASC
+        LIMIT 1;
         """,
         user_id,
     )
     return dict(row) if row else None
+
+
+async def list_active_payout_profiles(
+    conn: asyncpg.Connection,
+    user_id: str,
+) -> list[dict[str, Any]]:
+    """Fetch all active payout UPI profiles for user ordered by position (0..4)."""
+    rows = await conn.fetch(
+        """
+        SELECT id, user_id, upi_id_encrypted, upi_id_bidx, position, is_active
+        FROM public.user_payout_profiles
+        WHERE user_id = $1 AND is_active = true
+        ORDER BY position ASC;
+        """,
+        user_id,
+    )
+    return [dict(r) for r in rows]
 
 
 async def upsert_payout_profile(
@@ -102,18 +122,17 @@ async def upsert_payout_profile(
     upi_encrypted: bytes,
     upi_bidx: str,
 ) -> dict[str, Any]:
-    """Save or update encrypted host payout UPI profile."""
-    # Deactivate existing profiles
+    """Save or update primary (position=0) encrypted host payout UPI profile."""
     await conn.execute(
-        "UPDATE public.user_payout_profiles SET is_active = false WHERE user_id = $1;",
+        "UPDATE public.user_payout_profiles SET is_active = false WHERE user_id = $1 AND is_active = true;",
         user_id,
     )
     row = await conn.fetchrow(
         """
         INSERT INTO public.user_payout_profiles (
-          user_id, upi_id_encrypted, upi_id_bidx, is_active
-        ) VALUES ($1, $2, $3, true)
-        RETURNING *;
+          user_id, upi_id_encrypted, upi_id_bidx, position, is_active
+        ) VALUES ($1, $2, $3, 0, true)
+        RETURNING id, user_id, upi_id_encrypted, upi_id_bidx, position, is_active;
         """,
         user_id,
         upi_encrypted,
@@ -122,3 +141,33 @@ async def upsert_payout_profile(
     if not row:
         raise RuntimeError("Failed to create payout profile.")
     return dict(row)
+
+
+async def replace_payout_profiles(
+    conn: asyncpg.Connection,
+    user_id: str,
+    entries: list[tuple[int, bytes, str]],
+) -> list[dict[str, Any]]:
+    """Atomically replace all active payout UPI profiles (1..5) for a user."""
+    await conn.execute(
+        "UPDATE public.user_payout_profiles SET is_active = false WHERE user_id = $1 AND is_active = true;",
+        user_id,
+    )
+    created: list[dict[str, Any]] = []
+    for position, upi_encrypted, upi_bidx in entries:
+        row = await conn.fetchrow(
+            """
+            INSERT INTO public.user_payout_profiles (
+              user_id, upi_id_encrypted, upi_id_bidx, position, is_active
+            ) VALUES ($1, $2, $3, $4, true)
+            RETURNING id, user_id, upi_id_encrypted, upi_id_bidx, position, is_active;
+            """,
+            user_id,
+            upi_encrypted,
+            upi_bidx,
+            position,
+        )
+        if not row:
+            raise RuntimeError("Failed to create payout profile.")
+        created.append(dict(row))
+    return created

@@ -5,6 +5,7 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:spliqo/data/repositories/payment_repository.dart';
 import 'package:spliqo/data/repositories/session_repository.dart';
 import 'package:spliqo/domain/models/payment_intent.dart';
+import 'package:spliqo/domain/models/payout_profile.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
@@ -42,9 +43,9 @@ class FakeSessionRepository implements SessionRepository {
     List<ParticipantModel>? participants,
     List<ClaimModel>? claims,
     List<SettlementModel>? settlements,
-  })  : participants = participants ?? [],
-        claims = claims ?? [],
-        settlements = settlements ?? [];
+  }) : participants = participants ?? [],
+       claims = claims ?? [],
+       settlements = settlements ?? [];
 
   SessionModel? session;
   List<ParticipantModel> participants;
@@ -65,14 +66,13 @@ class FakeSessionRepository implements SessionRepository {
     required String filename,
     required String hostDisplayName,
   }) async {
-    return {
-      'session': session?.toJson() ?? {},
-      'needs_review': true,
-    };
+    return {'session': session?.toJson() ?? {}, 'needs_review': true};
   }
 
   @override
-  Future<SessionModel> createDraftSession(Map<String, dynamic> draftData) async {
+  Future<SessionModel> createDraftSession(
+    Map<String, dynamic> draftData,
+  ) async {
     return session!;
   }
 
@@ -253,6 +253,17 @@ class FakePaymentRepository implements PaymentRepository {
   }
 
   @override
+  Future<PayoutProfileModel> getPayoutProfile() async =>
+      const PayoutProfileModel(upiIds: []);
+
+  @override
+  Future<PayoutProfileModel> savePayoutProfile({
+    required String phoneNumber,
+    required List<String> upiIds,
+    String? idempotencyKey,
+  }) async => PayoutProfileModel(phoneNumber: phoneNumber, upiIds: upiIds);
+
+  @override
   Future<void> setPayoutProfile(String upiId) async {}
 }
 
@@ -280,8 +291,9 @@ class TestSessionRoomNotifier extends SessionRoomNotifier {
     if (isClaimed) {
       state = state.copyWith(
         claims: state.claims
-            .where((c) =>
-                !(c.itemId == itemId && c.participantId == participantId))
+            .where(
+              (c) => !(c.itemId == itemId && c.participantId == participantId),
+            )
             .toList(),
       );
     } else {
@@ -395,8 +407,9 @@ void main() {
   });
 
   group('Screen 1: ReceiptReviewScreen Flow Tests', () {
-    testWidgets('renders draft receipt details and line items accurately',
-        (tester) async {
+    testWidgets('renders draft receipt details and line items accurately', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -406,9 +419,7 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [
-            sessionRepositoryProvider.overrideWithValue(fakeRepo),
-          ],
+          overrides: [sessionRepositoryProvider.overrideWithValue(fakeRepo)],
           child: const MaterialApp(
             home: ReceiptReviewScreen(initialSession: sampleDraftSession),
           ),
@@ -433,8 +444,9 @@ void main() {
       );
     });
 
-    testWidgets('tapping activate triggers activateSession on repository',
-        (tester) async {
+    testWidgets('tapping activate triggers activateSession on repository', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -475,121 +487,121 @@ void main() {
 
   group('Screen 2: ActiveRoomScreen & Live Item Selection Tests', () {
     testWidgets(
-        'renders active room, items, sticky estimated footer, and handles live claiming',
-        (tester) async {
-      tester.view.physicalSize = const Size(800, 1600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      'renders active room, items, sticky estimated footer, and handles live claiming',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      final initialState = SessionRoomState(
-        session: sampleActiveSession,
-        participants: const [hostParticipant, guestParticipant],
-        currentParticipantId: guestParticipant.id,
-      );
+        final initialState = SessionRoomState(
+          session: sampleActiveSession,
+          participants: const [hostParticipant, guestParticipant],
+          currentParticipantId: guestParticipant.id,
+        );
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            sessionRoomProvider(sessionId).overrideWith(
-              () => TestSessionRoomNotifier(sessionId, initialState),
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRoomProvider(sessionId).overrideWith(
+                () => TestSessionRoomNotifier(sessionId, initialState),
+              ),
+            ],
+            child: const MaterialApp(
+              home: ActiveRoomScreen(sessionId: sessionId),
+            ),
+          ),
+        );
+
+        expect(find.text('Dinner at Paragon'), findsOneWidget);
+        expect(find.text('Live session'), findsOneWidget);
+        expect(find.text('₹682.50'), findsOneWidget); // Total restaurant bill
+        expect(find.text('2 Participants'), findsOneWidget);
+
+        // Initially zero share
+        expect(find.text('YOUR CURRENT ESTIMATED SHARE'), findsOneWidget);
+        expect(find.text('₹0.00'), findsOneWidget);
+        expect(find.text('Estimated'), findsOneWidget);
+        expect(find.text('Done Selecting'), findsOneWidget);
+
+        // Tap first item (Paneer Butter Masala: ₹400.00)
+        // Estimated share = 40000 * 68250 / 65000 = 42000 paise = ₹420.00
+        await tester.tap(find.text('Paneer Butter Masala'));
+        await tester.pumpAndSettle();
+
+        // Estimated share should now be ₹420.00
+        expect(find.text('₹420.00'), findsOneWidget);
+
+        // Tap "Done Selecting"
+        await tester.tap(find.text('Done Selecting'));
+        await tester.pumpAndSettle();
+
+        // Should now freeze selection
+        expect(find.text('Selection Completed'), findsOneWidget);
+        expect(
+          find.text(
+            'Your selections are locked. Share updates live as others finish.',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'displays reviewing banner for host when session is reviewing',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final reviewingState = SessionRoomState(
+          session: sampleReviewingSession,
+          participants: [
+            hostParticipant.copyWith(selectionCompletedAt: DateTime.now()),
+            guestParticipant.copyWith(selectionCompletedAt: DateTime.now()),
+          ],
+          claims: const [
+            ClaimModel(
+              id: 'c-1',
+              sessionId: sessionId,
+              itemId: 'item-1',
+              participantId: 'part-host',
+              source: ClaimSource.self,
             ),
           ],
-          child: const MaterialApp(
-            home: ActiveRoomScreen(sessionId: sessionId),
-          ),
-        ),
-      );
+          currentParticipantId: hostParticipant.id,
+        );
 
-      expect(find.text('Dinner at Paragon'), findsOneWidget);
-      expect(find.text('Live session'), findsOneWidget);
-      expect(find.text('₹682.50'), findsOneWidget); // Total restaurant bill
-      expect(find.text('2 Participants'), findsOneWidget);
-
-      // Initially zero share
-      expect(find.text('YOUR CURRENT ESTIMATED SHARE'), findsOneWidget);
-      expect(find.text('₹0.00'), findsOneWidget);
-      expect(find.text('Estimated'), findsOneWidget);
-      expect(find.text('Done Selecting'), findsOneWidget);
-
-      // Tap first item (Paneer Butter Masala: ₹400.00)
-      // Estimated share = 40000 * 68250 / 65000 = 42000 paise = ₹420.00
-      await tester.tap(find.text('Paneer Butter Masala'));
-      await tester.pumpAndSettle();
-
-      // Estimated share should now be ₹420.00
-      expect(find.text('₹420.00'), findsOneWidget);
-
-      // Tap "Done Selecting"
-      await tester.tap(find.text('Done Selecting'));
-      await tester.pumpAndSettle();
-
-      // Should now freeze selection
-      expect(find.text('Selection Completed'), findsOneWidget);
-      expect(
-        find.text(
-          'Your selections are locked. Share updates live as others finish.',
-        ),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('displays reviewing banner for host when session is reviewing',
-        (tester) async {
-      tester.view.physicalSize = const Size(800, 1600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      final reviewingState = SessionRoomState(
-        session: sampleReviewingSession,
-        participants: [
-          hostParticipant.copyWith(
-            selectionCompletedAt: DateTime.now(),
-          ),
-          guestParticipant.copyWith(
-            selectionCompletedAt: DateTime.now(),
-          ),
-        ],
-        claims: const [
-          ClaimModel(
-            id: 'c-1',
-            sessionId: sessionId,
-            itemId: 'item-1',
-            participantId: 'part-host',
-            source: ClaimSource.self,
-          ),
-        ],
-        currentParticipantId: hostParticipant.id,
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            sessionRoomProvider(sessionId).overrideWith(
-              () => TestSessionRoomNotifier(sessionId, reviewingState),
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRoomProvider(sessionId).overrideWith(
+                () => TestSessionRoomNotifier(sessionId, reviewingState),
+              ),
+            ],
+            child: const MaterialApp(
+              home: ActiveRoomScreen(sessionId: sessionId),
             ),
-          ],
-          child: const MaterialApp(
-            home: ActiveRoomScreen(sessionId: sessionId),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Reviewing Phase'), findsOneWidget);
-      expect(
-        find.text(
-          'All participants finished! Proceed to resolve unallocated costs.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Review Bill'), findsOneWidget);
-    });
+        expect(find.text('Reviewing Phase'), findsOneWidget);
+        expect(
+          find.text(
+            'All participants finished! Proceed to resolve unallocated costs.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Review Bill'), findsOneWidget);
+      },
+    );
   });
 
   group('Screen 3: HostReviewScreen & Unclaimed Resolution Tests', () {
-    testWidgets('displays unresolved items warning and disables finalise',
-        (tester) async {
+    testWidgets('displays unresolved items warning and disables finalise', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -642,8 +654,9 @@ void main() {
       expect(finalizeButton.onPressed, isNull);
     });
 
-    testWidgets('resolves unclaimed items and finalises session',
-        (tester) async {
+    testWidgets('resolves unclaimed items and finalises session', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -705,8 +718,9 @@ void main() {
         ProviderScope(
           overrides: [
             sessionRepositoryProvider.overrideWithValue(fakeRepo),
-            paymentRepositoryProvider
-                .overrideWithValue(FakePaymentRepository()),
+            paymentRepositoryProvider.overrideWithValue(
+              FakePaymentRepository(),
+            ),
             sessionRoomProvider(sessionId).overrideWith(
               () => TestSessionRoomNotifier(sessionId, fullyClaimedState),
             ),
@@ -719,8 +733,10 @@ void main() {
 
       expect(find.text('Unresolved Items'), findsNothing);
 
-      final finalizeBtn =
-          find.widgetWithText(ElevatedButton, 'Finalise Bill & Generate Shares');
+      final finalizeBtn = find.widgetWithText(
+        ElevatedButton,
+        'Finalise Bill & Generate Shares',
+      );
       expect(tester.widget<ElevatedButton>(finalizeBtn).onPressed, isNotNull);
 
       await tester.tap(finalizeBtn);
@@ -733,84 +749,89 @@ void main() {
 
   group('Screen 4: SettlementScreen & Payment Intent Tests', () {
     testWidgets(
-        'renders immutable final shares, handles participant payment preference and upi intent',
-        (tester) async {
-      tester.view.physicalSize = const Size(800, 1600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      'renders immutable final shares, handles participant payment preference and upi intent',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      final fakePaymentRepo = FakePaymentRepository();
+        final fakePaymentRepo = FakePaymentRepository();
 
-      final settledState = SessionRoomState(
-        session: sampleFinalizedSession,
-        participants: const [hostParticipant, guestParticipant],
-        settlements: const [
-          SettlementModel(
-            participantId: 'part-host',
-            sessionId: sessionId,
-            finalAmountPaise: 42000,
-            payPreference: PayPreference.selfPay,
-            payStatus: PayStatus.paid,
-          ),
-          SettlementModel(
-            participantId: 'part-guest',
-            sessionId: sessionId,
-            finalAmountPaise: 26250,
-            payPreference: PayPreference.selfPay,
-            payStatus: PayStatus.unpaid,
-          ),
-        ],
-        currentParticipantId: guestParticipant.id,
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            paymentRepositoryProvider.overrideWithValue(fakePaymentRepo),
-            sessionRoomProvider(sessionId).overrideWith(
-              () => TestSessionRoomNotifier(sessionId, settledState),
+        final settledState = SessionRoomState(
+          session: sampleFinalizedSession,
+          participants: const [hostParticipant, guestParticipant],
+          settlements: const [
+            SettlementModel(
+              participantId: 'part-host',
+              sessionId: sessionId,
+              finalAmountPaise: 42000,
+              payPreference: PayPreference.selfPay,
+              payStatus: PayStatus.paid,
+            ),
+            SettlementModel(
+              participantId: 'part-guest',
+              sessionId: sessionId,
+              finalAmountPaise: 26250,
+              payPreference: PayPreference.selfPay,
+              payStatus: PayStatus.unpaid,
             ),
           ],
-          child: const MaterialApp(
-            home: SettlementScreen(sessionId: sessionId),
+          currentParticipantId: guestParticipant.id,
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              paymentRepositoryProvider.overrideWithValue(fakePaymentRepo),
+              sessionRoomProvider(sessionId).overrideWith(
+                () => TestSessionRoomNotifier(sessionId, settledState),
+              ),
+            ],
+            child: const MaterialApp(
+              home: SettlementScreen(sessionId: sessionId),
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Final Settlement'), findsOneWidget);
-      expect(find.text('Bill Finalised'), findsOneWidget);
-      expect(find.text('YOUR FINAL SHARE'), findsOneWidget);
-      expect(find.text('Final'), findsOneWidget);
-      expect(find.text('₹262.50'), findsNWidgets(2)); // Header share & list share
+        expect(find.text('Final Settlement'), findsOneWidget);
+        expect(find.text('Bill Finalised'), findsOneWidget);
+        expect(find.text('YOUR FINAL SHARE'), findsOneWidget);
+        expect(find.text('Final'), findsOneWidget);
+        expect(
+          find.text('₹262.50'),
+          findsNWidgets(2),
+        ); // Header share & list share
 
-      // Preference choice chips
-      expect(find.text('Pay my share'), findsOneWidget);
-      expect(find.text('Let host cover'), findsOneWidget);
+        // Preference choice chips
+        expect(find.text('Pay my share'), findsOneWidget);
+        expect(find.text('Let host cover'), findsOneWidget);
 
-      // Actions for self_pay + unpaid
-      expect(find.text('Pay with UPI App'), findsOneWidget);
-      expect(find.text('Mark as Paid (Notify Host)'), findsOneWidget);
+        // Actions for self_pay + unpaid
+        expect(find.text('Pay with UPI App'), findsOneWidget);
+        expect(find.text('Mark as Paid (Notify Host)'), findsOneWidget);
 
-      // Test "Mark as Paid"
-      await tester.tap(find.text('Mark as Paid (Notify Host)'));
-      await tester.pump();
-      expect(fakePaymentRepo.pendingMarked, isTrue);
+        // Test "Mark as Paid"
+        await tester.tap(find.text('Mark as Paid (Notify Host)'));
+        await tester.pump();
+        expect(fakePaymentRepo.pendingMarked, isTrue);
 
-      // Test "Pay with UPI App"
-      fakeUrlLauncher.canLaunchResult = false;
-      await tester.tap(find.text('Pay with UPI App'));
-      await tester.pumpAndSettle();
+        // Test "Pay with UPI App"
+        fakeUrlLauncher.canLaunchResult = false;
+        await tester.tap(find.text('Pay with UPI App'));
+        await tester.pumpAndSettle();
 
-      // Since canLaunch is false, fallback dialog opens
-      expect(find.text('UPI App Not Available'), findsOneWidget);
-      expect(find.text('Copy Intent'), findsOneWidget);
-      await tester.tap(find.text('Close'));
-      await tester.pumpAndSettle();
-    });
+        // Since canLaunch is false, fallback dialog opens
+        expect(find.text('UPI App Not Available'), findsOneWidget);
+        expect(find.text('Copy Intent'), findsOneWidget);
+        await tester.tap(find.text('Close'));
+        await tester.pumpAndSettle();
+      },
+    );
 
-    testWidgets('host views participant payments and confirms or waives',
-        (tester) async {
+    testWidgets('host views participant payments and confirms or waives', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);

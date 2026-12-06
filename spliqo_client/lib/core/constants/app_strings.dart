@@ -5,10 +5,12 @@ abstract final class AppStrings {
   static const String appTagline = 'Fair bill coordination without the math';
 
   // Navigation Tabs
-  static const String navHome = 'Activity';
-  static const String navScan = 'Split';
-  static const String navJoin = 'Join';
+  static const String navHome = 'Home';
+  static const String navActivity = 'Activity';
   static const String navProfile = 'Profile';
+
+  // Activity Screen
+  static const String activityTitle = 'Activity';
 
   // Home Screen
   static const String welcomeBack = 'Hey there! ✨';
@@ -60,12 +62,31 @@ abstract final class AppStrings {
 
   // Profile / Settings Screen
   static const String profileTitle = 'My Profile';
-  static const String payoutSettingsTitle = 'Host Payout UPI ID';
+  static const String signOutLabel = 'Sign out';
+  static const String usernameCardTitle = 'Username';
+  static const String usernameCardSubtitle =
+      'Shown to friends at the table and on split summaries.';
+  static const String usernameLabel = 'Display name';
+  static const String usernameHint = 'How friends see you at the table';
+  static const String saveUsernameCTA = 'Save Username';
+  static const String payoutSettingsTitle = 'UPI Payout Details';
   static const String payoutSettingsSubtitle =
-      'Encrypted with hardware KeyStore/Keychain (FLE). Friends pay you directly via UPI.';
-  static const String saveUpiCTA = 'Save UPI ID';
-  static const String securityBadge =
-      'Hardware-Encrypted Secure Storage Active';
+      'Add your 10-digit UPI mobile number and up to 5 UPI IDs for quick splits.';
+  static const String upiMobileLabel = 'UPI Phone Number';
+  static const String upiMobileClarification =
+      'Enter your UPI mobile number — not a UPI number.';
+  static const String upiMobileHint = '9876543210';
+  static const String upiIdsLabel = 'UPI IDs';
+  static const String addMoreUpiCTA = 'Add another UPI ID';
+  static const String maxUpiIdsReached = 'Maximum of 5 UPI IDs added';
+  static const String saveUpiCTA = 'Save Payout Details';
+  static const String confirmSaveTitle = 'Confirm payout changes';
+  static const String confirmSaveCTA = 'Confirm & Save';
+  static const String unsavedChangesTitle = 'Save your changes?';
+  static const String unsavedChangesMessage =
+      'You have unsaved changes to your payout profile. Do you want to save them before leaving?';
+  static const String discardChangesCTA = 'Discard';
+  static const String saveBeforeLeavingCTA = 'Yes, save';
 
   // Join Screen
   static const String joinTitle = 'Join a Split';

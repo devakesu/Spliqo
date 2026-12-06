@@ -1,54 +1,136 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
+import 'package:spliqo/core/theme/app_colors.dart';
+import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/presentation/widgets/crystal_navbar.dart';
+import 'package:spliqo/state/payout_profile_provider.dart';
 
-/// Enterprise shell layout holding the persistent floating crystal navbar across root tabs.
-class MainShellScaffold extends StatelessWidget {
-  const new({
-    required this.navigationShell,
-    super.key,
-  });
+/// Enterprise shell layout holding the persistent floating chromatic-glass navbar across root tabs.
+class MainShellScaffold extends ConsumerStatefulWidget {
+  const new({required this.navigationShell, super.key});
 
   final StatefulNavigationShell navigationShell;
 
   @override
+  ConsumerState<MainShellScaffold> createState() => _MainShellScaffoldState();
+}
+
+class _MainShellScaffoldState extends ConsumerState<MainShellScaffold> {
+  static const int _profileTabIndex = 2;
+  bool _handlingGuard = false;
+
+  Future<void> _handleTabTap(int index) async {
+    final currentIndex = widget.navigationShell.currentIndex;
+    if (index == currentIndex) {
+      widget.navigationShell.goBranch(index, initialLocation: true);
+      return;
+    }
+
+    final guard = ref.read(profileUnsavedGuardProvider);
+    if (currentIndex == _profileTabIndex && guard.hasUnsavedChanges) {
+      if (_handlingGuard) {
+        return;
+      }
+      _handlingGuard = true;
+      try {
+        final canLeave = await guard.confirmLeave();
+        if (!mounted || !canLeave) {
+          return;
+        }
+      } finally {
+        _handlingGuard = false;
+      }
+    }
+
+    widget.navigationShell.goBranch(index);
+  }
+
+  Future<void> _handleBackNavigation() async {
+    if (_handlingGuard) {
+      return;
+    }
+    _handlingGuard = true;
+    try {
+      final guard = ref.read(profileUnsavedGuardProvider);
+      final canLeave = await guard.confirmLeave();
+      if (!mounted || !canLeave) {
+        return;
+      }
+      final nav = Navigator.of(context);
+      if (nav.canPop()) {
+        nav.pop();
+      } else {
+        await SystemNavigator.pop();
+      }
+    } finally {
+      _handlingGuard = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      extendBody: true,
-      body: navigationShell,
-      bottomNavigationBar: CrystalNavBar(
-        currentIndex: navigationShell.currentIndex,
-        onTap: (index) {
-          navigationShell.goBranch(
-            index,
-            initialLocation: index == navigationShell.currentIndex,
-          );
-        },
-        items: const [
-          CrystalNavItem(
-            icon: Icons.receipt_long_outlined,
-            activeIcon: Icons.receipt_long_rounded,
-            label: AppStrings.navHome,
+    final guard = ref.watch(profileUnsavedGuardProvider);
+
+    return ListenableBuilder(
+      listenable: guard,
+      builder: (context, _) {
+        final shouldBlockBack =
+            widget.navigationShell.currentIndex == _profileTabIndex &&
+            guard.hasUnsavedChanges;
+
+        return PopScope(
+          canPop: !shouldBlockBack,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && shouldBlockBack) {
+              unawaited(_handleBackNavigation());
+            }
+          },
+          child: Scaffold(
+            extendBody: true,
+            body: widget.navigationShell,
+            bottomNavigationBar: CrystalNavBar(
+              currentIndex: widget.navigationShell.currentIndex,
+              onTap: (index) {
+                unawaited(_handleTabTap(index));
+              },
+              items: const [
+                CrystalNavItem(
+                  icon: Icons.home_outlined,
+                  activeIcon: Icons.home_rounded,
+                  label: AppStrings.navHome,
+                  activeColor: AppColors.radiantViolet,
+                  activeGradient: AppGradients.navHomeActive,
+                  inactiveIconColorLight: AppColors.navHomeDeep,
+                  inactiveIconColorDark: AppColors.navHomeInkDark,
+                ),
+                CrystalNavItem(
+                  icon: Icons.bolt_outlined,
+                  activeIcon: Icons.bolt_rounded,
+                  label: AppStrings.navActivity,
+                  activeColor: AppColors.electricSky,
+                  activeGradient: AppGradients.navActivityActive,
+                  inactiveIconColorLight: AppColors.navActivityDeep,
+                  inactiveIconColorDark: AppColors.navActivityInkDark,
+                ),
+                CrystalNavItem(
+                  icon: Icons.person_outline_rounded,
+                  activeIcon: Icons.person_rounded,
+                  label: AppStrings.navProfile,
+                  activeColor: AppColors.bubblegumPink,
+                  activeGradient: AppGradients.navProfileActive,
+                  inactiveIconColorLight: AppColors.navProfileDeep,
+                  inactiveIconColorDark: AppColors.navProfileInkDark,
+                ),
+              ],
+            ),
           ),
-          CrystalNavItem(
-            icon: Icons.add_rounded,
-            activeIcon: Icons.camera_alt_rounded,
-            label: AppStrings.navScan,
-            isPrimary: true,
-          ),
-          CrystalNavItem(
-            icon: Icons.group_add_outlined,
-            activeIcon: Icons.group_add_rounded,
-            label: AppStrings.navJoin,
-          ),
-          CrystalNavItem(
-            icon: Icons.person_outline_rounded,
-            activeIcon: Icons.person_rounded,
-            label: AppStrings.navProfile,
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

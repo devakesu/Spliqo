@@ -702,12 +702,118 @@
       }
     },
     "/v1/payout-profile": {
+      "get": {
+        "tags": [
+          "Payments & Settlement"
+        ],
+        "summary": "Get Payout Profile",
+        "description": "Fetch the authenticated user's payout phone number and up to 5 UPI IDs.",
+        "operationId": "get_payout_profile_v1_payout_profile_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutProfileResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Payments & Settlement"
+        ],
+        "summary": "Upsert Payout Profile",
+        "description": "Save the authenticated user's FLE-encrypted UPI mobile number and 1..5 UPI IDs.",
+        "operationId": "upsert_payout_profile_v1_payout_profile_put",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutProfileUpsertRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutProfileResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "Payments & Settlement"
         ],
         "summary": "Set Payout Profile",
-        "description": "Host sets their payout UPI ID (encrypted at rest via FLE in Backend-only table).",
+        "description": "Host sets their primary payout UPI ID (encrypted at rest via FLE in Backend-only table).",
         "operationId": "set_payout_profile_v1_payout_profile_post",
         "parameters": [
           {
@@ -1826,12 +1932,118 @@
       }
     },
     "/api/v1/payout-profile": {
+      "get": {
+        "tags": [
+          "Payments & Settlement"
+        ],
+        "summary": "Get Payout Profile",
+        "description": "Fetch the authenticated user's payout phone number and up to 5 UPI IDs.",
+        "operationId": "get_payout_profile_api_v1_payout_profile_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutProfileResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Payments & Settlement"
+        ],
+        "summary": "Upsert Payout Profile",
+        "description": "Save the authenticated user's FLE-encrypted UPI mobile number and 1..5 UPI IDs.",
+        "operationId": "upsert_payout_profile_api_v1_payout_profile_put",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayoutProfileUpsertRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutProfileResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "Payments & Settlement"
         ],
         "summary": "Set Payout Profile",
-        "description": "Host sets their payout UPI ID (encrypted at rest via FLE in Backend-only table).",
+        "description": "Host sets their primary payout UPI ID (encrypted at rest via FLE in Backend-only table).",
         "operationId": "set_payout_profile_api_v1_payout_profile_post",
         "parameters": [
           {
@@ -2344,6 +2556,7 @@
             "title": "Target Participant Id"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "action",
@@ -2692,6 +2905,69 @@
         "title": "PaymentIntentResponse",
         "description": "Server-built UPI intent response payload."
       },
+      "PayoutProfileResponse": {
+        "properties": {
+          "phone_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Number"
+          },
+          "masked_phone_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Masked Phone Number"
+          },
+          "upi_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Upi Ids"
+          }
+        },
+        "type": "object",
+        "title": "PayoutProfileResponse",
+        "description": "Authenticated caller's decrypted payout configuration for profile editing."
+      },
+      "PayoutProfileUpsertRequest": {
+        "properties": {
+          "phone_number": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 10,
+            "title": "Phone Number"
+          },
+          "upi_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Upi Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "phone_number",
+          "upi_ids"
+        ],
+        "title": "PayoutProfileUpsertRequest",
+        "description": "Strict DTO for saving the authenticated user's UPI phone number and up to 5 UPI IDs."
+      },
       "ResolveUnclaimedRequest": {
         "properties": {
           "action": {
@@ -2821,12 +3097,13 @@
             "title": "Upi Id"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "upi_id"
         ],
         "title": "SetPayoutProfileRequest",
-        "description": "Payload to configure host payout UPI VPA."
+        "description": "Legacy payload to configure a single primary host payout UPI VPA."
       },
       "SettlementResponse": {
         "properties": {
@@ -2949,6 +3226,7 @@
             "title": "Preference"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "preference"

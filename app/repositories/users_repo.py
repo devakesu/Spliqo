@@ -55,3 +55,32 @@ async def upsert_user_profile(
     if not row:
         raise RuntimeError("Failed to persist user profile.")
     return dict(row)
+
+
+async def upsert_user_phone(
+    conn: asyncpg.Connection,
+    user_id: str,
+    phone_encrypted: bytes,
+    phone_bidx: str,
+    fallback_display_name: str = "Spliqo User",
+) -> dict[str, Any]:
+    """Update only FLE-encrypted phone fields on user_profiles without overwriting display_name."""
+    row = await conn.fetchrow(
+        """
+        INSERT INTO public.user_profiles (
+          id, display_name, phone_number_encrypted, phone_number_bidx
+        ) VALUES ($1, $2, $3, $4)
+        ON CONFLICT (id) DO UPDATE SET
+          phone_number_encrypted = EXCLUDED.phone_number_encrypted,
+          phone_number_bidx = EXCLUDED.phone_number_bidx,
+          updated_at = now()
+        RETURNING id, display_name, phone_number_encrypted;
+        """,
+        user_id,
+        fallback_display_name,
+        phone_encrypted,
+        phone_bidx,
+    )
+    if not row:
+        raise RuntimeError("Failed to persist user phone number.")
+    return dict(row)

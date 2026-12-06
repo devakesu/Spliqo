@@ -59,6 +59,34 @@ abstract final class AppColors {
   static const Color crystalBorderDark = Color(0x26FFFFFF);
   static const Color crystalHighlight = Color(0x80FFFFFF);
 
+  // Liquid Glass Tints (chromatic frosted dock with warm prism depth)
+  static const Color liquidGlassLightStart = Color(0xEBF6F0FF);
+  static const Color liquidGlassLightMid = Color(0xF2FFFFFF);
+  static const Color liquidGlassLightEnd = Color(0xEBFFF0F7);
+  static const Color liquidGlassDarkStart = Color(0xE01B1535);
+  static const Color liquidGlassDarkMid = Color(0xE013192D);
+  static const Color liquidGlassDarkEnd = Color(0xE0231430);
+  static const Color liquidGlassBorderLight = Color(0x66C4B5FD);
+  static const Color liquidGlassBorderDark = Color(0x52FFFFFF);
+
+  // Chromatic Navbar Tab Accents (WCAG AA >= 4.5:1 on active & inactive surfaces)
+  static const Color navHomeDeep = Color(0xFF6D28D9);
+  static const Color navHomeInkDark = Color(0xFFC4B5FD);
+
+  static const Color navActivityDeep = Color(0xFF0369A1);
+  static const Color navActivityCobalt = Color(0xFF2563EB);
+  static const Color navActivityAzure = Color(0xFF0284C7);
+  static const Color navActivityTeal = Color(0xFF0F766E);
+  static const Color navActivityInkDark = Color(0xFF7DD3FC);
+
+  static const Color navProfileDeep = Color(0xFFBE185D);
+  static const Color navProfileBerry = Color(0xFFDB2777);
+  static const Color navProfileCoral = Color(0xFFE11D48);
+  static const Color navProfileInkDark = Color(0xFFF9A8D4);
+
+  static const Color navInactiveLabelLight = Color(0xFF334155);
+  static const Color navInactiveLabelDark = Color(0xFFD6DEEC);
+
   // State Badges
   static const Color estimatedBadgeBackground = Color(0xFFFEF3C7);
   static const Color estimatedBadgeText = Color(0xFFB45309);

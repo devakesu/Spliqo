@@ -42,6 +42,8 @@ class FakeAuthRepository extends AuthRepository {
   String? lastDisplayName;
   String? lastSyncedPhone;
   String? lastSavedUpi;
+  String? storedBackendDisplayName;
+  bool googleUserIsOld = false;
   OtpType? lastOtpType;
   String? lastOtpToken;
 
@@ -109,12 +111,14 @@ class FakeAuthRepository extends AuthRepository {
         email: 'google@spliqo.app',
         displayName: 'Google Diner',
         emailConfirmed: true,
+        isOldUser: googleUserIsOld,
       ),
       user: _buildUser(
         userId: 'user-google-1',
         email: 'google@spliqo.app',
         displayName: 'Google Diner',
         emailConfirmed: true,
+        isOldUser: googleUserIsOld,
       ),
     );
   }
@@ -125,12 +129,30 @@ class FakeAuthRepository extends AuthRepository {
     String? phoneNumber,
   }) async {
     lastSyncedPhone = phoneNumber;
+    storedBackendDisplayName = displayName;
     return {
       'id': 'user-new-1',
       'display_name': displayName,
       'has_phone_number': phoneNumber != null,
       'masked_phone_number': phoneNumber != null ? '+91••••••3210' : null,
     };
+  }
+
+  @override
+  Future<({Map<String, dynamic>? profile, bool notFound})>
+  fetchUserProfileDetailed() async {
+    if (storedBackendDisplayName == null) {
+      return (profile: null, notFound: false);
+    }
+    return (
+      profile: {
+        'id': 'user-google-1',
+        'display_name': storedBackendDisplayName,
+        'has_phone_number': false,
+        'masked_phone_number': null,
+      },
+      notFound: false,
+    );
   }
 
   @override
@@ -148,7 +170,11 @@ class FakeAuthRepository extends AuthRepository {
     required String email,
     String? displayName,
     bool emailConfirmed = false,
+    bool isOldUser = false,
   }) {
+    final createdAt = isOldUser
+        ? '2025-01-01T00:00:00Z'
+        : '2026-01-01T00:00:00Z';
     return User(
       id: userId,
       appMetadata: const {'provider': 'email'},
@@ -156,7 +182,8 @@ class FakeAuthRepository extends AuthRepository {
           ? {'display_name': displayName}
           : const {},
       aud: 'authenticated',
-      createdAt: '2026-01-01T00:00:00Z',
+      createdAt: createdAt,
+      lastSignInAt: '2026-01-01T00:00:00Z',
       email: email,
       emailConfirmedAt: emailConfirmed ? '2026-01-01T00:00:00Z' : null,
     );
@@ -167,6 +194,7 @@ class FakeAuthRepository extends AuthRepository {
     required String email,
     String? displayName,
     bool emailConfirmed = false,
+    bool isOldUser = false,
   }) {
     return Session(
       accessToken: 'jwt-access-token-$userId',
@@ -176,6 +204,7 @@ class FakeAuthRepository extends AuthRepository {
         email: email,
         displayName: displayName,
         emailConfirmed: emailConfirmed,
+        isOldUser: isOldUser,
       ),
     );
   }
@@ -460,5 +489,44 @@ void main() {
         isFalse,
       );
     });
+    test(
+      'preserves updated backend username across signOut and Google re-login',
+      () async {
+        final container = ProviderContainer(
+          overrides: [
+            secureStorageServiceProvider.overrideWithValue(
+              secureStorageService,
+            ),
+            authRepositoryProvider.overrideWithValue(fakeRepo),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final notifier = container.read(authNotifierProvider.notifier);
+        await notifier.initAuth();
+
+        // 1. Initial Google sign-in + onboarding
+        await notifier.signInWithGoogle();
+        await notifier.completeGoogleOnboarding('Priya Custom');
+        expect(
+          container.read(authNotifierProvider).user?.displayName,
+          equals('Priya Custom'),
+        );
+
+        // 2. Sign out and re-sign-in as existing Google user (userMetadata still has 'Google Diner')
+        await notifier.signOut();
+        fakeRepo.googleUserIsOld = true;
+        final reloginOk = await notifier.signInWithGoogle();
+        expect(reloginOk, isTrue);
+
+        // Must preserve 'Priya Custom' from backend profile, NOT revert to 'Google Diner'
+        final state = container.read(authNotifierProvider);
+        expect(state.user?.displayName, equals('Priya Custom'));
+        expect(
+          await secureStorageService.getUserDisplayName(),
+          equals('Priya Custom'),
+        );
+      },
+    );
   });
 }

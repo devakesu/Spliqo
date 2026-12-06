@@ -2,13 +2,17 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, Request, status
 
+from app.core.config import settings
+from app.core.infra.limiter import limiter
 from app.core.security.auth import get_current_user_id
 from app.schemas.payments import (
     ConfirmPaymentRequest,
     PaymentIntentResponse,
+    PayoutProfileResponse,
+    PayoutProfileUpsertRequest,
+    SetPayoutProfileRequest,
     SettlementResponse,
     UpdatePayPreferenceRequest,
 )
@@ -17,19 +21,56 @@ from app.services import payments_service
 router = APIRouter(tags=["Payments & Settlement"])
 
 
-class SetPayoutProfileRequest(BaseModel):
-    """Payload to configure host payout UPI VPA."""
+def _client_ip(request: Request) -> str | None:
+    return request.client.host if request.client else None
 
-    upi_id: str = Field(..., min_length=5, max_length=100)
+
+def _trace_id(request: Request) -> str | None:
+    req_id = getattr(request.state, "request_id", None)
+    return str(req_id) if req_id else None
+
+
+@router.get("/payout-profile", response_model=PayoutProfileResponse, status_code=status.HTTP_200_OK)
+@limiter.limit(settings.rate_limit_profile)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
+async def get_payout_profile(
+    request: Request,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+) -> PayoutProfileResponse:
+    """Fetch the authenticated user's payout phone number and up to 5 UPI IDs."""
+    _ = request
+    return await payments_service.get_my_payout_profile(user_id=user_id)
+
+
+@router.put("/payout-profile", response_model=PayoutProfileResponse, status_code=status.HTTP_200_OK)
+@limiter.limit(settings.rate_limit_profile)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
+async def upsert_payout_profile(
+    request: Request,
+    data: PayoutProfileUpsertRequest,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+) -> PayoutProfileResponse:
+    """Save the authenticated user's FLE-encrypted UPI mobile number and 1..5 UPI IDs."""
+    return await payments_service.save_payout_profile(
+        user_id=user_id,
+        data=data,
+        ip_address=_client_ip(request),
+        trace_id=_trace_id(request),
+    )
 
 
 @router.post("/payout-profile", status_code=status.HTTP_200_OK)
+@limiter.limit(settings.rate_limit_profile)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def set_payout_profile(
+    request: Request,
     data: SetPayoutProfileRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> dict[str, str]:
-    """Host sets their payout UPI ID (encrypted at rest via FLE in Backend-only table)."""
-    await payments_service.save_host_payout_upi(user_id=user_id, upi_id=data.upi_id)
+    """Host sets their primary payout UPI ID (encrypted at rest via FLE in Backend-only table)."""
+    await payments_service.save_host_payout_upi(
+        user_id=user_id,
+        upi_id=data.upi_id,
+        ip_address=_client_ip(request),
+        trace_id=_trace_id(request),
+    )
     return {"message": "Payout UPI profile saved securely."}
 
 
