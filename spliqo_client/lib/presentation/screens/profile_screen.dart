@@ -11,8 +11,10 @@ import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
+import 'package:spliqo/core/theme/app_typography.dart';
 import 'package:spliqo/core/validation/auth_validators.dart';
 import 'package:spliqo/presentation/widgets/main_shell_scaffold.dart';
+import 'package:spliqo/presentation/widgets/spliqo_tab_header.dart';
 import 'package:spliqo/state/auth_provider.dart';
 import 'package:spliqo/state/payout_profile_provider.dart';
 
@@ -614,6 +616,41 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     }
   }
 
+  Future<void> _confirmSignOut() async {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final confirmed = await showGeneralDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: AppColors.scrimDark,
+      transitionDuration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      pageBuilder: (dialogContext, _, _) => const _ConfirmSignOutDialog(),
+      transitionBuilder: (dialogContext, animation, _, child) {
+        if (reduceMotion) {
+          return child;
+        }
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutBack,
+          reverseCurve: Curves.easeIn,
+        );
+        return FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.92, end: 1).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    );
+
+    if (confirmed == true && mounted) {
+      await ref.read(authNotifierProvider.notifier).signOut();
+    }
+  }
+
   void _showProfilePictureOptions() {
     final colors = AppSemanticColors.of(context);
     unawaited(
@@ -622,7 +659,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
         showDragHandle: true,
         backgroundColor: colors.surface,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.lg),
+          ),
         ),
         builder: (sheetCtx) => _ProfilePictureSheet(
           onReplace: () {
@@ -668,20 +707,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
         context.findAncestorWidgetOfExactType<MainShellScaffold>() != null;
 
     final scaffold = Scaffold(
-      appBar: AppBar(
-        title: const Text(AppStrings.profileTitle),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.md),
-            child: _SquareSignOutButton(
-              isDark: isDark,
-              isBusy: authState.isLoading,
-              onPressed: () {
-                unawaited(ref.read(authNotifierProvider.notifier).signOut());
-              },
-            ),
-          ),
-        ],
+      appBar: SpliqoTabHeader(
+        title: AppStrings.profileTitle,
+        subtitle: 'Account & UPI payouts',
+        trailing: _SquareSignOutButton(
+          isDark: isDark,
+          isBusy: authState.isLoading,
+          onPressed: () {
+            unawaited(_confirmSignOut());
+          },
+        ),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
@@ -1356,88 +1391,90 @@ class _ProfilePictureSheet extends StatelessWidget {
     final colors = AppSemanticColors.of(context);
 
     return SafeArea(
-      child: Center(
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.xs,
-              AppSpacing.lg,
-              AppSpacing.lg,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: const BoxDecoration(
-                        gradient: AppGradients.primaryAction,
-                        borderRadius: AppRadius.roundedMd,
+      child: SingleChildScrollView(
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.xs,
+                AppSpacing.lg,
+                AppSpacing.lg,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: const BoxDecoration(
+                          gradient: AppGradients.primaryAction,
+                          borderRadius: AppRadius.roundedMd,
+                        ),
+                        child: const Icon(
+                          Icons.photo_camera_rounded,
+                          color: AppColors.white,
+                          size: 22,
+                        ),
                       ),
-                      child: const Icon(
-                        Icons.photo_camera_rounded,
-                        color: AppColors.white,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.md - 4),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Profile picture',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
+                      const SizedBox(width: AppSpacing.md - 4),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Profile picture',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Choose how friends recognise you at the table.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.textSecondary,
+                            const SizedBox(height: 2),
+                            Text(
+                              'Choose how friends recognise you at the table.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.textSecondary,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md + 4),
-                _SheetActionTile(
-                  icon: Icons.add_photo_alternate_rounded,
-                  title: 'Replace profile picture',
-                  subtitle: 'Upload a new photo from your gallery',
-                  iconColor: colors.infoFg,
-                  iconBackground: colors.surface,
-                  tileBackground: colors.infoSoftBg,
-                  borderColor: colors.infoBorder,
-                  titleColor: colors.textPrimary,
-                  subtitleColor: colors.textSecondary,
-                  trailingColor: colors.infoFg,
-                  onTap: onReplace,
-                ),
-                const SizedBox(height: AppSpacing.sm + 4),
-                _SheetActionTile(
-                  icon: Icons.delete_outline_rounded,
-                  title: 'Remove profile picture',
-                  subtitle: 'Revert to your default Spliqo avatar',
-                  iconColor: colors.errorFg,
-                  iconBackground: colors.surface,
-                  tileBackground: colors.errorSoftBg,
-                  borderColor: colors.errorBorder,
-                  titleColor: colors.errorFg,
-                  subtitleColor: colors.textSecondary,
-                  trailingColor: colors.errorFg,
-                  onTap: onRemove,
-                ),
-              ],
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md + 4),
+                  _SheetActionTile(
+                    icon: Icons.add_photo_alternate_rounded,
+                    title: 'Replace profile picture',
+                    subtitle: 'Upload a new photo from your gallery',
+                    iconColor: colors.infoFg,
+                    iconBackground: colors.surface,
+                    tileBackground: colors.infoSoftBg,
+                    borderColor: colors.infoBorder,
+                    titleColor: colors.textPrimary,
+                    subtitleColor: colors.textSecondary,
+                    trailingColor: colors.infoFg,
+                    onTap: onReplace,
+                  ),
+                  const SizedBox(height: AppSpacing.sm + 4),
+                  _SheetActionTile(
+                    icon: Icons.delete_outline_rounded,
+                    title: 'Remove profile picture',
+                    subtitle: 'Revert to your default Spliqo avatar',
+                    iconColor: colors.errorFg,
+                    iconBackground: colors.surface,
+                    tileBackground: colors.errorSoftBg,
+                    borderColor: colors.errorBorder,
+                    titleColor: colors.errorFg,
+                    subtitleColor: colors.textSecondary,
+                    trailingColor: colors.errorFg,
+                    onTap: onRemove,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1547,10 +1584,7 @@ class _SheetActionTile extends StatelessWidget {
 }
 
 class _UnsavedChangesDialog extends StatelessWidget {
-  const new({
-    required this.hasUsernameChanges,
-    required this.hasPayoutChanges,
-  });
+  const new({required this.hasUsernameChanges, required this.hasPayoutChanges});
 
   final bool hasUsernameChanges;
   final bool hasPayoutChanges;
@@ -1642,9 +1676,7 @@ class _UnsavedChangesDialog extends StatelessWidget {
         ),
         ElevatedButton.icon(
           onPressed: () => Navigator.of(context).pop(_UnsavedExitAction.save),
-          style: ElevatedButton.styleFrom(
-            minimumSize: const Size(48, 48),
-          ),
+          style: ElevatedButton.styleFrom(minimumSize: const Size(48, 48)),
           icon: const Icon(Icons.check_rounded, size: 18),
           label: const Text(AppStrings.saveBeforeLeavingCTA),
         ),
@@ -1654,11 +1686,7 @@ class _UnsavedChangesDialog extends StatelessWidget {
 }
 
 class _UnsavedItemRow extends StatelessWidget {
-  const new({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
+  const new({required this.icon, required this.label, required this.color});
 
   final IconData icon;
   final String label;
@@ -1753,9 +1781,7 @@ class _ConfirmChangesDialog extends StatelessWidget {
         ),
         ElevatedButton.icon(
           onPressed: () => Navigator.of(context).pop(true),
-          style: ElevatedButton.styleFrom(
-            minimumSize: const Size(48, 48),
-          ),
+          style: ElevatedButton.styleFrom(minimumSize: const Size(48, 48)),
           icon: const Icon(Icons.check_rounded, size: 18),
           label: const Text(AppStrings.confirmSaveCTA),
         ),
@@ -1773,7 +1799,12 @@ class _ChangeSummaryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
-    final (IconData icon, Color fg, Color bg, Color border) = switch (change.kind) {
+    final (
+      IconData icon,
+      Color fg,
+      Color bg,
+      Color border,
+    ) = switch (change.kind) {
       _ChangeKind.added => (
         Icons.add_circle_rounded,
         colors.successFg,
@@ -2377,6 +2408,105 @@ class _GradientSaveButtonState extends State<_GradientSaveButton> {
                           ),
                   ),
                 ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ConfirmSignOutDialog extends StatelessWidget {
+  const new();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          child: Material(
+            color: colors.surface,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+              side: BorderSide(color: colors.border, width: 1.5),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: colors.errorSoftBg,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: colors.errorBorder, width: 1.5),
+                    ),
+                    child: Icon(
+                      Icons.logout_rounded,
+                      size: 30,
+                      color: colors.errorFg,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    'Sign out of Spliqo?',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.headlineMedium.copyWith(
+                      color: colors.textPrimary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'You will need to sign in again to access your active splits and UPI payout settings.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colors.textSecondary,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            foregroundColor: colors.textPrimary,
+                            side: BorderSide(
+                              color: colors.borderStrong,
+                              width: 1.4,
+                            ),
+                          ),
+                          onPressed: () => Navigator.of(context).pop(false),
+                          child: const Text('Cancel'),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm + 2),
+                      Expanded(
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            backgroundColor: AppColors.errorRedDeep,
+                            foregroundColor: AppColors.white,
+                          ),
+                          onPressed: () => Navigator.of(context).pop(true),
+                          child: const Text(AppStrings.signOutLabel),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),

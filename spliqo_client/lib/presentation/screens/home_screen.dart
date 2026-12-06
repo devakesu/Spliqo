@@ -6,9 +6,10 @@ import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
+import 'package:spliqo/core/theme/app_typography.dart';
 import 'package:spliqo/presentation/widgets/join_room_sheet.dart';
 
-/// Screen displaying current activity, active sessions, and quick actions.
+/// Home screen featuring the Spliqo brand intro, primary split actions, and active sessions.
 class HomeScreen extends StatelessWidget {
   const new({super.key});
 
@@ -16,219 +17,302 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            expandedHeight: 140,
-            floating: true,
-            pinned: true,
-            backgroundColor: Colors.transparent,
-            flexibleSpace: FlexibleSpaceBar(
-              titlePadding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.md,
-              ),
-              title: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Hero(
-                    tag: 'spliqo-brand-logo',
-                    child: ClipRRect(
-                      borderRadius: AppRadius.roundedSm,
-                      child: Image.asset(
-                        'assets/images/spliqo_logo.png',
-                        width: 32,
-                        height: 32,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.xs + 2),
-                  const Text(
-                    AppStrings.appName,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
-                      fontSize: 20,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+      body: SafeArea(
+        bottom: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md + 4,
+            AppSpacing.lg,
+            AppSpacing.md + 4,
+            108,
           ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Brand Logo + Stylish Intro
+              _buildBrandIntro(theme, colors, isDark),
+              const SizedBox(height: AppSpacing.lg + 4),
+
+              // Primary Action: Start a New Split
+              _buildPrimarySplitCard(
+                context,
+                isDark: isDark,
+                onTap: () => context.push(AppRoutes.create),
+              ),
+              const SizedBox(height: AppSpacing.sm + 4),
+
+              // Secondary Action: Join with Code
+              _buildJoinCodeCard(
+                context,
+                colors: colors,
+                isDark: isDark,
+                onTap: () => JoinRoomSheet.show(context),
+              ),
+              const SizedBox(height: AppSpacing.xl),
+
+              // Active Sessions Section Header
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  // Hero Welcome Banner
-                  _buildHeroCard(context),
-                  const SizedBox(height: AppSpacing.lg),
-
-                  // Quick Action Cards
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildActionCard(
-                          context,
-                          title: AppStrings.startNewSplitCTA,
-                          subtitle: 'Camera or receipt scan',
-                          icon: Icons.camera_alt_rounded,
-                          gradient: AppGradients.primaryAction,
-                          onTap: () => context.push(AppRoutes.create),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: _buildActionCard(
-                          context,
-                          title: AppStrings.joinWithCodeCTA,
-                          subtitle: 'Enter 6-char table code',
-                          icon: Icons.group_add_rounded,
-                          gradient: AppGradients.secondaryOcean,
-                          onTap: () => JoinRoomSheet.show(context),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-
-                  // Active Sessions Section Header
                   Text(
                     AppStrings.activeSessionsTitle,
                     style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.2,
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-
-                  // Empty State Card
-                  _buildEmptyStateCard(theme, colors),
-
-                  // Bottom padding to avoid overlapping the floating navbar
-                  const SizedBox(height: 100),
+                  Text(
+                    '0 live',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: colors.textMuted,
+                    ),
+                  ),
                 ],
               ),
-            ),
+              const SizedBox(height: AppSpacing.sm + 2),
+
+              // Empty State Card
+              _buildEmptyStateCard(theme, colors),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildHeroCard(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        gradient: AppGradients.primaryAction,
-        borderRadius: AppRadius.roundedXl,
-        boxShadow: isDark ? null : AppShadows.floatingSurface,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm,
-              vertical: AppSpacing.xs,
-            ),
-            decoration: BoxDecoration(
-              color: AppColors.white.withValues(alpha: 0.2),
-              borderRadius: AppRadius.roundedFull,
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.receipt_long_rounded,
-                  color: AppColors.white,
-                  size: 14,
+  Widget _buildBrandIntro(
+    ThemeData theme,
+    AppSemanticColors colors,
+    bool isDark,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Hero(
+              tag: 'spliqo-brand-logo',
+              child: Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  borderRadius: AppRadius.roundedLg,
+                  border: Border.all(color: colors.border, width: 1.5),
+                  boxShadow: isDark ? null : AppShadows.floatingSurface,
                 ),
-                SizedBox(width: AppSpacing.xs),
-                Text(
-                  'Itemized UPI Split',
-                  style: TextStyle(
+                child: ClipRRect(
+                  borderRadius: AppRadius.roundedLg,
+                  child: Image.asset(
+                    'assets/images/spliqo_logo.png',
+                    width: 72,
+                    height: 72,
+                    fit: BoxFit.cover,
+                    semanticLabel: AppStrings.appName,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    AppStrings.appName,
+                    style: AppTypography.displayLarge.copyWith(
+                      fontSize: 30,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.9,
+                      height: 1.05,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    AppStrings.appTagline,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3,
+                      color: colors.primaryFg,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        Text(
+          'Split every table bill,\ndown to the paisa.',
+          style: AppTypography.headlineLarge.copyWith(
+            fontSize: 26,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.6,
+            height: 1.18,
+            color: colors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs + 2),
+        Text(
+          'Snap the receipt, let friends claim only what they ordered, and settle directly via UPI.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: colors.textSecondary,
+            height: 1.45,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPrimarySplitCard(
+    BuildContext context, {
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      borderRadius: AppRadius.roundedLg,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: AppGradients.primaryAction,
+          borderRadius: AppRadius.roundedLg,
+          boxShadow: isDark ? null : AppShadows.floatingSurface,
+        ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: AppRadius.roundedLg,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md + 4),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: AppColors.white.withValues(alpha: 0.18),
+                    borderRadius: AppRadius.roundedMd,
+                  ),
+                  child: const Icon(
+                    Icons.camera_alt_rounded,
                     color: AppColors.white,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 11,
+                    size: 24,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        AppStrings.startNewSplitCTA,
+                        style: TextStyle(
+                          color: AppColors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Scan a receipt or add items manually',
+                        style: TextStyle(
+                          color: AppColors.white.withValues(alpha: 0.9),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: AppColors.white.withValues(alpha: 0.18),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.arrow_forward_rounded,
+                    color: AppColors.white,
+                    size: 18,
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
-          const Text(
-            'Dining with friends?',
-            style: TextStyle(
-              color: AppColors.white,
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.3,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Claim only what you consumed. Zero math, real-time shares, exact paise precision.',
-            style: TextStyle(
-              color: AppColors.white.withValues(alpha: 0.92),
-              fontSize: 13,
-              height: 1.4,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildActionCard(
+  Widget _buildJoinCodeCard(
     BuildContext context, {
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required LinearGradient gradient,
+    required AppSemanticColors colors,
+    required bool isDark,
     required VoidCallback onTap,
   }) {
-    final colors = AppSemanticColors.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: AppRadius.roundedLg,
-          border: Border.all(color: colors.border),
-          boxShadow: isDark ? null : AppShadows.softCard,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                gradient: gradient,
-                borderRadius: AppRadius.roundedMd,
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.roundedLg,
+        side: BorderSide(color: colors.border, width: 1.2),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppRadius.roundedLg,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: const BoxDecoration(
+                  gradient: AppGradients.secondaryOcean,
+                  borderRadius: AppRadius.roundedMd,
+                ),
+                child: const Icon(
+                  Icons.group_add_rounded,
+                  color: AppColors.white,
+                  size: 22,
+                ),
               ),
-              child: Icon(icon, color: AppColors.white, size: 20),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              title,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              style: TextStyle(color: colors.textSecondary, fontSize: 11),
-            ),
-          ],
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppStrings.joinWithCodeCTA,
+                      style: TextStyle(
+                        color: colors.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Enter a 6-character table code',
+                      style: TextStyle(
+                        color: colors.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: colors.textMuted,
+                size: 22,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -248,16 +332,25 @@ class HomeScreen extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Icon(
-            Icons.receipt_long_outlined,
-            size: 48,
-            color: colors.primaryFg.withValues(alpha: 0.6),
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: colors.primarySoftBg,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.receipt_long_outlined,
+              size: 28,
+              color: colors.primaryFg,
+            ),
           ),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.md),
           Text(
             AppStrings.noActiveSessions,
             style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
+              color: colors.textPrimary,
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -266,6 +359,7 @@ class HomeScreen extends StatelessWidget {
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.textSecondary,
+              height: 1.4,
             ),
           ),
         ],

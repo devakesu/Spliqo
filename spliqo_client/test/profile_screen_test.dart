@@ -121,11 +121,32 @@ void main() {
           find.descendant(of: find.byType(AppBar), matching: signOutFinder),
           findsOneWidget,
         );
+        expect(
+          find.descendant(
+            of: find.byType(AppBar),
+            matching: find.byType(Image),
+          ),
+          findsOneWidget,
+        );
         final signOutBox = tester.getSize(signOutFinder);
         expect(signOutBox.width, greaterThanOrEqualTo(48));
         expect(signOutBox.height, greaterThanOrEqualTo(48));
 
         await tester.tap(signOutFinder);
+        await tester.pumpAndSettle();
+        expect(find.text('Sign out of Spliqo?'), findsOneWidget);
+        expect(fakeAuthRepo.signedOut, isFalse);
+
+        await tester.tap(find.widgetWithText(OutlinedButton, 'Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.text('Sign out of Spliqo?'), findsNothing);
+        expect(fakeAuthRepo.signedOut, isFalse);
+
+        await tester.tap(signOutFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(ElevatedButton, AppStrings.signOutLabel),
+        );
         await tester.pumpAndSettle();
         expect(fakeAuthRepo.signedOut, isTrue);
 
