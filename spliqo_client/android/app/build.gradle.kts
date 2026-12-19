@@ -1,8 +1,18 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// SECURITY: Android signing credentials are injected strictly via environment variables
+// from Infisical (/ci) into RAM (/dev/shm) by spliqo_client/tool/flutter_infisical.sh or CI.
+// Never load key.properties or fall back to an on-disk debug keystore.
+val envKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val envStorePassword = System.getenv("ANDROID_STORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val envKeyAlias = System.getenv("ANDROID_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val envKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "com.devakesu.apps.spliqo"
@@ -29,12 +39,52 @@ android {
         versionName = flutter.versionName
     }
 
-    buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+    signingConfigs {
+        if (
+            envKeystorePath != null &&
+            envStorePassword != null &&
+            envKeyAlias != null &&
+            envKeyPassword != null
+        ) {
+            create("infisical") {
+                val ksFile = File(envKeystorePath)
+                if (!ksFile.isFile) {
+                    throw GradleException(
+                        "ANDROID_KEYSTORE_PATH does not point to an existing file: $envKeystorePath",
+                    )
+                }
+                storeFile = ksFile
+                storePassword = envStorePassword
+                keyAlias = envKeyAlias
+                keyPassword = envKeyPassword
+            }
         }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig = signingConfigs.findByName("infisical")
+        }
+        release {
+            signingConfig = signingConfigs.findByName("infisical")
+        }
+    }
+}
+
+gradle.taskGraph.whenReady {
+    val needsSigning =
+        allTasks.any { task ->
+            task.project == project &&
+                (task.name.startsWith("package") ||
+                    task.name.startsWith("validateSigning") ||
+                    task.name.startsWith("sign"))
+        }
+    if (needsSigning && android.signingConfigs.findByName("infisical") == null) {
+        throw GradleException(
+            "Missing Android signing environment variables " +
+                "(ANDROID_KEYSTORE_PATH, ANDROID_STORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). " +
+                "Run via spliqo_client/tool/flutter_infisical.sh so Infisical (/ci) keys are loaded into /dev/shm.",
+        )
     }
 }
 
