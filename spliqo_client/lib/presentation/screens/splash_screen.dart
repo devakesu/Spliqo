@@ -174,133 +174,135 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     return Scaffold(
       backgroundColor: colors.canvas,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-          child: Column(
-            children: [
-              const Spacer(flex: 5),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+            child: Column(
+              children: [
+                const Spacer(flex: 5),
 
-              // Emblem with ripple ring
-              AnimatedBuilder(
-                animation: _controller,
-                builder: (context, child) {
-                  return Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Opacity(
-                        opacity: _ringOpacity.value,
-                        child: Transform.scale(
-                          scale: _ringScale.value,
-                          child: Container(
-                            width: 124,
-                            height: 124,
-                            decoration: BoxDecoration(
-                              borderRadius: AppRadius.roundedCrystal,
-                              border: Border.all(
-                                color: isDark
-                                    ? AppColors.brandPrimaryLight
-                                    : AppColors.brandPrimary,
-                                width: 2,
+                // Emblem with ripple ring
+                AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, child) {
+                    return Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Opacity(
+                          opacity: _ringOpacity.value,
+                          child: Transform.scale(
+                            scale: _ringScale.value,
+                            child: Container(
+                              width: 124,
+                              height: 124,
+                              decoration: BoxDecoration(
+                                borderRadius: AppRadius.roundedCrystal,
+                                border: Border.all(
+                                  color: isDark
+                                      ? AppColors.brandPrimaryLight
+                                      : AppColors.brandPrimary,
+                                  width: 2,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                      Opacity(
-                        opacity: _logoOpacity.value,
-                        child: Transform.scale(
-                          scale: _logoScale.value,
-                          child: child,
+                        Opacity(
+                          opacity: _logoOpacity.value,
+                          child: Transform.scale(
+                            scale: _logoScale.value,
+                            child: child,
+                          ),
                         ),
+                      ],
+                    );
+                  },
+                  child: Hero(
+                    tag: 'spliqo-brand-logo',
+                    child: Container(
+                      width: 120,
+                      height: 120,
+                      decoration: BoxDecoration(
+                        borderRadius: AppRadius.roundedCrystal,
+                        border: Border.all(color: colors.border),
+                        boxShadow: isDark ? null : AppShadows.floatingSurface,
                       ),
-                    ],
-                  );
-                },
-                child: Hero(
-                  tag: 'spliqo-brand-logo',
-                  child: Container(
-                    width: 120,
-                    height: 120,
-                    decoration: BoxDecoration(
-                      borderRadius: AppRadius.roundedCrystal,
-                      border: Border.all(color: colors.border),
-                      boxShadow: isDark ? null : AppShadows.floatingSurface,
-                    ),
-                    child: ClipRRect(
-                      borderRadius: AppRadius.roundedCrystal,
-                      child: Image.asset(
-                        'assets/images/spliqo_logo.png',
-                        fit: BoxFit.cover,
-                        semanticLabel: AppStrings.appName,
+                      child: ClipRRect(
+                        borderRadius: AppRadius.roundedCrystal,
+                        child: Image.asset(
+                          'assets/images/spliqo_logo.png',
+                          fit: BoxFit.cover,
+                          semanticLabel: AppStrings.appName,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
 
-              const SizedBox(height: AppSpacing.lg),
+                const SizedBox(height: AppSpacing.lg),
 
-              // Wordmark and tagline
-              SlideTransition(
-                position: _textSlide,
-                child: FadeTransition(
-                  opacity: _textOpacity,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        AppStrings.appName,
-                        style: AppTypography.displayLarge.copyWith(
-                          color: colors.textPrimary,
-                          fontSize: 34,
-                          letterSpacing: -0.8,
+                // Wordmark and tagline
+                SlideTransition(
+                  position: _textSlide,
+                  child: FadeTransition(
+                    opacity: _textOpacity,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          AppStrings.appName,
+                          style: AppTypography.displayLarge.copyWith(
+                            color: colors.textPrimary,
+                            fontSize: 34,
+                            letterSpacing: -0.8,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        AppStrings.appTagline,
-                        textAlign: TextAlign.center,
-                        style: AppTypography.bodyMedium.copyWith(
-                          color: colors.textSecondary,
-                          fontWeight: FontWeight.w500,
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          AppStrings.appTagline,
+                          textAlign: TextAlign.center,
+                          style: AppTypography.bodyMedium.copyWith(
+                            color: colors.textSecondary,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
 
-              const Spacer(flex: 5),
+                const Spacer(flex: 5),
 
-              // Minimal loading progress indicator
-              AnimatedBuilder(
-                animation: _progressValue,
-                builder: (context, _) {
-                  return Container(
-                    width: 132,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: colors.surfaceVariant,
-                      borderRadius: AppRadius.roundedFull,
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: FractionallySizedBox(
-                        widthFactor: _progressValue.value.clamp(0.06, 1.0),
-                        child: Container(
-                          decoration: const BoxDecoration(
-                            gradient: AppGradients.primaryAction,
-                            borderRadius: AppRadius.roundedFull,
+                // Minimal loading progress indicator
+                AnimatedBuilder(
+                  animation: _progressValue,
+                  builder: (context, _) {
+                    return Container(
+                      width: 132,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: colors.surfaceVariant,
+                        borderRadius: AppRadius.roundedFull,
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: _progressValue.value.clamp(0.06, 1.0),
+                          child: Container(
+                            decoration: const BoxDecoration(
+                              gradient: AppGradients.primaryAction,
+                              borderRadius: AppRadius.roundedFull,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: AppSpacing.xl),
-            ],
+                    );
+                  },
+                ),
+                const SizedBox(height: AppSpacing.xl),
+              ],
+            ),
           ),
         ),
       ),

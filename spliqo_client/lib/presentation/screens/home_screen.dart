@@ -22,7 +22,11 @@ import 'package:spliqo/state/session_providers.dart';
 /// Home screen featuring the Spliqo brand intro, primary split actions,
 /// host-only draft splits, and active sessions.
 class HomeScreen extends ConsumerStatefulWidget {
-  const new({super.key});
+  const new({this.initialJoinCode, super.key});
+
+  /// Optional join code passed from a `devakesu-spliqo://join/<code>` deep link.
+  /// Non-null empty string opens the Join Split sheet with no prefilled code.
+  final String? initialJoinCode;
 
   @override
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
@@ -30,6 +34,42 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   String? _resumingDraftId;
+  String? _lastHandledJoinParam;
+
+  @override
+  void initState() {
+    super.initState();
+    _maybeOpenJoinSheetFromDeepLink(widget.initialJoinCode);
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialJoinCode != oldWidget.initialJoinCode) {
+      _maybeOpenJoinSheetFromDeepLink(widget.initialJoinCode);
+    }
+  }
+
+  void _maybeOpenJoinSheetFromDeepLink(String? rawJoin) {
+    if (rawJoin == null) {
+      _lastHandledJoinParam = null;
+      return;
+    }
+    if (_lastHandledJoinParam == rawJoin) {
+      return;
+    }
+    _lastHandledJoinParam = rawJoin;
+    final token = rawJoin.trim().isEmpty ? null : rawJoin.trim();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      if (GoRouter.maybeOf(context) != null) {
+        context.go(AppRoutes.home);
+      }
+      unawaited(JoinRoomSheet.show(context, initialToken: token));
+    });
+  }
 
   Future<void> _pushFoodBill(FoodBillRouteArgs args) async {
     if (GoRouter.maybeOf(context) != null) {

@@ -56,115 +56,156 @@ void main() {
       fakeApiClient = FakeApiClient();
     });
 
-    testWidgets('JoinScreen renders deep link invitation view when token provided',
-        (tester) async {
+    testWidgets(
+      'JoinScreen renders deep link invitation view when token provided',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              secureStorageServiceProvider.overrideWithValue(
+                secureStorageService,
+              ),
+              apiClientProvider.overrideWithValue(fakeApiClient),
+              sessionRoomProvider(
+                'sess-joined-456',
+              ).overrideWith(() => FakeSessionRoomNotifier('sess-joined-456')),
+            ],
+            child: const MaterialApp(home: JoinScreen(initialToken: 'SPL7X2')),
+          ),
+        );
+
+        expect(find.text("You're Invited to a Split!"), findsOneWidget);
+        expect(find.text('Invite Code: SPL7X2'), findsOneWidget);
+        expect(find.text('Accept & Join Split'), findsOneWidget);
+
+        await tester.enterText(
+          find.widgetWithText(TextField, 'e.g. Alex'),
+          'Priya Guest',
+        );
+
+        await tester.tap(find.text('Accept & Join Split'));
+        await tester.pump();
+
+        expect(fakeApiClient.lastPath, equals('/sessions/join'));
+        expect(fakeApiClient.lastBody?['invite_token'], equals('SPL7X2'));
+        expect(fakeApiClient.lastBody?['display_name'], equals('Priya Guest'));
+
+        final savedName = await secureStorageService.getUserDisplayName();
+        expect(savedName, equals('Priya Guest'));
+      },
+    );
+
+    testWidgets('JoinScreen standard mode validates empty code and name', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            secureStorageServiceProvider
-                .overrideWithValue(secureStorageService),
-            apiClientProvider.overrideWithValue(fakeApiClient),
-            sessionRoomProvider('sess-joined-456').overrideWith(
-              () => FakeSessionRoomNotifier('sess-joined-456'),
+            secureStorageServiceProvider.overrideWithValue(
+              secureStorageService,
             ),
+            apiClientProvider.overrideWithValue(fakeApiClient),
+            sessionRoomProvider('sess-joined-456')
+                .overrideWith(() => FakeSessionRoomNotifier('sess-joined-456')),
           ],
-          child: const MaterialApp(
-            home: JoinScreen(initialToken: 'SPL7X2'),
-          ),
+          child: const MaterialApp(home: JoinScreen()),
         ),
       );
 
-      // Verify deep-link title & invitation card
-      expect(find.text("You're Invited to Dinner!"), findsOneWidget);
-      expect(find.text('Room Code: SPL7X2'), findsOneWidget);
-      expect(find.text('Accept & Join Table'), findsOneWidget);
+      expect(find.text(AppStrings.joinTitle), findsNWidgets(2));
 
-      // Enter name
-      await tester.enterText(
-        find.widgetWithText(TextField, 'e.g. Alex'),
-        'Priya Guest',
-      );
-
-      // Tap Accept & Join
-      await tester.tap(find.text('Accept & Join Table'));
-      await tester.pump();
-
-      // Verify API was called with token and name
-      expect(fakeApiClient.lastPath, equals('/sessions/join'));
-      expect(fakeApiClient.lastBody?['invite_token'], equals('SPL7X2'));
-      expect(fakeApiClient.lastBody?['display_name'], equals('Priya Guest'));
-
-      // Verify name saved in KeyStore
-      final savedName = await secureStorageService.getUserDisplayName();
-      expect(savedName, equals('Priya Guest'));
-    });
-
-    testWidgets('JoinScreen standard mode validates empty code and name',
-        (tester) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            secureStorageServiceProvider
-                .overrideWithValue(secureStorageService),
-            apiClientProvider.overrideWithValue(fakeApiClient),
-            sessionRoomProvider('sess-joined-456').overrideWith(
-              () => FakeSessionRoomNotifier('sess-joined-456'),
-            ),
-          ],
-          child: const MaterialApp(
-            home: JoinScreen(),
-          ),
-        ),
-      );
-
-      expect(find.text(AppStrings.joinTitle), findsOneWidget);
-      expect(find.text('Join Dinner Table'), findsOneWidget);
-
-      // Tap join with empty fields
       await tester.tap(find.text(AppStrings.joinRoomCTA));
       await tester.pump();
 
-      // Error banner displayed
-      expect(
-        find.text('Please enter a valid room code.'),
-        findsOneWidget,
-      );
+      expect(find.text('Please enter a valid invite code.'), findsOneWidget);
     });
 
-    testWidgets('JoinRoomSheet prompts and submits join payload',
-        (tester) async {
+    testWidgets(
+      'JoinRoomSheet displays username badge without field and fills code on valid QR scan',
+      (tester) async {
+        await secureStorageService.saveUserDisplayName('deva.kesu');
+        void Function(String)? emitQr;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              secureStorageServiceProvider.overrideWithValue(
+                secureStorageService,
+              ),
+              apiClientProvider.overrideWithValue(fakeApiClient),
+              sessionRoomProvider(
+                'sess-joined-456',
+              ).overrideWith(() => FakeSessionRoomNotifier('sess-joined-456')),
+            ],
+            child: MaterialApp(
+              home: Scaffold(
+                body: JoinRoomSheet(
+                  scannerBuilder: (context, onRawValue) {
+                    emitQr = onRawValue;
+                    return const SizedBox.expand();
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // General split title, username shown as read-only badge (only 1 TextField for code).
+        expect(find.text(AppStrings.joinTitle), findsOneWidget);
+        expect(find.text('deva.kesu'), findsOneWidget);
+        expect(find.byType(TextField), findsOneWidget);
+        expect(find.textContaining('Dinner'), findsNothing);
+
+        // Scanning a non-Spliqo QR shows inline hint and does not fill the field.
+        emitQr!('https://evil.example/join/FAKE99');
+        await tester.pump();
+        expect(find.text(AppStrings.joinInvalidQrHint), findsOneWidget);
+        expect(find.text('FAKE99'), findsNothing);
+
+        // Scanning a valid Spliqo deep link fills the field with exact token casing.
+        const token = 'AbCdEfGhIjKlMnOpQrStUvWx123456_-';
+        emitQr!('devakesu-spliqo://join/$token');
+        await tester.pump();
+
+        expect(find.text(token), findsOneWidget);
+        expect(find.text(AppStrings.joinQrFilledTitle), findsOneWidget);
+        expect(find.text(AppStrings.joinScanAgainCTA), findsOneWidget);
+
+        await tester.tap(find.text(AppStrings.joinRoomCTA));
+        await tester.pump();
+
+        expect(fakeApiClient.lastPath, equals('/sessions/join'));
+        expect(fakeApiClient.lastBody?['invite_token'], equals(token));
+        expect(fakeApiClient.lastBody?['display_name'], equals('deva.kesu'));
+      },
+    );
+
+    testWidgets('JoinRoomSheet shows error when username is missing', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            secureStorageServiceProvider
-                .overrideWithValue(secureStorageService),
-            apiClientProvider.overrideWithValue(fakeApiClient),
-            sessionRoomProvider('sess-joined-456').overrideWith(
-              () => FakeSessionRoomNotifier('sess-joined-456'),
+            secureStorageServiceProvider.overrideWithValue(
+              secureStorageService,
             ),
+            apiClientProvider.overrideWithValue(fakeApiClient),
           ],
           child: const MaterialApp(
-            home: Scaffold(
-              body: JoinRoomSheet(initialToken: 'ROOM99'),
-            ),
+            home: Scaffold(body: JoinRoomSheet(initialToken: 'ROOM99')),
           ),
         ),
       );
+      await tester.pumpAndSettle();
 
-      expect(find.text('Join Dinner Split'), findsOneWidget);
-      expect(find.text('ROOM99'), findsOneWidget);
-
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Your name at table'),
-        'Alex Dining',
-      );
-
-      await tester.tap(find.text('Join Room'));
+      await tester.tap(find.text(AppStrings.joinRoomCTA));
       await tester.pump();
 
-      expect(fakeApiClient.lastPath, equals('/sessions/join'));
-      expect(fakeApiClient.lastBody?['invite_token'], equals('ROOM99'));
-      expect(fakeApiClient.lastBody?['display_name'], equals('Alex Dining'));
+      expect(
+        find.text('Set your username in Profile before joining a split.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('NamePromptSheet saves user display name', (tester) async {
@@ -173,8 +214,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            secureStorageServiceProvider
-                .overrideWithValue(secureStorageService),
+            secureStorageServiceProvider.overrideWithValue(
+              secureStorageService,
+            ),
           ],
           child: MaterialApp(
             home: Scaffold(
@@ -198,19 +240,13 @@ void main() {
 
       expect(find.text('What should we call you?'), findsOneWidget);
 
-      await tester.enterText(
-        find.byType(TextField),
-        'Kavya',
-      );
+      await tester.enterText(find.byType(TextField), 'Kavya');
 
       await tester.tap(find.text('Continue to Table'));
       await tester.pumpAndSettle();
 
       expect(returnedName, equals('Kavya'));
-      expect(
-        await secureStorageService.getUserDisplayName(),
-        equals('Kavya'),
-      );
+      expect(await secureStorageService.getUserDisplayName(), equals('Kavya'));
     });
   });
 }

@@ -10,6 +10,7 @@ import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
+import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/state/auth_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
@@ -52,11 +53,11 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
   }
 
   Future<void> _handleJoin() async {
-    final code = _codeController.text.trim().toUpperCase();
+    final code = SpliqoInviteLink.normalizeForSubmit(_codeController.text);
     final name = _nameController.text.trim();
 
-    if (code.isEmpty) {
-      setState(() => _errorMessage = 'Please enter a valid room code.');
+    if (code == null) {
+      setState(() => _errorMessage = 'Please enter a valid invite code.');
       return;
     }
     if (name.isEmpty) {
@@ -108,7 +109,7 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isDeepLink ? 'Dinner Invitation' : AppStrings.joinTitle),
+        title: Text(_isDeepLink ? 'Split Invitation' : AppStrings.joinTitle),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.lg),
@@ -128,7 +129,7 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
                 child: Center(
                   child: Icon(
                     _isDeepLink
-                        ? Icons.restaurant_rounded
+                        ? Icons.group_add_rounded
                         : Icons.connect_without_contact_rounded,
                     color: AppColors.white,
                     size: 38,
@@ -138,7 +139,7 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
-              _isDeepLink ? "You're Invited to Dinner!" : 'Join Dinner Table',
+              _isDeepLink ? "You're Invited to a Split!" : 'Join a Split',
               textAlign: TextAlign.center,
               style: theme.textTheme.headlineMedium?.copyWith(
                 fontWeight: FontWeight.w800,
@@ -147,8 +148,8 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
             const SizedBox(height: AppSpacing.xs),
             Text(
               _isDeepLink
-                  ? 'Accept the invitation to claim what you consume in real-time.'
-                  : 'Enter the 6-character room code from your host or scan table QR.',
+                  ? 'Accept the invitation to claim your share in real-time.'
+                  : 'Enter the invite code from your host or scan the Spliqo QR code.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colors.textSecondary,
@@ -171,7 +172,7 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
                     Icon(Icons.key_rounded, color: colors.primaryFg, size: 20),
                     const SizedBox(width: AppSpacing.sm),
                     Text(
-                      'Room Code: ${_codeController.text}',
+                      'Invite Code: ${_codeController.text}',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
@@ -185,7 +186,7 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
               const SizedBox(height: AppSpacing.lg),
             ] else ...[
               Text(
-                'Room Code',
+                AppStrings.joinCodeLabel,
                 style: theme.textTheme.labelMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -193,24 +194,16 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
               const SizedBox(height: AppSpacing.xs),
               TextField(
                 controller: _codeController,
-                textCapitalization: TextCapitalization.characters,
-                inputFormatters: [LengthLimitingTextInputFormatter(16)],
-                decoration: InputDecoration(
-                  hintText: 'e.g. SPL7X2',
-                  prefixIcon: const Icon(Icons.tag_rounded),
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.qr_code_scanner_rounded),
-                    tooltip: 'Scan QR Code',
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Camera QR scanner ready for dining table QR codes.',
-                          ),
-                        ),
-                      );
-                    },
+                autocorrect: false,
+                enableSuggestions: false,
+                inputFormatters: [
+                  LengthLimitingTextInputFormatter(
+                    SpliqoInviteLink.maxCodeLength,
                   ),
+                ],
+                decoration: const InputDecoration(
+                  hintText: AppStrings.joinCodeHint,
+                  prefixIcon: Icon(Icons.tag_rounded),
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
@@ -218,7 +211,7 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
 
             // Display Name Input
             Text(
-              'Your Name at Table',
+              'Your Display Name',
               style: theme.textTheme.labelMedium?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
@@ -272,7 +265,7 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
                     )
                   : Text(
                       _isDeepLink
-                          ? 'Accept & Join Table'
+                          ? 'Accept & Join Split'
                           : AppStrings.joinRoomCTA,
                       style: const TextStyle(
                         fontSize: 16,

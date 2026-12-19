@@ -1262,26 +1262,100 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
     }
     FocusManager.instance.primaryFocus?.unfocus();
 
+    final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text(AppStrings.foodBillDeleteTitle),
-        content: const Text(AppStrings.foodBillDeleteMessage),
-        actions: [
-          TextButton(
-            key: const ValueKey('food_bill_cancel_delete_btn'),
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text(AppStrings.foodBillCancelCTA),
-          ),
-          ElevatedButton(
-            key: const ValueKey('food_bill_confirm_delete_btn'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: colors.errorFg,
-              foregroundColor: AppColors.white,
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.roundedXl,
+          side: BorderSide(color: colors.border),
+        ),
+        titlePadding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.sm,
+        ),
+        contentPadding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          0,
+          AppSpacing.lg,
+          AppSpacing.lg,
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          0,
+          AppSpacing.lg,
+          AppSpacing.lg,
+        ),
+        title: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: colors.errorSoftBg,
+                borderRadius: AppRadius.roundedSm,
+                border: Border.all(color: colors.errorBorder),
+              ),
+              child: Icon(
+                Icons.delete_outline_rounded,
+                color: colors.errorFg,
+                size: 20,
+              ),
             ),
-            child: const Text(AppStrings.foodBillDeleteConfirmCTA),
+            const SizedBox(width: AppSpacing.sm + 4),
+            Expanded(
+              child: Text(
+                AppStrings.foodBillDeleteTitle,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: colors.textPrimary,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          AppStrings.foodBillDeleteMessage,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: colors.textSecondary,
+            height: 1.4,
+          ),
+        ),
+        actions: [
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  key: const ValueKey('food_bill_cancel_delete_btn'),
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(46),
+                    foregroundColor: colors.textPrimary,
+                    side: BorderSide(color: colors.borderStrong),
+                  ),
+                  child: const Text(AppStrings.foodBillCancelCTA),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm + 2),
+              Expanded(
+                child: ElevatedButton.icon(
+                  key: const ValueKey('food_bill_confirm_delete_btn'),
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(46),
+                    backgroundColor: colors.errorFg,
+                    foregroundColor: AppColors.white,
+                  ),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                  label: const Text(AppStrings.foodBillDeleteConfirmCTA),
+                ),
+              ),
+            ],
           ),
         ],
       ),

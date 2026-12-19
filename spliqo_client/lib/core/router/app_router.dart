@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/router/route_paths.dart';
+import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/activity_screen.dart';
@@ -57,6 +58,25 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
           return AppRoutes.signup;
         }
         return AppRoutes.home;
+      }
+
+      // Handle Spliqo invite deep links (devakesu-spliqo://join/<code>)
+      // SECURITY: Deep links only prefill the join sheet; joining requires auth + server check.
+      if (SpliqoInviteLink.isJoinDeepLink(state.uri)) {
+        final code = SpliqoInviteLink.extractCodeFromUri(state.uri);
+        final target = code != null
+            ? '${AppRoutes.home}?join=${Uri.encodeQueryComponent(code)}'
+            : '${AppRoutes.home}?join=';
+        if (!authState.isAuthenticated) {
+          return '${AppRoutes.login}?next=${Uri.encodeComponent(target)}';
+        }
+        if (authState.needsPasswordReset) {
+          return AppRoutes.verifyOtp;
+        }
+        if (authState.needsProfileCompletion) {
+          return '${AppRoutes.signup}?next=${Uri.encodeComponent(target)}';
+        }
+        return target;
       }
 
       // Keep splash visible until its minimum animation finishes.
@@ -178,7 +198,14 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.home,
-                builder: (context, state) => const HomeScreen(),
+                builder: (context, state) {
+                  final hasJoin = state.uri.queryParameters.containsKey('join');
+                  return HomeScreen(
+                    initialJoinCode: hasJoin
+                        ? (state.uri.queryParameters['join'] ?? '')
+                        : null,
+                  );
+                },
               ),
             ],
           ),

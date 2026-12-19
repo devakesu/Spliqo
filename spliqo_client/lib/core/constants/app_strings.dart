@@ -219,11 +219,19 @@ abstract final class AppStrings {
   static const String discardChangesCTA = 'Discard';
   static const String saveBeforeLeavingCTA = 'Yes, save';
 
-  // Join Screen
+  // Join Screen & Sheet
   static const String joinTitle = 'Join a Split';
-  static const String enterRoomCodePlaceholder = 'Enter 6-character room code';
-  static const String displayNamePlaceholder = 'Your Name at Table';
-  static const String joinRoomCTA = 'Join Room';
+  static const String joinSheetSubtitle =
+      "Scan a Spliqo QR code or enter your host's invite code.";
+  static const String joinScannerHint = 'Point at a Spliqo QR code';
+  static const String joinInvalidQrHint = 'Not a Spliqo QR code';
+  static const String joinQrFilledTitle = 'Invite code filled';
+  static const String joinScanAgainCTA = 'Scan again';
+  static const String joinCodeLabel = 'Invite Code';
+  static const String joinCodeHint = 'e.g. SPL7X2 or paste invite link';
+  static const String enterRoomCodePlaceholder = 'Enter invite code';
+  static const String displayNamePlaceholder = 'Your Display Name';
+  static const String joinRoomCTA = 'Join Split';
 
   // Errors & Fallbacks
   static const String genericError = 'Something unexpected happened.';

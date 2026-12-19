@@ -6,8 +6,9 @@ import 'package:spliqo/presentation/screens/splash_screen.dart';
 
 void main() {
   group('SplashScreen Widget Tests', () {
-    testWidgets('renders logo, app name, tagline and invokes onFinished',
-        (tester) async {
+    testWidgets('renders logo, app name, tagline and invokes onFinished', (
+      tester,
+    ) async {
       var finished = false;
 
       await tester.pumpWidget(
@@ -27,6 +28,14 @@ void main() {
       expect(find.text(AppStrings.appTagline), findsOneWidget);
       expect(find.byType(Image), findsOneWidget);
 
+      final screenCenterX = tester.getCenter(find.byType(Scaffold)).dx;
+      expect(tester.getCenter(find.byType(Image)).dx, screenCenterX);
+      expect(tester.getCenter(find.text(AppStrings.appName)).dx, screenCenterX);
+      expect(
+        tester.getCenter(find.text(AppStrings.appTagline)).dx,
+        screenCenterX,
+      );
+
       await tester.pump(const Duration(milliseconds: 800));
       expect(finished, isFalse);
 
@@ -34,8 +43,9 @@ void main() {
       expect(finished, isTrue);
     });
 
-    testWidgets('respects reduced motion accessibility setting',
-        (tester) async {
+    testWidgets('respects reduced motion accessibility setting', (
+      tester,
+    ) async {
       var finished = false;
 
       await tester.pumpWidget(

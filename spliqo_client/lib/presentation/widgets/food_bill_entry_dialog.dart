@@ -209,9 +209,7 @@ class _FoodBillEntryDialogState extends State<FoodBillEntryDialog> {
                     icon: Icons.upload_file_rounded,
                     iconBg: colors.infoSoftBg,
                     iconFg: colors.infoFg,
-                    borderColor: _importExpanded
-                        ? colors.infoBorder
-                        : colors.border,
+                    borderColor: colors.infoBorder,
                     title: AppStrings.foodOptionImportTitle,
                     subtitle: AppStrings.foodOptionImportSubtitle,
                     trailing: AnimatedRotation(
@@ -257,7 +255,7 @@ class _FoodBillEntryDialogState extends State<FoodBillEntryDialog> {
                     icon: Icons.edit_note_rounded,
                     iconBg: colors.primarySoftBg,
                     iconFg: colors.primaryFg,
-                    borderColor: colors.border,
+                    borderColor: colors.primaryBorder,
                     title: AppStrings.foodOptionManualTitle,
                     subtitle: AppStrings.foodOptionManualSubtitle,
                     trailing: Icon(

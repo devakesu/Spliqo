@@ -3,21 +3,21 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
-import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
+import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
+import 'package:spliqo/presentation/widgets/spliqo_qr_code.dart';
 
-/// Modal bottom sheet presented to the host upon room activation,
-/// providing one-tap link sharing, native share sheet, and table QR code.
+/// Modal bottom sheet presented to the host upon session activation,
+/// providing one-tap link sharing, native share sheet, and branded Spliqo QR code.
 class InviteShareSheet extends StatelessWidget {
   const new({
     required this.sessionId,
     required this.roomCode,
-    this.sessionTitle = 'Dinner Table',
+    this.sessionTitle = 'Split Session',
     super.key,
   });
 
@@ -25,16 +25,28 @@ class InviteShareSheet extends StatelessWidget {
   final String roomCode;
   final String sessionTitle;
 
-  String get _inviteUrl => 'https://spliqo.app/join/$roomCode';
+  String get _inviteUrl {
+    final validCode = SpliqoInviteLink.extractCode(roomCode);
+    if (validCode != null) {
+      return SpliqoInviteLink.buildDeepLink(validCode);
+    }
+    return Uri(
+      scheme: SpliqoInviteLink.scheme,
+      host: SpliqoInviteLink.host,
+      pathSegments: [roomCode.trim()],
+    ).toString();
+  }
 
   static Future<void> show(
     BuildContext context, {
     required String sessionId,
     required String roomCode,
-    String sessionTitle = 'Dinner Table',
+    String sessionTitle = 'Split Session',
   }) {
     return showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => InviteShareSheet(
@@ -55,12 +67,11 @@ class InviteShareSheet extends StatelessWidget {
 
   Future<void> _shareInvite() async {
     final text =
-        'Join our dinner table "$sessionTitle" on Spliqo! '
-        'Claim what you consume in real-time.\n'
-        'Room code: $roomCode\n'
+        'Join our split "$sessionTitle" on Spliqo!\n'
+        'Code: $roomCode\n'
         'Link: $_inviteUrl';
     await SharePlus.instance.share(
-      ShareParams(text: text, subject: 'Spliqo Dinner Invite: $sessionTitle'),
+      ShareParams(text: text, subject: 'Spliqo Split Invite: $sessionTitle'),
     );
   }
 
@@ -82,12 +93,20 @@ class InviteShareSheet extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final bottomPadding = MediaQuery.paddingOf(context).bottom + AppSpacing.lg;
 
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.lg,
+        bottomPadding,
+      ),
       decoration: BoxDecoration(
-        color: theme.scaffoldBackgroundColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        color: colors.surface,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.xl),
+        ),
       ),
       child: SingleChildScrollView(
         child: Column(
@@ -109,7 +128,7 @@ class InviteShareSheet extends StatelessWidget {
 
             // Title & Subtitle
             Text(
-              'Invite Your Dining Friends',
+              'Invite Friends to Split',
               textAlign: TextAlign.center,
               style: theme.textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.w800,
@@ -117,7 +136,7 @@ class InviteShareSheet extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
-              'Friends can scan the QR code or enter the code to claim items.',
+              'Friends can scan this QR code with any camera or enter the code to join.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colors.textSecondary,
@@ -125,38 +144,29 @@ class InviteShareSheet extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.lg),
 
-            // Table QR Code Card
+            // Branded Spliqo QR Code Card
             Center(
               child: Container(
-                padding: const EdgeInsets.all(AppSpacing.md),
+                padding: const EdgeInsets.all(AppSpacing.sm + 4),
                 decoration: BoxDecoration(
-                  color: AppColors.white,
+                  color: colors.surface,
                   borderRadius: AppRadius.roundedLg,
                   boxShadow: isDark ? null : AppShadows.softCard,
-                  border: Border.all(color: colors.primaryBorder, width: 2),
+                  border: Border.all(color: colors.border),
                 ),
                 child: Column(
                   children: [
-                    QrImageView(
+                    SpliqoQrCode(
                       data: _inviteUrl,
-                      size: 180,
-                      backgroundColor: AppColors.white,
-                      eyeStyle: const QrEyeStyle(
-                        eyeShape: QrEyeShape.square,
-                        color: AppColors.qrInk,
-                      ),
-                      dataModuleStyle: const QrDataModuleStyle(
-                        dataModuleShape: QrDataModuleShape.square,
-                        color: AppColors.qrInk,
-                      ),
+                      size: 184,
+                      semanticsLabel: 'Spliqo QR code to join split $roomCode',
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    const Text(
-                      'Scan to join table',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondaryLight,
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'Scan to join split',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colors.textSecondary,
                       ),
                     ),
                   ],
@@ -165,7 +175,7 @@ class InviteShareSheet extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.lg),
 
-            // Room Code Display Card
+            // Invite Code Display Card
             Container(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.md,
@@ -181,24 +191,26 @@ class InviteShareSheet extends StatelessWidget {
                 children: [
                   Icon(Icons.tag_rounded, color: colors.primaryFg, size: 20),
                   const SizedBox(width: AppSpacing.xs),
-                  Text(
-                    'Room Code: $roomCode',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.5,
-                      color: colors.primaryFg,
+                  Flexible(
+                    child: Text(
+                      'Code: $roomCode',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.5,
+                        color: colors.primaryFg,
+                      ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   IconButton(
                     icon: const Icon(Icons.copy_rounded, size: 18),
                     color: colors.primaryFg,
-                    tooltip: 'Copy Room Code',
+                    tooltip: 'Copy Invite Code',
                     onPressed: () => _copyToClipboard(
                       context,
                       roomCode,
-                      'Room code copied to clipboard!',
+                      'Invite code copied to clipboard!',
                     ),
                   ),
                 ],
@@ -223,7 +235,7 @@ class InviteShareSheet extends StatelessWidget {
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: _shareInvite,
+                    onPressed: () => unawaited(_shareInvite()),
                     icon: const Icon(Icons.share_rounded),
                     label: const Text('Share'),
                   ),
@@ -232,13 +244,13 @@ class InviteShareSheet extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.lg),
 
-            // Go to Table Button
+            // Go to Session Button
             ElevatedButton(
               onPressed: () => _enterRoom(context),
               style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                minimumSize: const Size.fromHeight(52),
               ),
-              child: const Text('Enter Live Room'),
+              child: const Text('Enter Live Split'),
             ),
           ],
         ),

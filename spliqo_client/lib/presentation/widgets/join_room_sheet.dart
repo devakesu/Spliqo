@@ -4,24 +4,44 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
+import 'package:spliqo/core/errors/failures.dart';
 import 'package:spliqo/core/router/route_paths.dart';
+import 'package:spliqo/core/storage/secure_storage_service.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
+import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/state/auth_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
 
-/// Modal bottom sheet allowing users to quickly join a dining session using a 6-char code.
+/// Builder override used in tests to simulate QR scans without a camera plugin.
+typedef JoinQrScannerBuilder = Widget Function(
+  BuildContext context,
+  void Function(String rawValue) onRawValue,
+);
+
+/// Modal bottom sheet for joining an active split session via live Spliqo QR scan
+/// or invite code entry.
 class JoinRoomSheet extends ConsumerStatefulWidget {
-  const new({this.initialToken, super.key});
+  const new({
+    this.initialToken,
+    @visibleForTesting this.scannerBuilder,
+    super.key,
+  });
 
   final String? initialToken;
+  final JoinQrScannerBuilder? scannerBuilder;
 
+  /// Presents the sheet above the shell bottom navigation bar using the root navigator.
   static Future<void> show(BuildContext context, {String? initialToken}) {
     return showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
+      useSafeArea: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => JoinRoomSheet(initialToken: initialToken),
@@ -32,41 +52,244 @@ class JoinRoomSheet extends ConsumerStatefulWidget {
   ConsumerState<JoinRoomSheet> createState() => _JoinRoomSheetState();
 }
 
-class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet> {
-  final _codeController = TextEditingController();
-  final _nameController = TextEditingController();
+class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
+    with WidgetsBindingObserver {
+  final TextEditingController _codeController = TextEditingController();
+  final FocusNode _codeFocusNode = FocusNode();
+
+  MobileScannerController? _scannerController;
+  Timer? _invalidHintTimer;
+
   bool _isLoading = false;
+  bool _hasScannedCode = false;
+  bool _showInvalidQrHint = false;
   String? _errorMessage;
+  String? _storedDisplayName;
 
   @override
   void initState() {
     super.initState();
-    if (widget.initialToken != null) {
-      _codeController.text = widget.initialToken!;
+    WidgetsBinding.instance.addObserver(this);
+
+    final initial = widget.initialToken;
+    if (initial != null && initial.trim().isNotEmpty) {
+      final parsed = SpliqoInviteLink.extractCode(initial) ?? initial.trim();
+      _codeController.text = parsed;
+      _hasScannedCode = true;
     }
-    final savedName = ref.read(authNotifierProvider).user?.displayName;
-    if (savedName != null && savedName.isNotEmpty) {
-      _nameController.text = savedName;
+
+    if (widget.scannerBuilder == null) {
+      _scannerController = MobileScannerController(
+        autoStart: !_hasScannedCode,
+        formats: const [BarcodeFormat.qrCode],
+        detectionTimeoutMs: 400,
+      );
+    }
+
+    _codeController.addListener(_onCodeChanged);
+    _codeFocusNode.addListener(_onFocusChanged);
+    unawaited(_loadStoredDisplayName());
+  }
+
+  Future<void> _safeStartScanner() async {
+    final controller = _scannerController;
+    if (controller == null ||
+        !mounted ||
+        _hasScannedCode ||
+        _codeFocusNode.hasFocus) {
+      return;
+    }
+    final value = controller.value;
+    if (value.isStarting || value.isRunning) {
+      return;
+    }
+    try {
+      await controller.start();
+    } on MobileScannerException {
+      // Transient races during permission prompts, focus transitions, or dispose
+      // should not escape as unhandled async exceptions; persistent errors are
+      // reflected via MobileScanner.errorBuilder.
+    }
+  }
+
+  Future<void> _safeStopScanner() async {
+    final controller = _scannerController;
+    if (controller == null) {
+      return;
+    }
+    final value = controller.value;
+    if (!value.isRunning && !value.isStarting) {
+      return;
+    }
+    try {
+      await controller.stop();
+    } on MobileScannerException {
+      // Ignore stop failures during teardown or cancelled starts.
+    }
+  }
+
+  void _onFocusChanged() {
+    if (_codeFocusNode.hasFocus) {
+      unawaited(_safeStopScanner());
+    } else if (!_hasScannedCode) {
+      unawaited(_safeStartScanner());
+    }
+  }
+
+  Future<void> _loadStoredDisplayName() async {
+    final name = await ref
+        .read(secureStorageServiceProvider)
+        .getUserDisplayName();
+    if (!mounted) {
+      return;
+    }
+    if (name != null && name.trim().isNotEmpty) {
+      setState(() => _storedDisplayName = name.trim());
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final controller = _scannerController;
+    if (controller == null) {
+      return;
+    }
+    // Permission dialogs trigger lifecycle transitions before initialization finishes.
+    if (!controller.value.hasCameraPermission) {
+      return;
+    }
+
+    switch (state) {
+      case AppLifecycleState.detached:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+        return;
+      case AppLifecycleState.resumed:
+        if (!_hasScannedCode && !_codeFocusNode.hasFocus) {
+          unawaited(_safeStartScanner());
+        }
+      case AppLifecycleState.inactive:
+        unawaited(_safeStopScanner());
     }
   }
 
   @override
   void dispose() {
-    _codeController.dispose();
-    _nameController.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _invalidHintTimer?.cancel();
+    _codeController
+      ..removeListener(_onCodeChanged)
+      ..dispose();
+    _codeFocusNode
+      ..removeListener(_onFocusChanged)
+      ..dispose();
+    final controller = _scannerController;
+    if (controller != null) {
+      unawaited(controller.dispose());
+    }
     super.dispose();
   }
 
-  Future<void> _join() async {
-    final code = _codeController.text.trim().toUpperCase();
-    final name = _nameController.text.trim();
+  void _onCodeChanged() {
+    final text = _codeController.text;
+    // Allow pasting a full devakesu-spliqo://join/<code> link directly into the field.
+    if (text.contains('://')) {
+      final extracted = SpliqoInviteLink.extractCodeFromQr(text);
+      if (extracted != null) {
+        _codeController.value = TextEditingValue(
+          text: extracted,
+          selection: TextSelection.collapsed(offset: extracted.length),
+        );
+        return;
+      }
+    }
+    if (mounted) {
+      setState(() {});
+    }
+  }
 
-    if (code.isEmpty) {
-      setState(() => _errorMessage = 'Please enter a 6-character room code.');
+  void _handleRawQrValue(String rawValue) {
+    if (_hasScannedCode) {
       return;
     }
-    if (name.isEmpty) {
-      setState(() => _errorMessage = 'Please enter your name at the table.');
+
+    final code = SpliqoInviteLink.extractCodeFromQr(rawValue);
+    if (code == null) {
+      _triggerInvalidQrHint();
+      return;
+    }
+
+    _invalidHintTimer?.cancel();
+    unawaited(HapticFeedback.mediumImpact());
+    setState(() {
+      _hasScannedCode = true;
+      _showInvalidQrHint = false;
+      _errorMessage = null;
+      _codeController.value = TextEditingValue(
+        text: code,
+        selection: TextSelection.collapsed(offset: code.length),
+      );
+    });
+
+    unawaited(_safeStopScanner());
+  }
+
+  void _triggerInvalidQrHint() {
+    if (!mounted) {
+      return;
+    }
+    if (!_showInvalidQrHint) {
+      unawaited(HapticFeedback.lightImpact());
+      setState(() => _showInvalidQrHint = true);
+    }
+    _invalidHintTimer?.cancel();
+    _invalidHintTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) {
+        setState(() => _showInvalidQrHint = false);
+      }
+    });
+  }
+
+  Future<void> _resumeScanning() async {
+    _codeFocusNode.unfocus();
+    setState(() {
+      _hasScannedCode = false;
+      _showInvalidQrHint = false;
+      _errorMessage = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        unawaited(_safeStartScanner());
+      }
+    });
+  }
+
+  String _resolveDisplayName() {
+    final authName = ref.read(authNotifierProvider).user?.displayName.trim();
+    if (authName != null && authName.isNotEmpty) {
+      return authName;
+    }
+    return _storedDisplayName?.trim() ?? '';
+  }
+
+  Future<void> _join() async {
+    final normalizedCode = SpliqoInviteLink.normalizeForSubmit(
+      _codeController.text,
+    );
+    if (normalizedCode == null) {
+      setState(
+        () => _errorMessage =
+            'Enter a valid invite code or scan a Spliqo QR code.',
+      );
+      return;
+    }
+
+    final displayName = _resolveDisplayName();
+    if (displayName.isEmpty) {
+      setState(
+        () => _errorMessage =
+            'Set your username in Profile before joining a split.',
+      );
       return;
     }
 
@@ -76,157 +299,692 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet> {
     });
 
     try {
-      // 1. Ensure display name is saved
-      await ref.read(authNotifierProvider.notifier).updateDisplayName(name);
-
-      // 2. Call backend join endpoint
       final apiClient = ref.read(apiClientProvider);
       final response = await apiClient.post(
         '/sessions/join',
-        body: {'invite_token': code, 'display_name': name},
+        body: {'invite_token': normalizedCode, 'display_name': displayName},
       );
 
       final sessionId = response['session_id'] as String;
-      if (mounted) {
-        if (Navigator.of(context).canPop()) {
-          Navigator.of(context).pop();
-        }
-        if (GoRouter.maybeOf(context) != null) {
-          unawaited(context.push(AppRoutes.room(sessionId)));
-        } else {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => ActiveRoomScreen(sessionId: sessionId),
-            ),
-          );
-        }
+      if (!mounted) {
+        return;
       }
-    } on Exception catch (e) {
+
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+      if (GoRouter.maybeOf(context) != null) {
+        unawaited(context.push(AppRoutes.room(sessionId)));
+      } else {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ActiveRoomScreen(sessionId: sessionId),
+          ),
+        );
+      }
+    } on Failure catch (e) {
+      if (!mounted) {
+        return;
+      }
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Could not join session: $e';
+        _errorMessage = e.message;
+      });
+    } on Exception {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isLoading = false;
+        _errorMessage =
+            'Could not join this split. Please check the code and try again.';
       });
     }
+  }
+
+  Widget _buildScannerArea(
+    BuildContext context,
+    AppSemanticColors colors, {
+    required bool isKeyboardOpen,
+  }) {
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final targetHeight = isKeyboardOpen
+        ? 0.0
+        : (screenHeight * 0.28).clamp(180.0, 240.0);
+
+    return AnimatedSize(
+      duration: disableAnimations
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+      child: SizedBox(
+        height: targetHeight,
+        width: double.infinity,
+        child: targetHeight == 0
+            ? const SizedBox.shrink()
+            : ClipRRect(
+                borderRadius: AppRadius.roundedLg,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.previewBackdropDark,
+                    borderRadius: AppRadius.roundedLg,
+                    border: Border.all(
+                      color: _hasScannedCode
+                          ? AppColors.brandPrimaryLight
+                          : colors.borderStrong,
+                      width: _hasScannedCode ? 2 : 1,
+                    ),
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (!_hasScannedCode)
+                        _buildLiveCameraView(context)
+                      else
+                        _buildScannedSuccessPanel(),
+
+                      if (!_hasScannedCode)
+                        IgnorePointer(
+                          child: CustomPaint(
+                            painter: _ScannerReticlePainter(
+                              color: _showInvalidQrHint
+                                  ? AppColors.amberLight
+                                  : AppColors.brandPrimaryLight,
+                            ),
+                          ),
+                        ),
+
+                      if (!_hasScannedCode && _scannerController != null)
+                        Positioned(
+                          top: AppSpacing.xs,
+                          right: AppSpacing.xs,
+                          child: _TorchToggleButton(
+                            controller: _scannerController!,
+                          ),
+                        ),
+
+                      if (!_hasScannedCode)
+                        Positioned(
+                          left: AppSpacing.sm,
+                          right: AppSpacing.sm,
+                          bottom: AppSpacing.sm,
+                          child: Center(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.sm + 4,
+                                vertical: AppSpacing.xs + 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _showInvalidQrHint
+                                    ? AppColors.amberDeep.withValues(
+                                        alpha: 0.92,
+                                      )
+                                    : AppColors.scrimDark,
+                                borderRadius: AppRadius.roundedFull,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _showInvalidQrHint
+                                        ? Icons.info_outline_rounded
+                                        : Icons.qr_code_scanner_rounded,
+                                    size: 14,
+                                    color: AppColors.white,
+                                  ),
+                                  const SizedBox(width: AppSpacing.xs + 2),
+                                  Flexible(
+                                    child: Text(
+                                      _showInvalidQrHint
+                                          ? AppStrings.joinInvalidQrHint
+                                          : AppStrings.joinScannerHint,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: AppColors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildLiveCameraView(BuildContext context) {
+    final testBuilder = widget.scannerBuilder;
+    if (testBuilder != null) {
+      return testBuilder(context, _handleRawQrValue);
+    }
+
+    final controller = _scannerController!;
+    return MobileScanner(
+      controller: controller,
+      onDetect: (capture) {
+        for (final barcode in capture.barcodes) {
+          final raw = barcode.rawValue;
+          if (raw != null && raw.trim().isNotEmpty) {
+            _handleRawQrValue(raw);
+            return;
+          }
+        }
+      },
+      errorBuilder: (context, error) {
+        final isPermissionDenied =
+            error.errorCode == MobileScannerErrorCode.permissionDenied;
+        return ColoredBox(
+          color: AppColors.previewBackdropDark,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    isPermissionDenied
+                        ? Icons.no_photography_outlined
+                        : Icons.videocam_off_outlined,
+                    color: AppColors.previewHintFg,
+                    size: 32,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    isPermissionDenied
+                        ? 'Camera access is needed to scan QR codes.'
+                        : 'Camera unavailable right now.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: AppColors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  const Text(
+                    'Enter the invite code below.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AppColors.previewHintFg,
+                      fontSize: 12,
+                    ),
+                  ),
+                  if (isPermissionDenied) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    TextButton(
+                      onPressed: () => unawaited(_safeStartScanner()),
+                      child: const Text(
+                        'Try again',
+                        style: TextStyle(
+                          color: AppColors.brandPrimaryLight,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildScannedSuccessPanel() {
+    return ColoredBox(
+      color: AppColors.previewBackdropDark,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: AppColors.brandPrimary.withValues(alpha: 0.25),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: AppColors.brandPrimaryLight,
+                    width: 1.5,
+                  ),
+                ),
+                child: const Icon(
+                  Icons.check_rounded,
+                  color: AppColors.brandPrimaryLight,
+                  size: 28,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              const Text(
+                AppStrings.joinQrFilledTitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppColors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextButton.icon(
+                onPressed: () => unawaited(_resumeScanning()),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.brandPrimaryLight,
+                  minimumSize: const Size(48, 48),
+                ),
+                icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                label: const Text(AppStrings.joinScanAgainCTA),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final authName = ref.watch(authNotifierProvider).user?.displayName.trim();
+    final displayName = (authName != null && authName.isNotEmpty)
+        ? authName
+        : (_storedDisplayName ?? '');
+    final mediaQuery = MediaQuery.of(context);
+    final isKeyboardOpen = mediaQuery.viewInsets.bottom > 0;
+    final bottomPadding =
+        mediaQuery.viewInsets.bottom +
+        mediaQuery.padding.bottom +
+        AppSpacing.md;
 
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.lg + bottomInset,
-      ),
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: theme.scaffoldBackgroundColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        color: colors.surface,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.xl),
+        ),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: colors.dragHandle,
-                borderRadius: AppRadius.roundedFull,
-              ),
-            ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: mediaQuery.size.height * 0.9),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.sm + 4,
+            AppSpacing.lg,
+            bottomPadding,
           ),
-          const SizedBox(height: AppSpacing.md),
-          Center(
-            child: Container(
-              width: 56,
-              height: 56,
-              decoration: const BoxDecoration(
-                gradient: AppGradients.secondaryOcean,
-                shape: BoxShape.circle,
-              ),
-              child: const Center(
-                child: Icon(
-                  Icons.group_add_rounded,
-                  color: AppColors.white,
-                  size: 28,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Drag handle
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: colors.dragHandle,
+                    borderRadius: AppRadius.roundedFull,
+                  ),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'Join Dinner Split',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Enter the 6-character room code shared by your host.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          TextField(
-            controller: _codeController,
-            textCapitalization: TextCapitalization.characters,
-            inputFormatters: [LengthLimitingTextInputFormatter(16)],
-            decoration: const InputDecoration(
-              hintText: 'e.g. SPL7X2',
-              prefixIcon: Icon(Icons.tag_rounded),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          TextField(
-            controller: _nameController,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              hintText: 'Your name at table',
-              prefixIcon: Icon(Icons.person_outline_rounded),
-            ),
-          ),
-          if (_errorMessage != null) ...[
-            const SizedBox(height: AppSpacing.md),
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: colors.errorSoftBg,
-                borderRadius: AppRadius.roundedSm,
-              ),
-              child: Text(
-                _errorMessage!,
-                style: TextStyle(
-                  color: colors.errorFg,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.lg),
-          ElevatedButton(
-            onPressed: _isLoading ? null : _join,
-            child: _isLoading
-                ? const SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: AppColors.white,
+              const SizedBox(height: AppSpacing.md),
+
+              // Header row: icon badge + title on the left, read-only username badge at top right.
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: const BoxDecoration(
+                      gradient: AppGradients.secondaryOcean,
+                      borderRadius: AppRadius.roundedMd,
                     ),
-                  )
-                : const Text('Join Room'),
+                    child: const Center(
+                      child: Icon(
+                        Icons.group_add_rounded,
+                        color: AppColors.white,
+                        size: 22,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm + 4),
+                  Expanded(
+                    child: Text(
+                      AppStrings.joinTitle,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  _UsernameBadge(displayName: displayName, colors: colors),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm + 4),
+              Text(
+                AppStrings.joinSheetSubtitle,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Divider(height: 1, color: colors.border),
+              const SizedBox(height: AppSpacing.md),
+
+              // Live QR scanner directly inside the sheet
+              _buildScannerArea(
+                context,
+                colors,
+                isKeyboardOpen: isKeyboardOpen,
+              ),
+              if (!isKeyboardOpen) ...[
+                const SizedBox(height: AppSpacing.md),
+                Row(
+                  children: [
+                    Expanded(child: Divider(height: 1, color: colors.border)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm + 2,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.keyboard_alt_outlined,
+                            size: 14,
+                            color: colors.textMuted,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Text(
+                            'or enter code',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.textMuted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(child: Divider(height: 1, color: colors.border)),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm + 4),
+              ],
+
+              // Invite code field below scanner
+              Row(
+                children: [
+                  Icon(Icons.key_rounded, size: 16, color: colors.primaryFg),
+                  const SizedBox(width: AppSpacing.xs + 2),
+                  Text(
+                    AppStrings.joinCodeLabel,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xs + 2),
+              TextField(
+                controller: _codeController,
+                focusNode: _codeFocusNode,
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.go,
+                onSubmitted: (_) => unawaited(_join()),
+                inputFormatters: [
+                  LengthLimitingTextInputFormatter(
+                    SpliqoInviteLink.maxCodeLength,
+                  ),
+                ],
+                decoration: InputDecoration(
+                  hintText: AppStrings.joinCodeHint,
+                  prefixIcon: const Icon(Icons.tag_rounded),
+                  suffixIcon: _codeController.text.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.close_rounded),
+                          tooltip: 'Clear code',
+                          onPressed: () {
+                            _codeController.clear();
+                            if (_hasScannedCode) {
+                              unawaited(_resumeScanning());
+                            }
+                          },
+                        ),
+                ),
+              ),
+
+              if (_errorMessage != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.sm + 2),
+                  decoration: BoxDecoration(
+                    color: colors.errorSoftBg,
+                    borderRadius: AppRadius.roundedSm,
+                    border: Border.all(color: colors.errorBorder),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.error_outline_rounded,
+                        size: 18,
+                        color: colors.errorFg,
+                      ),
+                      const SizedBox(width: AppSpacing.xs + 2),
+                      Expanded(
+                        child: Text(
+                          _errorMessage!,
+                          style: TextStyle(
+                            color: colors.errorFg,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: AppSpacing.lg),
+
+              // Primary CTA button (always above navbar and safe-area inset)
+              ElevatedButton(
+                onPressed: _isLoading ? null : () => unawaited(_join()),
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                ),
+                child: _isLoading
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.white,
+                        ),
+                      )
+                    : const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.login_rounded, size: 20),
+                          SizedBox(width: AppSpacing.sm),
+                          Text(AppStrings.joinRoomCTA),
+                        ],
+                      ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
+}
+
+class _UsernameBadge extends StatelessWidget {
+  const new({required this.displayName, required this.colors});
+
+  final String displayName;
+  final AppSemanticColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasName = displayName.isNotEmpty;
+    final label = hasName ? displayName : 'No username';
+
+    return Semantics(
+      label: hasName ? 'Joining as $displayName' : 'No username set',
+      readOnly: true,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.sizeOf(context).width * 0.44,
+        ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.sm + 2,
+            vertical: AppSpacing.xs + 2,
+          ),
+          decoration: BoxDecoration(
+            color: hasName ? colors.primarySoftBg : colors.surfaceVariant,
+            borderRadius: AppRadius.roundedFull,
+            border: Border.all(
+              color: hasName ? colors.primaryBorder : colors.border,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.person_rounded,
+                size: 14,
+                color: hasName ? colors.primaryFg : colors.textMuted,
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              Flexible(
+                child: Text(
+                  label,
+                  softWrap: true,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: hasName ? colors.textPrimary : colors.textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TorchToggleButton extends StatelessWidget {
+  const new({required this.controller});
+
+  final MobileScannerController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<MobileScannerState>(
+      valueListenable: controller,
+      builder: (context, state, _) {
+        if (state.torchState == TorchState.unavailable) {
+          return const SizedBox.shrink();
+        }
+        final isOn = state.torchState == TorchState.on;
+        return IconButton(
+          onPressed: () => unawaited(controller.toggleTorch()),
+          tooltip: isOn ? 'Turn off flash' : 'Turn on flash',
+          style: IconButton.styleFrom(
+            backgroundColor: AppColors.scrimDark,
+            foregroundColor: isOn ? AppColors.amberLight : AppColors.white,
+            minimumSize: const Size(48, 48),
+          ),
+          icon: Icon(
+            isOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
+            size: 20,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ScannerReticlePainter extends CustomPainter {
+  const new({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const cornerLength = 22.0;
+    const strokeWidth = 3.5;
+    // Shift upward so bottom corners clear the floating scanner hint pill.
+    const bottomReserved = 36.0;
+    final usableHeight = (size.height - bottomReserved).clamp(
+      80.0,
+      size.height,
+    );
+    final boxSide = (usableHeight * 0.68).clamp(96.0, 144.0);
+    final rect = Rect.fromCenter(
+      center: Offset(size.width / 2, usableHeight / 2),
+      width: boxSide,
+      height: boxSide,
+    );
+
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+
+    final paths = [
+      // Top-left
+      Path()
+        ..moveTo(rect.left, rect.top + cornerLength)
+        ..lineTo(rect.left, rect.top)
+        ..lineTo(rect.left + cornerLength, rect.top),
+      // Top-right
+      Path()
+        ..moveTo(rect.right - cornerLength, rect.top)
+        ..lineTo(rect.right, rect.top)
+        ..lineTo(rect.right, rect.top + cornerLength),
+      // Bottom-left
+      Path()
+        ..moveTo(rect.left, rect.bottom - cornerLength)
+        ..lineTo(rect.left, rect.bottom)
+        ..lineTo(rect.left + cornerLength, rect.bottom),
+      // Bottom-right
+      Path()
+        ..moveTo(rect.right - cornerLength, rect.bottom)
+        ..lineTo(rect.right, rect.bottom)
+        ..lineTo(rect.right, rect.bottom - cornerLength),
+    ];
+
+    for (final path in paths) {
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScannerReticlePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
