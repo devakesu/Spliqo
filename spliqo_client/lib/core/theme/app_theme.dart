@@ -134,12 +134,23 @@ abstract final class AppTheme {
       ),
       chipTheme: const ChipThemeData(
         shape: RoundedRectangleBorder(borderRadius: AppRadius.roundedFull),
-        side: BorderSide.none,
+        side: BorderSide(color: AppColors.borderLight),
         backgroundColor: AppColors.surfaceVariantLight,
-        labelStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        selectedColor: AppColors.brandPrimaryBadgeBg,
+        checkmarkColor: AppColors.brandPrimaryDeep,
+        labelStyle: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimaryLight,
+        ),
+        secondaryLabelStyle: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: AppColors.brandPrimaryDeep,
+        ),
         padding: EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: AppSpacing.xs,
+          horizontal: AppSpacing.sm + 2,
+          vertical: AppSpacing.xs + 2,
         ),
       ),
     );
@@ -277,16 +288,23 @@ abstract final class AppTheme {
       ),
       chipTheme: const ChipThemeData(
         shape: RoundedRectangleBorder(borderRadius: AppRadius.roundedFull),
-        side: BorderSide.none,
+        side: BorderSide(color: AppColors.borderDark),
         backgroundColor: AppColors.surfaceVariantDark,
+        selectedColor: AppColors.brandPrimaryDeep,
+        checkmarkColor: AppColors.brandPrimaryInkDark,
         labelStyle: TextStyle(
-          fontSize: 12,
+          fontSize: 13,
           fontWeight: FontWeight.w600,
           color: AppColors.textPrimaryDark,
         ),
+        secondaryLabelStyle: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: AppColors.brandPrimaryInkDark,
+        ),
         padding: EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: AppSpacing.xs,
+          horizontal: AppSpacing.sm + 2,
+          vertical: AppSpacing.xs + 2,
         ),
       ),
     );

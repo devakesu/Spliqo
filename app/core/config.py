@@ -57,6 +57,7 @@ class Settings(BaseSettings):
     enable_rate_limiting: bool = True
     rate_limit_health: str = "60/minute"
     rate_limit_profile: str = "20/minute"
+    rate_limit_parse: str = "15/minute"
     redis_url: str | None = None
 
     # --- Database Settings ---
@@ -74,7 +75,9 @@ class Settings(BaseSettings):
 
     # --- AI & Vision Services ---
     gemini_api_key: str | None = None
-    gemini_model_id: str = "gemini-2.0-flash"
+    gemini_model_id: str = "gemini-3.8-flash"
+    gemini_thinking_level: str = "low"
+    gemini_thinking_budget: int = 512
 
     # --- Infisical KMS Envelope Encryption ---
     infisical_site_url: str = "https://app.infisical.com"

@@ -33,7 +33,7 @@
           "Sessions"
         ],
         "summary": "Parse Receipt Session",
-        "description": "Upload and parse receipt image using Gemini Vision and create a draft session.",
+        "description": "Upload and parse receipt image(s) or PDF using Gemini Vision and save a draft.",
         "operationId": "parse_receipt_session_v1_sessions_parse_post",
         "parameters": [
           {
@@ -54,7 +54,6 @@
           }
         ],
         "requestBody": {
-          "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
@@ -214,6 +213,73 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Patch Draft Session",
+        "description": "Partially update changed fields of a draft session with optimistic concurrency.",
+        "operationId": "patch_draft_session_v1_sessions__session_id__draft_patch",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchDraftSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/sessions/{session_id}": {
@@ -258,6 +324,67 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Delete Session",
+        "description": "Host action to permanently delete a draft or active session.",
+        "operationId": "delete_session_v1_sessions__session_id__delete",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Delete Session V1 Sessions  Session Id  Delete"
                 }
               }
             }
@@ -1263,7 +1390,7 @@
           "Sessions"
         ],
         "summary": "Parse Receipt Session",
-        "description": "Upload and parse receipt image using Gemini Vision and create a draft session.",
+        "description": "Upload and parse receipt image(s) or PDF using Gemini Vision and save a draft.",
         "operationId": "parse_receipt_session_api_v1_sessions_parse_post",
         "parameters": [
           {
@@ -1284,7 +1411,6 @@
           }
         ],
         "requestBody": {
-          "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
@@ -1444,6 +1570,73 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Patch Draft Session",
+        "description": "Partially update changed fields of a draft session with optimistic concurrency.",
+        "operationId": "patch_draft_session_api_v1_sessions__session_id__draft_patch",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchDraftSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/sessions/{session_id}": {
@@ -1488,6 +1681,67 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Delete Session",
+        "description": "Host action to permanently delete a draft or active session.",
+        "operationId": "delete_session_api_v1_sessions__session_id__delete",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Delete Session Api V1 Sessions  Session Id  Delete"
                 }
               }
             }
@@ -2505,9 +2759,31 @@
       "Body_parse_receipt_session_api_v1_sessions_parse_post": {
         "properties": {
           "file": {
-            "type": "string",
-            "contentMediaType": "application/octet-stream",
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "File"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "contentMediaType": "application/octet-stream"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files"
           },
           "host_display_name": {
             "type": "string",
@@ -2516,17 +2792,36 @@
           }
         },
         "type": "object",
-        "required": [
-          "file"
-        ],
         "title": "Body_parse_receipt_session_api_v1_sessions_parse_post"
       },
       "Body_parse_receipt_session_v1_sessions_parse_post": {
         "properties": {
           "file": {
-            "type": "string",
-            "contentMediaType": "application/octet-stream",
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "File"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "contentMediaType": "application/octet-stream"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files"
           },
           "host_display_name": {
             "type": "string",
@@ -2535,9 +2830,6 @@
           }
         },
         "type": "object",
-        "required": [
-          "file"
-        ],
         "title": "Body_parse_receipt_session_v1_sessions_parse_post"
       },
       "ConfirmPaymentRequest": {
@@ -2586,6 +2878,7 @@
             "default": 0
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "name",
@@ -2644,6 +2937,13 @@
             "title": "Host Display Name",
             "default": "Host"
           },
+          "bill_metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Bill Metadata"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/CreateDraftItemSchema"
@@ -2654,6 +2954,7 @@
             "title": "Items"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "title",
@@ -2816,6 +3117,35 @@
             },
             "type": "array",
             "title": "Flags"
+          },
+          "parsed_items": {
+            "items": {
+              "$ref": "#/components/schemas/ParsedGroupItemResponse"
+            },
+            "type": "array",
+            "title": "Parsed Items"
+          },
+          "detected_gst_bps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detected Gst Bps"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
           }
         },
         "type": "object",
@@ -2823,7 +3153,36 @@
           "session"
         ],
         "title": "ParseReceiptResponse",
-        "description": "Response payload returned when receipt image OCR completes."
+        "description": "Response payload returned when receipt image or PDF OCR completes."
+      },
+      "ParsedGroupItemResponse": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "unit_price_paise": {
+            "type": "integer",
+            "title": "Unit Price Paise"
+          },
+          "line_total_paise": {
+            "type": "integer",
+            "title": "Line Total Paise"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "quantity",
+          "unit_price_paise",
+          "line_total_paise"
+        ],
+        "title": "ParsedGroupItemResponse",
+        "description": "Pre-expansion grouped line item returned for editing with quantity stepper."
       },
       "ParticipantResponse": {
         "properties": {
@@ -2870,6 +3229,142 @@
         ],
         "title": "ParticipantResponse",
         "description": "Response DTO for session participant."
+      },
+      "PatchDraftSessionRequest": {
+        "properties": {
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "subtotal_paise": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtotal Paise"
+          },
+          "tax_paise": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Paise"
+          },
+          "service_charge_paise": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Charge Paise"
+          },
+          "discount_paise": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Paise"
+          },
+          "round_off_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round Off Paise"
+          },
+          "total_paise": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Paise"
+          },
+          "bill_metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Metadata"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CreateDraftItemSchema"
+                },
+                "type": "array",
+                "maxItems": 200,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PatchDraftSessionRequest",
+        "description": "Request payload for partial, optimistic-concurrency updates to a draft session."
       },
       "PaymentIntentResponse": {
         "properties": {
@@ -3005,6 +3500,7 @@
             "title": "Item Ids"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "action"
@@ -3061,6 +3557,13 @@
           "revision": {
             "type": "integer",
             "title": "Revision"
+          },
+          "bill_metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Bill Metadata"
           },
           "items": {
             "items": {
@@ -3196,6 +3699,20 @@
             "minimum": 1.0,
             "title": "Total Paise"
           },
+          "bill_metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Metadata"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/CreateDraftItemSchema"
@@ -3206,6 +3723,7 @@
             "title": "Items"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "subtotal_paise",

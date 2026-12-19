@@ -1,0 +1,472 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:spliqo/core/constants/app_strings.dart';
+import 'package:spliqo/core/storage/secure_storage_service.dart';
+import 'package:spliqo/core/theme/app_theme.dart';
+import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
+import 'package:spliqo/presentation/screens/home_screen.dart';
+import 'package:spliqo/state/session_providers.dart';
+
+import 'flow_test.dart';
+import 'secure_storage_test.dart';
+
+SessionModel _makeSession({
+  required String id,
+  required String title,
+  required int totalPaise,
+  SessionStatus status = SessionStatus.draft,
+  int subtotalPaise = 50000,
+  int taxPaise = 2500,
+  Map<String, String> billMetadata = const {},
+  List<BillItemModel> items = const [],
+  DateTime? updatedAt,
+}) {
+  return SessionModel(
+    id: id,
+    hostId: 'host-1',
+    title: title,
+    currency: 'INR',
+    subtotalPaise: subtotalPaise,
+    taxPaise: taxPaise,
+    serviceChargePaise: 0,
+    discountPaise: 0,
+    roundOffPaise: 0,
+    totalPaise: totalPaise,
+    status: status,
+    revision: 1,
+    billMetadata: billMetadata,
+    items: items,
+    updatedAt: updatedAt,
+  );
+}
+
+void main() {
+  group('HomeScreen Draft Splits', () {
+    testWidgets(
+      'hides Draft Splits when none exist and shows Active Splits icon & general copy',
+      (tester) async {
+        final fakeRepo = FakeSessionRepository();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [sessionRepositoryProvider.overrideWithValue(fakeRepo)],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const HomeScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text(AppStrings.draftSplitsTitle), findsNothing);
+        expect(find.text(AppStrings.activeSessionsTitle), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find
+                .ancestor(
+                  of: find.text(AppStrings.activeSessionsTitle),
+                  matching: find.byType(Row),
+                )
+                .first,
+            matching: find.byIcon(Icons.bolt_rounded),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(AppStrings.noActiveSessionsSubtitle), findsOneWidget);
+        expect(find.textContaining('restaurant'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'shows up to 2 recent drafts before Active Splits without View more when <= 2',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final fakeRepo = FakeSessionRepository()
+          ..draftSessions = [
+            _makeSession(
+              id: 'd1',
+              title: 'Goa Road Trip #12',
+              totalPaise: 245000,
+              updatedAt: DateTime.now().subtract(const Duration(minutes: 10)),
+            ),
+            _makeSession(
+              id: 'd2',
+              title: 'MTR Lunch',
+              totalPaise: 85000,
+              updatedAt: DateTime.now().subtract(const Duration(hours: 2)),
+            ),
+          ];
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [sessionRepositoryProvider.overrideWithValue(fakeRepo)],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const HomeScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text(AppStrings.draftSplitsTitle), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find
+                .ancestor(
+                  of: find.text(AppStrings.draftSplitsTitle),
+                  matching: find.byType(Row),
+                )
+                .first,
+            matching: find.byIcon(Icons.edit_note_rounded),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find
+                .ancestor(
+                  of: find.text(AppStrings.activeSessionsTitle),
+                  matching: find.byType(Row),
+                )
+                .first,
+            matching: find.byIcon(Icons.bolt_rounded),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Goa Road Trip #12'), findsOneWidget);
+        expect(find.text('MTR Lunch'), findsOneWidget);
+        expect(find.text('2 saved'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('draft_splits_view_more_btn')),
+          findsNothing,
+        );
+
+        // Draft Splits appears strictly before Active Splits vertically
+        final draftTitleY = tester
+            .getTopLeft(find.text(AppStrings.draftSplitsTitle))
+            .dy;
+        final activeTitleY = tester
+            .getTopLeft(find.text(AppStrings.activeSessionsTitle))
+            .dy;
+        expect(draftTitleY, lessThan(activeTitleY));
+      },
+    );
+
+    testWidgets(
+      'shows only 2 drafts inline + View more button that opens sheet with all drafts',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final fakeRepo = FakeSessionRepository()
+          ..draftSessions = [
+            _makeSession(id: 'd1', title: 'Draft One', totalPaise: 10000),
+            _makeSession(id: 'd2', title: 'Draft Two', totalPaise: 20000),
+            _makeSession(id: 'd3', title: 'Draft Three', totalPaise: 30000),
+            _makeSession(id: 'd4', title: 'Draft Four', totalPaise: 40000),
+          ];
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [sessionRepositoryProvider.overrideWithValue(fakeRepo)],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const HomeScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Draft One'), findsOneWidget);
+        expect(find.text('Draft Two'), findsOneWidget);
+        expect(find.text('Draft Three'), findsNothing);
+        expect(find.text('Draft Four'), findsNothing);
+        expect(find.text('4 saved'), findsOneWidget);
+
+        final viewMoreBtn = find.byKey(
+          const ValueKey('draft_splits_view_more_btn'),
+        );
+        expect(viewMoreBtn, findsOneWidget);
+        expect(
+          find.text('${AppStrings.draftSplitsViewMore} (2)'),
+          findsOneWidget,
+        );
+
+        await tester.tap(viewMoreBtn);
+        await tester.pumpAndSettle();
+
+        expect(find.text(AppStrings.draftSplitsAllTitle), findsOneWidget);
+        expect(find.text('Draft Three'), findsOneWidget);
+        expect(find.text('Draft Four'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'tapping a draft in View more sheet keeps sheet open with spinner until loaded',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final completer = Completer<SessionModel>();
+        final fakeRepo = FakeSessionRepository()
+          ..draftSessions = [
+            _makeSession(id: 'd1', title: 'Draft One', totalPaise: 10000),
+            _makeSession(id: 'd2', title: 'Draft Two', totalPaise: 20000),
+            _makeSession(
+              id: 'd3',
+              title: 'Draft Three',
+              subtotalPaise: 30000,
+              taxPaise: 1500,
+              totalPaise: 31500,
+            ),
+          ]
+          ..onFetchSession = (_) => completer.future;
+
+        final fakeStorage = FakeFlutterSecureStorage();
+        final secureStorageService = SecureStorageService(storage: fakeStorage);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRepositoryProvider.overrideWithValue(fakeRepo),
+              secureStorageServiceProvider.overrideWithValue(
+                secureStorageService,
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const HomeScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const ValueKey('draft_splits_view_more_btn')),
+        );
+        await tester.pumpAndSettle();
+
+        final sheetCard = find.byKey(
+          const ValueKey('sheet_draft_split_card_d3'),
+        );
+        await tester.tap(sheetCard);
+        await tester.pump();
+
+        // Sheet remains open and shows inline spinner inside the tapped card
+        expect(find.text(AppStrings.draftSplitsAllTitle), findsOneWidget);
+        expect(
+          find.descendant(
+            of: sheetCard,
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+
+        completer.complete(
+          _makeSession(
+            id: 'd3',
+            title: 'Draft Three',
+            subtotalPaise: 30000,
+            taxPaise: 1500,
+            totalPaise: 31500,
+            items: const [
+              BillItemModel(
+                id: 'i3',
+                sessionId: 'd3',
+                position: 0,
+                name: 'Paneer Tikka',
+                pricePaise: 30000,
+              ),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text(AppStrings.draftSplitsAllTitle), findsNothing);
+        expect(find.byType(FoodBillFormScreen), findsOneWidget);
+        expect(find.text('Draft Three'), findsOneWidget);
+        expect(find.text('Paneer Tikka'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'tapping a draft fetches full session and resumes it in FoodBillFormScreen',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final summaryDraft = _makeSession(
+          id: 'draft-resume-1',
+          title: 'Paragon Dinner #INV-77',
+          subtotalPaise: 40000,
+          taxPaise: 2000,
+          totalPaise: 42000,
+        );
+        final fullDraft = _makeSession(
+          id: 'draft-resume-1',
+          title: 'Paragon Dinner #INV-77',
+          subtotalPaise: 40000,
+          taxPaise: 2000,
+          totalPaise: 42000,
+          billMetadata: const {'Invoice No': 'INV-77'},
+          items: const [
+            BillItemModel(
+              id: 'i1',
+              sessionId: 'draft-resume-1',
+              position: 0,
+              name: 'Fish Curry',
+              pricePaise: 40000,
+            ),
+          ],
+        );
+
+        final fakeRepo = FakeSessionRepository()
+          ..draftSessions = [summaryDraft]
+          ..sessionsById = {'draft-resume-1': fullDraft};
+
+        final fakeStorage = FakeFlutterSecureStorage();
+        final secureStorageService = SecureStorageService(storage: fakeStorage);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRepositoryProvider.overrideWithValue(fakeRepo),
+              secureStorageServiceProvider.overrideWithValue(
+                secureStorageService,
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const HomeScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const ValueKey('draft_split_card_draft-resume-1')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(fakeRepo.lastFetchedSessionId, equals('draft-resume-1'));
+        expect(find.byType(FoodBillFormScreen), findsOneWidget);
+        expect(find.text('Resume editing your saved draft'), findsOneWidget);
+        expect(find.text('Paragon Dinner #INV-77'), findsOneWidget);
+        expect(find.text('Fish Curry'), findsOneWidget);
+        expect(find.text('₹420.00'), findsWidgets);
+        // 2000 is exact 5% of 40000 -> inferred slab 5%
+        expect(find.text('CGST 2.5%'), findsOneWidget);
+      },
+    );
+
+    test('hostDraftSessionsProvider excludes non-draft sessions', () async {
+      final fakeRepo = FakeSessionRepository()
+        ..draftSessions = [
+          _makeSession(id: 'd1', title: 'Keep Draft', totalPaise: 10000),
+          _makeSession(
+            id: 'a1',
+            title: 'Drop Active',
+            totalPaise: 10000,
+            status: SessionStatus.active,
+          ),
+          _makeSession(
+            id: 'f1',
+            title: 'Drop Finalized',
+            totalPaise: 10000,
+            status: SessionStatus.finalized,
+          ),
+        ];
+
+      final container = ProviderContainer(
+        overrides: [sessionRepositoryProvider.overrideWithValue(fakeRepo)],
+      );
+      addTearDown(container.dispose);
+
+      final result = await container.read(hostDraftSessionsProvider.future);
+      expect(result.map((s) => s.id).toList(), equals(['d1']));
+    });
+
+    testWidgets(
+      'deleting a resumed draft removes it from Home Draft Splits and hides section',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final draft = _makeSession(
+          id: 'draft-del-1',
+          title: 'Temp Lunch Draft',
+          subtotalPaise: 30000,
+          taxPaise: 1500,
+          totalPaise: 31500,
+          items: const [
+            BillItemModel(
+              id: 'i1',
+              sessionId: 'draft-del-1',
+              position: 0,
+              name: 'Veg Thali',
+              pricePaise: 30000,
+            ),
+          ],
+        );
+
+        final fakeRepo = FakeSessionRepository()
+          ..draftSessions = [draft]
+          ..sessionsById = {'draft-del-1': draft};
+
+        final fakeStorage = FakeFlutterSecureStorage();
+        final secureStorageService = SecureStorageService(storage: fakeStorage);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRepositoryProvider.overrideWithValue(fakeRepo),
+              secureStorageServiceProvider.overrideWithValue(
+                secureStorageService,
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const HomeScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text(AppStrings.draftSplitsTitle), findsOneWidget);
+        expect(find.text('Temp Lunch Draft'), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(const ValueKey('draft_split_card_draft-del-1')),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('food_bill_delete_btn')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('food_bill_confirm_delete_btn')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(fakeRepo.deletedSessionIds, equals(['draft-del-1']));
+        expect(find.byType(HomeScreen), findsOneWidget);
+        expect(find.text(AppStrings.draftSplitsTitle), findsNothing);
+        expect(find.text('Temp Lunch Draft'), findsNothing);
+      },
+    );
+  });
+}

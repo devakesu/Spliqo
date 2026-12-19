@@ -1,8 +1,22 @@
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 import 'package:spliqo/core/config/app_config.dart';
 import 'package:spliqo/core/errors/failures.dart';
 import 'package:uuid/uuid.dart';
+
+/// Descriptor for a single multipart file upload with explicit MIME type.
+class MultipartUploadFile {
+  const new({
+    required this.bytes,
+    required this.filename,
+    required this.mimeType,
+  });
+
+  final List<int> bytes;
+  final String filename;
+  final String mimeType;
+}
 
 /// HTTP Client for FastAPI Backend path adhering to Section 13 & 15.4 of Standards:
 /// 1. Correlation and request IDs on every request.
@@ -10,12 +24,9 @@ import 'package:uuid/uuid.dart';
 /// 3. Idempotency-Key support for mutations.
 /// 4. Maps standard error envelope directly to Failure objects.
 class ApiClient {
-  new({
-    http.Client? httpClient,
-    String? baseUrl,
-    this.tokenProvider,
-  })  : _httpClient = httpClient ?? http.Client(),
-        _baseUrl = baseUrl ?? AppConfig.current.backendUrl;
+  new({http.Client? httpClient, String? baseUrl, this.tokenProvider})
+    : _httpClient = httpClient ?? http.Client(),
+      _baseUrl = baseUrl ?? AppConfig.current.backendUrl;
 
   final http.Client _httpClient;
   final String _baseUrl;
@@ -58,7 +69,8 @@ class ApiClient {
     } on FormatException {
       throw Failure(
         code: 'http_${response.statusCode}',
-        message: 'Server returned HTTP ${response.statusCode}: ${response.body}',
+        message:
+            'Server returned HTTP ${response.statusCode}: ${response.body}',
       );
     }
   }
@@ -133,10 +145,11 @@ class ApiClient {
   Future<Map<String, dynamic>> patch(
     String path, {
     Map<String, dynamic>? body,
+    String? idempotencyKey,
   }) async {
     try {
       final uri = _buildUri(path);
-      final headers = await _headers();
+      final headers = await _headers(idempotencyKey: idempotencyKey);
       final response = await _httpClient
           .patch(
             uri,
@@ -154,6 +167,29 @@ class ApiClient {
     }
   }
 
+  Future<Map<String, dynamic>> delete(
+    String path, {
+    String? idempotencyKey,
+  }) async {
+    try {
+      final uri = _buildUri(path);
+      final headers = await _headers(idempotencyKey: idempotencyKey);
+      final response = await _httpClient
+          .delete(uri, headers: headers)
+          .timeout(const Duration(seconds: 30));
+
+      _handleErrorResponse(response);
+      if (response.body.isEmpty) {
+        return const <String, dynamic>{};
+      }
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } on Failure {
+      rethrow;
+    } on Object catch (e) {
+      throw Failure.network(e.toString());
+    }
+  }
+
   Future<Map<String, dynamic>> postMultipart(
     String path, {
     required List<int> fileBytes,
@@ -161,11 +197,41 @@ class ApiClient {
     required String fieldName,
     Map<String, String>? fields,
   }) async {
+    return await postMultipartFiles(
+      path,
+      files: [
+        MultipartUploadFile(
+          bytes: fileBytes,
+          filename: filename,
+          mimeType: filename.toLowerCase().endsWith('.png')
+              ? 'image/png'
+              : filename.toLowerCase().endsWith('.webp')
+              ? 'image/webp'
+              : filename.toLowerCase().endsWith('.pdf')
+              ? 'application/pdf'
+              : 'image/jpeg',
+        ),
+      ],
+      fieldName: fieldName,
+      fields: fields,
+    );
+  }
+
+  /// Uploads one or more files in a multipart POST with explicit MIME types
+  /// and optional `Idempotency-Key` header.
+  Future<Map<String, dynamic>> postMultipartFiles(
+    String path, {
+    required List<MultipartUploadFile> files,
+    String fieldName = 'files',
+    Map<String, String>? fields,
+    String? idempotencyKey,
+    Duration timeout = const Duration(seconds: 65),
+  }) async {
     try {
       final uri = _buildUri(path);
       final request = http.MultipartRequest('POST', uri);
 
-      final headers = await _headers();
+      final headers = await _headers(idempotencyKey: idempotencyKey);
       headers.remove('Content-Type'); // Let multipart set boundary
       request.headers.addAll(headers);
 
@@ -173,16 +239,18 @@ class ApiClient {
         request.fields.addAll(fields);
       }
 
-      request.files.add(
-        http.MultipartFile.fromBytes(
-          fieldName,
-          fileBytes,
-          filename: filename,
-        ),
-      );
+      for (final file in files) {
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            fieldName,
+            file.bytes,
+            filename: file.filename,
+            contentType: http.MediaType.parse(file.mimeType),
+          ),
+        );
+      }
 
-      final streamedResponse =
-          await request.send().timeout(const Duration(seconds: 30));
+      final streamedResponse = await request.send().timeout(timeout);
       final response = await http.Response.fromStream(streamedResponse);
 
       _handleErrorResponse(response);

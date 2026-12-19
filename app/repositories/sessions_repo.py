@@ -1,5 +1,6 @@
 """Repository for sessions and bill items using parameterized asyncpg queries."""
 
+import json
 from typing import Any
 
 import asyncpg
@@ -17,6 +18,7 @@ async def create_session_with_items(
     total_paise: int,
     host_display_name: str,
     items: list[dict[str, Any]],
+    bill_metadata: dict[str, str] | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Create a draft session, its bill items, and the host participant row atomically."""
     # 1. Insert session
@@ -24,9 +26,9 @@ async def create_session_with_items(
         """
         INSERT INTO public.sessions (
           host_id, title, subtotal_paise, tax_paise, service_charge_paise,
-          discount_paise, round_off_paise, total_paise, status, expires_at
+          discount_paise, round_off_paise, total_paise, bill_metadata, status, expires_at
         ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, 'draft', now() + interval '30 days'
+          $1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, 'draft', now() + interval '30 days'
         ) RETURNING *;
         """,
         host_id,
@@ -37,6 +39,7 @@ async def create_session_with_items(
         discount_paise,
         round_off_paise,
         total_paise,
+        json.dumps(bill_metadata or {}),
     )
     if not session_row:
         raise RuntimeError("Failed to insert session row.")
@@ -85,6 +88,7 @@ async def update_draft_session_with_items(
     round_off_paise: int,
     total_paise: int,
     items: list[dict[str, Any]],
+    bill_metadata: dict[str, str] | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Update draft session adjustments and replace line items atomically."""
     update_query = """
@@ -96,6 +100,7 @@ async def update_draft_session_with_items(
             discount_paise = $6,
             round_off_paise = $7,
             total_paise = $8,
+            bill_metadata = COALESCE($9::jsonb, bill_metadata),
             revision = revision + 1,
             updated_at = now()
         WHERE id = $1
@@ -111,6 +116,7 @@ async def update_draft_session_with_items(
         discount_paise,
         round_off_paise,
         total_paise,
+        json.dumps(bill_metadata) if bill_metadata is not None else None,
     )
     if not row:
         raise ValueError(f"Session {session_id} not found.")
@@ -136,6 +142,74 @@ async def update_draft_session_with_items(
             inserted_items.append(dict(item_row))
 
     return dict(row), inserted_items
+
+
+async def patch_draft_session(
+    conn: asyncpg.Connection,
+    session_id: str,
+    *,
+    title: str | None,
+    subtotal_paise: int,
+    tax_paise: int,
+    service_charge_paise: int,
+    discount_paise: int,
+    round_off_paise: int,
+    total_paise: int,
+    bill_metadata: dict[str, str] | None,
+    items: list[dict[str, Any]] | None,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Partially update a draft session, replacing bill_items only when provided."""
+    row = await conn.fetchrow(
+        """
+        UPDATE public.sessions
+        SET title = COALESCE($2, title),
+            subtotal_paise = $3,
+            tax_paise = $4,
+            service_charge_paise = $5,
+            discount_paise = $6,
+            round_off_paise = $7,
+            total_paise = $8,
+            bill_metadata = COALESCE($9::jsonb, bill_metadata),
+            revision = revision + 1,
+            updated_at = now()
+        WHERE id = $1
+        RETURNING *;
+        """,
+        session_id,
+        title,
+        subtotal_paise,
+        tax_paise,
+        service_charge_paise,
+        discount_paise,
+        round_off_paise,
+        total_paise,
+        json.dumps(bill_metadata) if bill_metadata is not None else None,
+    )
+    if not row:
+        raise ValueError(f"Session {session_id} not found.")
+
+    if items is None:
+        existing_items = await get_session_items(conn, session_id)
+        return dict(row), existing_items
+
+    await conn.execute("DELETE FROM public.bill_items WHERE session_id = $1;", session_id)
+    positions = [int(item.get("position", idx)) for idx, item in enumerate(items)]
+    names = [str(item["name"]) for item in items]
+    prices = [int(item["price_paise"]) for item in items]
+    inserted_rows = await conn.fetch(
+        """
+        INSERT INTO public.bill_items (session_id, position, name, price_paise)
+        SELECT $1, pos, nm, pr
+        FROM unnest($2::int[], $3::text[], $4::bigint[]) AS t(pos, nm, pr)
+        ORDER BY pos ASC
+        RETURNING *;
+        """,
+        session_id,
+        positions,
+        names,
+        prices,
+    )
+    return dict(row), [dict(r) for r in inserted_rows]
 
 
 async def get_session_by_id(
@@ -226,3 +300,19 @@ async def list_participants(
         session_id,
     )
     return [dict(r) for r in rows]
+
+
+async def delete_session(
+    conn: asyncpg.Connection,
+    session_id: str,
+) -> bool:
+    """Delete a draft or active session (cascades items, participants, claims, invites)."""
+    deleted_id = await conn.fetchval(
+        """
+        DELETE FROM public.sessions
+        WHERE id = $1 AND status IN ('draft', 'active')
+        RETURNING id;
+        """,
+        session_id,
+    )
+    return deleted_id is not None

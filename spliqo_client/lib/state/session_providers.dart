@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spliqo/core/errors/failures.dart';
 import 'package:spliqo/core/storage/secure_storage_service.dart';
@@ -31,18 +32,24 @@ final Provider<ApiClient> apiClientProvider = Provider<ApiClient>((ref) {
 
 final Provider<SessionRepository> sessionRepositoryProvider =
     Provider<SessionRepository>((ref) {
-  return SessionRepository(
-    apiClient: ref.watch(apiClientProvider),
-    supabaseClient: ref.watch(supabaseClientProvider),
-  );
-});
+      return SessionRepository(
+        apiClient: ref.watch(apiClientProvider),
+        supabaseClient: ref.watch(supabaseClientProvider),
+      );
+    });
 
 final Provider<PaymentRepository> paymentRepositoryProvider =
     Provider<PaymentRepository>((ref) {
-  return PaymentRepository(
-    apiClient: ref.watch(apiClientProvider),
-  );
-});
+      return PaymentRepository(apiClient: ref.watch(apiClientProvider));
+    });
+
+/// Host's own draft sessions (status == draft), ordered most recently updated first.
+final FutureProvider<List<SessionModel>> hostDraftSessionsProvider =
+    FutureProvider<List<SessionModel>>((ref) async {
+      final repo = ref.watch(sessionRepositoryProvider);
+      final drafts = await repo.fetchHostDraftSessions();
+      return drafts.where((s) => s.status == SessionStatus.draft).toList();
+    });
 
 // -----------------------------------------------------------------------------
 // Session State & Realtime Sync Engine (Section 9 Standards)
@@ -74,9 +81,9 @@ class SessionRoomState {
       return null;
     }
     return participants.cast<ParticipantModel?>().firstWhere(
-          (p) => p?.id == currentParticipantId,
-          orElse: () => null,
-        );
+      (p) => p?.id == currentParticipantId,
+      orElse: () => null,
+    );
   }
 
   SettlementModel? get currentSettlement {
@@ -84,13 +91,14 @@ class SessionRoomState {
       return null;
     }
     return settlements.cast<SettlementModel?>().firstWhere(
-          (s) => s?.participantId == currentParticipantId,
-          orElse: () => null,
-        );
+      (s) => s?.participantId == currentParticipantId,
+      orElse: () => null,
+    );
   }
 
   bool get isHost => currentParticipant?.role == ParticipantRole.host;
-  bool get isSelectionCompleted => currentParticipant?.isSelectionCompleted ?? false;
+  bool get isSelectionCompleted =>
+      currentParticipant?.isSelectionCompleted ?? false;
 
   bool isItemClaimedByMe(String itemId) {
     if (currentParticipantId == null) {
@@ -111,7 +119,9 @@ class SessionRoomState {
 
   /// 0ms instant running estimated share calculation using pure Dart Allocation Engine.
   int get estimatedSharePaise {
-    if (session == null || currentParticipantId == null || session!.items.isEmpty) {
+    if (session == null ||
+        currentParticipantId == null ||
+        session!.items.isEmpty) {
       return 0;
     }
 
@@ -171,7 +181,8 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
   RealtimeChannel? _channel;
   Timer? _debounceTimer;
 
-  SessionRepository get sessionRepository => ref.read(sessionRepositoryProvider);
+  SessionRepository get sessionRepository =>
+      ref.read(sessionRepositoryProvider);
   SupabaseClient get supabaseClient => ref.read(supabaseClientProvider);
 
   @override
@@ -206,9 +217,9 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
 
       final currentUserId = supabaseClient.auth.currentUser?.id;
       final current = participants.cast<ParticipantModel?>().firstWhere(
-            (p) => p?.userId == currentUserId,
-            orElse: () => participants.isNotEmpty ? participants.first : null,
-          );
+        (p) => p?.userId == currentUserId,
+        orElse: () => participants.isNotEmpty ? participants.first : null,
+      );
 
       state = state.copyWith(
         session: session,
@@ -257,9 +268,7 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
 
     _channel?.subscribe((status, [error]) {
       if (status == RealtimeSubscribeStatus.subscribed) {
-        state = state.copyWith(
-          connectionStatus: RealtimeConnectionStatus.live,
-        );
+        state = state.copyWith(connectionStatus: RealtimeConnectionStatus.live);
       } else if (status == RealtimeSubscribeStatus.timedOut ||
           status == RealtimeSubscribeStatus.closed) {
         state = state.copyWith(
@@ -317,7 +326,9 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
     if (isClaimed) {
       state = state.copyWith(
         claims: state.claims
-            .where((c) => !(c.itemId == itemId && c.participantId == participantId))
+            .where(
+              (c) => !(c.itemId == itemId && c.participantId == participantId),
+            )
             .toList(),
       );
     } else {
@@ -397,12 +408,11 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
 
 // Riverpod 3 internal family builder type is not publicly exported.
 // ignore: specify_nonobvious_property_types
-final _sessionRoomFamily =
-    NotifierProvider.autoDispose.family<SessionRoomNotifier, SessionRoomState, String>(
-  SessionRoomNotifier.new,
-);
+final _sessionRoomFamily = NotifierProvider.autoDispose
+    .family<SessionRoomNotifier, SessionRoomState, String>(
+      SessionRoomNotifier.new,
+    );
 
 NotifierProvider<SessionRoomNotifier, SessionRoomState> sessionRoomProvider(
   String sessionId,
-) =>
-    _sessionRoomFamily(sessionId);
+) => _sessionRoomFamily(sessionId);

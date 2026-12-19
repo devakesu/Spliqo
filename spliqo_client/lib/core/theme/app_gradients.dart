@@ -54,4 +54,32 @@ abstract final class AppGradients {
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
+
+  /// Split category tile — Food (Terracotta Deep -> Terracotta, >= 5.18:1 with white).
+  static const LinearGradient categoryFood = LinearGradient(
+    colors: [AppColors.terracottaDeep, AppColors.terracotta],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  /// Split category tile — Travel (Ocean Deep -> Ocean Blue, >= 5.93:1 with white).
+  static const LinearGradient categoryTravel = LinearGradient(
+    colors: [AppColors.oceanBlueDeep, AppColors.oceanBlue],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  /// Split category tile — Subscriptions (Emerald Deep -> Emerald, >= 5.48:1 with white).
+  static const LinearGradient categorySubscriptions = LinearGradient(
+    colors: [AppColors.brandPrimaryDeep, AppColors.brandPrimary],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  /// Split category tile — Others (Berry Deep -> Berry, >= 6.04:1 with white).
+  static const LinearGradient categoryOthers = LinearGradient(
+    colors: [AppColors.berryDeep, AppColors.berry],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
 }

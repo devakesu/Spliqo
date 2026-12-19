@@ -1,15 +1,14 @@
 import 'package:spliqo/core/errors/failures.dart';
+import 'package:spliqo/core/utils/receipt_image_service.dart';
 import 'package:spliqo/data/datasources/api_client.dart';
+import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Repository managing sessions, bill items, item claims, and participants.
 /// Implements Two-Path Architecture: Direct Path (Supabase) + Backend Path (FastAPI).
 class SessionRepository {
-  new({
-    required this._apiClient,
-    required this._supabaseClient,
-  });
+  new({required this._apiClient, required this._supabaseClient});
 
   final ApiClient _apiClient;
   final SupabaseClient _supabaseClient;
@@ -33,20 +32,67 @@ class SessionRepository {
     );
   }
 
-  /// Create a draft session manually (Screen 1 fallback).
-  Future<SessionModel> createDraftSession(Map<String, dynamic> draftData) async {
-    final response = await _apiClient.post('/sessions/draft', body: draftData);
+  /// Upload one or more scanned receipt images or a PDF bill, parse via Gemini
+  /// Vision, and immediately persist a draft session for resume support.
+  Future<ParseReceiptResult> parseReceiptDocuments({
+    required List<ReceiptDocumentFile> documents,
+    required String hostDisplayName,
+    String? idempotencyKey,
+  }) async {
+    final response = await _apiClient.postMultipartFiles(
+      '/sessions/parse',
+      files: documents
+          .map(
+            (doc) => MultipartUploadFile(
+              bytes: doc.bytes,
+              filename: doc.filename,
+              mimeType: doc.mimeType,
+            ),
+          )
+          .toList(),
+      fields: {'host_display_name': hostDisplayName},
+      idempotencyKey: idempotencyKey,
+    );
+    return ParseReceiptResult.fromJson(response);
+  }
+
+  /// Create a draft session manually (Screen 1 / Food Bill form).
+  Future<SessionModel> createDraftSession(
+    Map<String, dynamic> draftData, {
+    String? idempotencyKey,
+  }) async {
+    final response = await _apiClient.post(
+      '/sessions/draft',
+      body: draftData,
+      idempotencyKey: idempotencyKey,
+    );
     return SessionModel.fromJson(response);
   }
 
-  /// Host updates draft session items and adjustments (Screen 1).
+  /// Host updates draft session items and adjustments (Screen 1 / Food Bill form).
   Future<SessionModel> updateDraftSession(
     String sessionId,
-    Map<String, dynamic> draftData,
-  ) async {
+    Map<String, dynamic> draftData, {
+    String? idempotencyKey,
+  }) async {
     final response = await _apiClient.put(
       '/sessions/$sessionId/draft',
       body: draftData,
+      idempotencyKey: idempotencyKey,
+    );
+    return SessionModel.fromJson(response);
+  }
+
+  /// Host partially updates changed fields of a draft session with optimistic concurrency.
+  Future<SessionModel> patchDraftSession(
+    String sessionId,
+    Map<String, dynamic> patchData, {
+    String? idempotencyKey,
+  }) async {
+    final response = await _apiClient.patch(
+      '/sessions/$sessionId/draft',
+      body: patchData,
+      idempotencyKey: idempotencyKey,
     );
     return SessionModel.fromJson(response);
   }
@@ -81,7 +127,10 @@ class SessionRepository {
       'target_participant_id': ?targetParticipantId,
       'item_ids': ?itemIds,
     };
-    return await _apiClient.post('/sessions/$sessionId/resolve-unclaimed', body: body);
+    return await _apiClient.post(
+      '/sessions/$sessionId/resolve-unclaimed',
+      body: body,
+    );
   }
 
   /// Host authoritatively finalizes session and settles shares (Screen 3 CTA).
@@ -89,9 +138,44 @@ class SessionRepository {
     return await _apiClient.post('/sessions/$sessionId/finalize');
   }
 
+  /// Host permanently deletes a draft or active session.
+  Future<void> deleteSession(String sessionId) async {
+    await _apiClient.delete('/sessions/$sessionId');
+  }
+
   // ---------------------------------------------------------------------------
   // Direct Path Operations (Supabase PostgREST & RPC)
   // ---------------------------------------------------------------------------
+
+  /// Fetch draft sessions created by the signed-in host, newest edit first.
+  Future<List<SessionModel>> fetchHostDraftSessions({int limit = 25}) async {
+    final userId = _supabaseClient.auth.currentUser?.id;
+    if (userId == null || userId.isEmpty) {
+      return const [];
+    }
+    try {
+      final rows = await _supabaseClient
+          .from('sessions')
+          .select(
+            'id, host_id, title, currency, subtotal_paise, tax_paise, '
+            'service_charge_paise, discount_paise, round_off_paise, '
+            'total_paise, status, revision, bill_metadata, created_at, updated_at',
+          )
+          .eq('host_id', userId)
+          .eq('status', 'draft')
+          .order('updated_at', ascending: false)
+          .limit(limit);
+
+      return (rows as List<dynamic>)
+          .map((r) => SessionModel.fromJson(r as Map<String, dynamic>))
+          .toList();
+    } catch (e) {
+      throw Failure(
+        code: 'draft_sessions_fetch_failed',
+        message: 'Could not load draft splits: $e',
+      );
+    }
+  }
 
   /// Fetch full session details directly through RLS.
   Future<SessionModel> fetchSession(String sessionId) async {

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
@@ -7,79 +10,429 @@ import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/theme/app_typography.dart';
+import 'package:spliqo/core/utils/currency_formatter.dart';
+import 'package:spliqo/domain/models/parse_receipt_result.dart';
+import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
+import 'package:spliqo/presentation/widgets/food_bill_entry_dialog.dart';
 import 'package:spliqo/presentation/widgets/join_room_sheet.dart';
+import 'package:spliqo/presentation/widgets/split_category_grid.dart';
+import 'package:spliqo/state/session_providers.dart';
 
-/// Home screen featuring the Spliqo brand intro, primary split actions, and active sessions.
-class HomeScreen extends StatelessWidget {
+/// Home screen featuring the Spliqo brand intro, primary split actions,
+/// host-only draft splits, and active sessions.
+class HomeScreen extends ConsumerStatefulWidget {
   const new({super.key});
+
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  String? _resumingDraftId;
+
+  Future<void> _pushFoodBill(FoodBillRouteArgs args) async {
+    if (GoRouter.maybeOf(context) != null) {
+      await context.push(AppRoutes.foodBill, extra: args);
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => FoodBillFormScreen(args: args)),
+      );
+    }
+    if (mounted) {
+      ref.invalidate(hostDraftSessionsProvider);
+    }
+  }
+
+  Future<void> _handleFoodTap() async {
+    final selectedMode = await FoodBillEntryDialog.show(context);
+    if (selectedMode == null || !mounted) {
+      return;
+    }
+    await _pushFoodBill(FoodBillRouteArgs(mode: selectedMode));
+  }
+
+  Future<void> _handleResumeDraft(SessionModel draft) async {
+    if (_resumingDraftId != null) {
+      return;
+    }
+    setState(() => _resumingDraftId = draft.id);
+    try {
+      final fullSession = await ref
+          .read(sessionRepositoryProvider)
+          .fetchSession(draft.id);
+      if (!mounted) {
+        return;
+      }
+      setState(() => _resumingDraftId = null);
+      await _pushFoodBill(
+        FoodBillRouteArgs(
+          mode: FoodBillEntryMode.manual,
+          initialSession: fullSession,
+        ),
+      );
+    } on Object {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _resumingDraftId = null);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(AppStrings.draftSplitsResumeError),
+            behavior: SnackBarBehavior.floating,
+            persist: false,
+            duration: Duration(seconds: 3),
+          ),
+        );
+    }
+  }
+
+  Future<void> _showAllDraftsSheet(
+    BuildContext context,
+    List<SessionModel> drafts,
+  ) async {
+    final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
+
+    final loadedSession = await showModalBottomSheet<SessionModel>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+      ),
+      builder: (sheetContext) {
+        final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.72;
+        String? loadingDraftId;
+        String? sheetError;
+
+        return StatefulBuilder(
+          builder: (stateContext, setSheetState) {
+            Future<void> onDraftTap(SessionModel draft) async {
+              if (loadingDraftId != null) {
+                return;
+              }
+              setSheetState(() {
+                loadingDraftId = draft.id;
+                sheetError = null;
+              });
+              try {
+                final fullSession = await ref
+                    .read(sessionRepositoryProvider)
+                    .fetchSession(draft.id);
+                if (!sheetContext.mounted) {
+                  return;
+                }
+                Navigator.of(sheetContext).pop(fullSession);
+              } on Object {
+                if (!stateContext.mounted) {
+                  return;
+                }
+                setSheetState(() {
+                  loadingDraftId = null;
+                  sheetError = AppStrings.draftSplitsResumeError;
+                });
+              }
+            }
+
+            return SafeArea(
+              top: false,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxHeight),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: AppSpacing.sm),
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: colors.borderStrong,
+                          borderRadius: AppRadius.roundedFull,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md + 4,
+                        AppSpacing.md,
+                        AppSpacing.md + 4,
+                        AppSpacing.sm,
+                      ),
+                      child: Row(
+                        children: [
+                          _SectionIconBadge(
+                            icon: Icons.edit_note_rounded,
+                            bgColor: colors.warningSoftBg,
+                            fgColor: colors.warningFg,
+                          ),
+                          const SizedBox(width: AppSpacing.sm + 2),
+                          Expanded(
+                            child: Text(
+                              AppStrings.draftSplitsAllTitle,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: colors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${drafts.length} saved',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, color: colors.border),
+                    if (sheetError != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.md + 4,
+                          AppSpacing.sm,
+                          AppSpacing.md + 4,
+                          0,
+                        ),
+                        child: Text(
+                          sheetError!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.errorFg,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.all(AppSpacing.md + 4),
+                        itemCount: drafts.length,
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: AppSpacing.sm),
+                        itemBuilder: (_, index) {
+                          final draft = drafts[index];
+                          final isThisLoading = loadingDraftId == draft.id;
+                          return _DraftSplitCard(
+                            key: ValueKey('sheet_draft_split_card_${draft.id}'),
+                            draft: draft,
+                            isLoading: isThisLoading,
+                            colors: colors,
+                            onTap: loadingDraftId != null
+                                ? () {}
+                                : () => unawaited(onDraftTap(draft)),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (loadedSession != null && mounted) {
+      await _pushFoodBill(
+        FoodBillRouteArgs(
+          mode: FoodBillEntryMode.manual,
+          initialSession: loadedSession,
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final draftsAsync = ref.watch(hostDraftSessionsProvider);
+    final drafts = draftsAsync.asData?.value ?? const <SessionModel>[];
+    final visibleDrafts = drafts.take(2).toList();
+    final remainingDraftsCount = drafts.length - visibleDrafts.length;
 
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md + 4,
-            AppSpacing.lg,
-            AppSpacing.md + 4,
-            108,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Brand Logo + Stylish Intro
-              _buildBrandIntro(theme, colors, isDark),
-              const SizedBox(height: AppSpacing.lg + 4),
+        child: RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(hostDraftSessionsProvider);
+            await ref.read(hostDraftSessionsProvider.future);
+          },
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md + 4,
+              AppSpacing.lg,
+              AppSpacing.md + 4,
+              108,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Brand Logo + Stylish Intro
+                _buildBrandIntro(theme, colors, isDark),
+                const SizedBox(height: AppSpacing.lg + 4),
 
-              // Primary Action: Start a New Split
-              _buildPrimarySplitCard(
-                context,
-                isDark: isDark,
-                onTap: () => context.push(AppRoutes.create),
-              ),
-              const SizedBox(height: AppSpacing.sm + 4),
-
-              // Secondary Action: Join with Code
-              _buildJoinCodeCard(
-                context,
-                colors: colors,
-                isDark: isDark,
-                onTap: () => JoinRoomSheet.show(context),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-
-              // Active Sessions Section Header
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    AppStrings.activeSessionsTitle,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.2,
+                // Section Title: Start a New Split
+                Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: const BoxDecoration(
+                        gradient: AppGradients.primaryAction,
+                        borderRadius: AppRadius.roundedSm,
+                      ),
+                      child: const Icon(
+                        Icons.add_rounded,
+                        color: AppColors.white,
+                        size: 20,
+                      ),
                     ),
-                  ),
-                  Text(
-                    '0 live',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: colors.textMuted,
+                    const SizedBox(width: AppSpacing.sm + 4),
+                    Expanded(
+                      child: Text(
+                        AppStrings.startNewSplitCTA,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
+                          color: colors.textPrimary,
+                        ),
+                      ),
                     ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm + 4),
+
+                // 2x2 Split Category Grid
+                SplitCategoryGrid(onFoodTap: () => unawaited(_handleFoodTap())),
+                const SizedBox(height: AppSpacing.md),
+
+                // Secondary Action: Join an active Split Session (condensed 1-line)
+                _buildJoinCodeCard(
+                  theme: theme,
+                  colors: colors,
+                  onTap: () => JoinRoomSheet.show(context),
+                ),
+
+                // Draft Splits Section (visible only when host has >= 1 draft)
+                if (drafts.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.xl),
+                  _buildSectionHeader(
+                    theme: theme,
+                    colors: colors,
+                    icon: Icons.edit_note_rounded,
+                    iconBgColor: colors.warningSoftBg,
+                    iconFgColor: colors.warningFg,
+                    title: AppStrings.draftSplitsTitle,
+                    trailingText: '${drafts.length} saved',
                   ),
+                  const SizedBox(height: AppSpacing.sm + 2),
+                  for (var i = 0; i < visibleDrafts.length; i++) ...[
+                    if (i > 0) const SizedBox(height: AppSpacing.sm),
+                    _DraftSplitCard(
+                      key: ValueKey('draft_split_card_${visibleDrafts[i].id}'),
+                      draft: visibleDrafts[i],
+                      isLoading: _resumingDraftId == visibleDrafts[i].id,
+                      colors: colors,
+                      onTap: () =>
+                          unawaited(_handleResumeDraft(visibleDrafts[i])),
+                    ),
+                  ],
+                  if (remainingDraftsCount > 0) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        key: const ValueKey('draft_splits_view_more_btn'),
+                        onPressed: () =>
+                            unawaited(_showAllDraftsSheet(context, drafts)),
+                        style: TextButton.styleFrom(
+                          foregroundColor: colors.primaryFg,
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm + 4,
+                          ),
+                        ),
+                        icon: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 18,
+                        ),
+                        label: Text(
+                          '${AppStrings.draftSplitsViewMore} ($remainingDraftsCount)',
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
-              ),
-              const SizedBox(height: AppSpacing.sm + 2),
 
-              // Empty State Card
-              _buildEmptyStateCard(theme, colors),
-            ],
+                const SizedBox(height: AppSpacing.xl),
+
+                // Active Sessions Section Header
+                _buildSectionHeader(
+                  theme: theme,
+                  colors: colors,
+                  icon: Icons.bolt_rounded,
+                  iconBgColor: colors.primarySoftBg,
+                  iconFgColor: colors.primaryFg,
+                  title: AppStrings.activeSessionsTitle,
+                  trailingText: '0 live',
+                ),
+                const SizedBox(height: AppSpacing.sm + 2),
+
+                // Empty State Card
+                _buildEmptyStateCard(theme, colors),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildSectionHeader({
+    required ThemeData theme,
+    required AppSemanticColors colors,
+    required IconData icon,
+    required Color iconBgColor,
+    required Color iconFgColor,
+    required String title,
+    required String trailingText,
+  }) {
+    return Row(
+      children: [
+        _SectionIconBadge(
+          icon: icon,
+          bgColor: iconBgColor,
+          fgColor: iconFgColor,
+        ),
+        const SizedBox(width: AppSpacing.sm + 2),
+        Expanded(
+          child: Text(
+            title,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.2,
+              color: colors.textPrimary,
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Text(
+          trailingText,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: colors.textMuted,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
     );
   }
 
@@ -145,115 +498,13 @@ class HomeScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: AppSpacing.lg),
-        Text(
-          'Split every table bill,\ndown to the paisa.',
-          style: AppTypography.headlineLarge.copyWith(
-            fontSize: 26,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.6,
-            height: 1.18,
-            color: colors.textPrimary,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xs + 2),
-        Text(
-          'Snap the receipt, let friends claim only what they ordered, and settle directly via UPI.',
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: colors.textSecondary,
-            height: 1.45,
-          ),
-        ),
       ],
     );
   }
 
-  Widget _buildPrimarySplitCard(
-    BuildContext context, {
-    required bool isDark,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: Colors.transparent,
-      borderRadius: AppRadius.roundedLg,
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: AppGradients.primaryAction,
-          borderRadius: AppRadius.roundedLg,
-          boxShadow: isDark ? null : AppShadows.floatingSurface,
-        ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: AppRadius.roundedLg,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.md + 4),
-            child: Row(
-              children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: AppColors.white.withValues(alpha: 0.18),
-                    borderRadius: AppRadius.roundedMd,
-                  ),
-                  child: const Icon(
-                    Icons.camera_alt_rounded,
-                    color: AppColors.white,
-                    size: 24,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        AppStrings.startNewSplitCTA,
-                        style: TextStyle(
-                          color: AppColors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Scan a receipt or add items manually',
-                        style: TextStyle(
-                          color: AppColors.white.withValues(alpha: 0.9),
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: AppColors.white.withValues(alpha: 0.18),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.arrow_forward_rounded,
-                    color: AppColors.white,
-                    size: 18,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildJoinCodeCard(
-    BuildContext context, {
+  Widget _buildJoinCodeCard({
+    required ThemeData theme,
     required AppSemanticColors colors,
-    required bool isDark,
     required VoidCallback onTap,
   }) {
     return Material(
@@ -265,53 +516,47 @@ class HomeScreen extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: AppRadius.roundedLg,
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: const BoxDecoration(
-                  gradient: AppGradients.secondaryOcean,
-                  borderRadius: AppRadius.roundedMd,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 54),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm + 6,
+              vertical: AppSpacing.sm + 2,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: const BoxDecoration(
+                    gradient: AppGradients.secondaryOcean,
+                    borderRadius: AppRadius.roundedSm,
+                  ),
+                  child: const Icon(
+                    Icons.group_add_rounded,
+                    color: AppColors.white,
+                    size: 18,
+                  ),
                 ),
-                child: const Icon(
-                  Icons.group_add_rounded,
-                  color: AppColors.white,
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      AppStrings.joinWithCodeCTA,
-                      style: TextStyle(
-                        color: colors.textPrimary,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
+                const SizedBox(width: AppSpacing.sm + 4),
+                Expanded(
+                  child: Text(
+                    AppStrings.joinWithCodeCTA,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: colors.textPrimary,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.1,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Enter a 6-character table code',
-                      style: TextStyle(
-                        color: colors.textSecondary,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: colors.textMuted,
-                size: 22,
-              ),
-            ],
+                const SizedBox(width: AppSpacing.xs),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.textMuted,
+                  size: 20,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -366,4 +611,199 @@ class HomeScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SectionIconBadge extends StatelessWidget {
+  const new({required this.icon, required this.bgColor, required this.fgColor});
+
+  final IconData icon;
+  final Color bgColor;
+  final Color fgColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 30,
+      height: 30,
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: AppRadius.roundedSm,
+      ),
+      child: Icon(icon, size: 18, color: fgColor),
+    );
+  }
+}
+
+class _DraftSplitCard extends StatelessWidget {
+  const new({
+    required this.draft,
+    required this.isLoading,
+    required this.colors,
+    required this.onTap,
+    super.key,
+  });
+
+  final SessionModel draft;
+  final bool isLoading;
+  final AppSemanticColors colors;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final updatedLabel = _formatRelativeUpdated(
+      draft.updatedAt ?? draft.createdAt,
+    );
+
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.roundedLg,
+        side: BorderSide(color: colors.border),
+      ),
+      child: InkWell(
+        onTap: isLoading ? null : onTap,
+        borderRadius: AppRadius.roundedLg,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 68),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm + 6,
+              vertical: AppSpacing.sm + 4,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: colors.warningSoftBg,
+                    borderRadius: AppRadius.roundedSm,
+                  ),
+                  child: Icon(
+                    Icons.receipt_long_rounded,
+                    size: 20,
+                    color: colors.warningFg,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm + 4),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        draft.title,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xxs + 1),
+                      Wrap(
+                        spacing: AppSpacing.xs + 2,
+                        runSpacing: AppSpacing.xxs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.xs + 2,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.warningBadgeBg,
+                              borderRadius: AppRadius.roundedFull,
+                            ),
+                            child: Text(
+                              AppStrings.foodBillDraftBadge,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.warningFg,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 10,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                          ),
+                          if (updatedLabel != null)
+                            Text(
+                              updatedLabel,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.textMuted,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Text(
+                  CurrencyFormatter.formatPaise(draft.totalPaise),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: colors.textPrimary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                if (isLoading)
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: colors.primaryFg,
+                    ),
+                  )
+                else
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: colors.textMuted,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String? _formatRelativeUpdated(DateTime? timestamp) {
+  if (timestamp == null) {
+    return null;
+  }
+  final diff = DateTime.now().difference(timestamp.toLocal());
+  if (diff.isNegative || diff.inMinutes < 1) {
+    return 'Just now';
+  }
+  if (diff.inMinutes < 60) {
+    return '${diff.inMinutes}m ago';
+  }
+  if (diff.inHours < 24) {
+    return '${diff.inHours}h ago';
+  }
+  if (diff.inDays == 1) {
+    return 'Yesterday';
+  }
+  if (diff.inDays < 7) {
+    return '${diff.inDays}d ago';
+  }
+  final local = timestamp.toLocal();
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return '${local.day} ${months[local.month - 1]}';
 }

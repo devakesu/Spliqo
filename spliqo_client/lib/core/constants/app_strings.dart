@@ -17,10 +17,22 @@ abstract final class AppStrings {
   static const String activeSessionsTitle = 'Active Splits';
   static const String recentSessionsTitle = 'Past Gatherings';
   static const String startNewSplitCTA = 'Start a New Split';
-  static const String joinWithCodeCTA = 'Join with Code';
+  static const String joinWithCodeCTA = 'Join an active Split Session';
+  static const String categoryFood = 'Food';
+  static const String categoryTravel = 'Travel';
+  static const String categorySubscriptions = 'Subscriptions';
+  static const String categorySubscriptionsSubtitle =
+      'Netflix, Rent, Internet, Utilities etc';
+  static const String categoryOthers = 'Others';
+  static const String categoryOthersSubtitle = 'Events, Tickets, Fuel etc';
   static const String noActiveSessions = 'No active splits right now.';
   static const String noActiveSessionsSubtitle =
-      'Snap a restaurant receipt or join a table using a 6-character room code.';
+      'Start a new split for food, trips, bills, or anything shared — or join one using a 6-character room code.';
+  static const String draftSplitsTitle = 'Draft Splits';
+  static const String draftSplitsViewMore = 'View more';
+  static const String draftSplitsAllTitle = 'All Draft Splits';
+  static const String draftSplitsResumeError =
+      'Could not open this draft. Please try again.';
 
   // Receipt Review Screen (Screen 1)
   static const String receiptReviewTitle = 'Receipt Draft';
@@ -28,6 +40,125 @@ abstract final class AppStrings {
   static const String activateSessionCTA = 'Activate Room & Invite Friends';
   static const String lineItemsHeader = 'Detected Items';
   static const String billSummaryHeader = 'Bill Summary';
+
+  // Food Bill Entry Dialog
+  static const String foodDialogTitle = 'Split a Food Bill';
+  static const String foodDialogSubtitle =
+      'Choose how you would like to add your restaurant bill.';
+  static const String foodOptionScanTitle = 'Scan Receipt';
+  static const String foodOptionScanSubtitle =
+      'Auto-crop, glare fix and multi-page camera scan';
+  static const String foodOptionScanBadge = 'Smart Scan';
+  static const String foodOptionImportTitle = 'Import Bill';
+  static const String foodOptionImportSubtitle =
+      'Pick a receipt photo or PDF from your device';
+  static const String foodOptionImportGallery = 'Photo from Gallery';
+  static const String foodOptionImportGalleryHint = 'JPEG, PNG or WEBP';
+  static const String foodOptionImportPdf = 'PDF from Storage';
+  static const String foodOptionImportPdfHint = 'Up to 8 MB bill PDF';
+  static const String foodOptionManualTitle = 'Enter Items Manually';
+  static const String foodOptionManualSubtitle =
+      'Add dishes, quantities, GST and discounts yourself';
+  static const String foodDialogCloseTooltip = 'Close';
+
+  // Food Bill Scanning Overlay
+  static const String scanningTitle = 'Reading your receipt';
+  static const String scanningSubtitle =
+      'Hang tight while we extract dishes, quantities and GST.';
+  static const String scanningStagePrepare = 'Preparing bill';
+  static const String scanningStageParse = 'Reading dishes & GST';
+  static const String scanningStageSave = 'Saving your draft';
+  static const String scanningManualFallback = 'Enter Manually Instead';
+  static const String scanningRetryCTA = 'Try Again';
+  static const String scanningErrorTitle = 'Could not read this bill';
+  static const String scanningPagesBadgeSingular = '1 page';
+  static const String scanningPdfBadge = 'PDF Bill';
+
+  // Food Bill Form Screen
+  static const String foodBillFormTitle = 'Food Bill Details';
+  static const String foodBillNameLabel = 'Restaurant or Bill Name';
+  static const String foodBillNameHint = 'e.g. Paragon Restaurant';
+  static const String foodBillNameRequired = 'Enter a restaurant or bill name.';
+  static const String foodBillDishesHeader = 'Dishes & Drinks';
+  static const String foodBillAddDishCTA = 'Add Dish';
+  static const String foodBillDishNameLabel = 'Item name';
+  static const String foodBillDishNameHint = 'e.g. Garlic Naan';
+  static const String foodBillDishNameRequired = 'Enter an item name.';
+  static const String foodBillUnitPriceLabel = 'Unit price (₹)';
+  static const String foodBillUnitPriceHint = '0.00';
+  static const String foodBillUnitPriceInvalid = 'Enter a valid price.';
+  static const String foodBillRemoveDishTooltip = 'Remove item';
+  static const String foodBillDecreaseQtyTooltip = 'Decrease quantity';
+  static const String foodBillIncreaseQtyTooltip = 'Increase quantity';
+  static const String foodBillDishRemoved = 'Item removed.';
+  static const String foodBillUndo = 'Undo';
+  static const String foodBillGstHeader = 'GST & Tax';
+  static const String foodBillGstCustomPercent = 'Custom %';
+  static const String foodBillGstExactAmount = 'Exact ₹';
+  static const String foodBillGstPercentLabel = 'GST percentage (%)';
+  static const String foodBillGstPercentHint = 'e.g. 5 or 18';
+  static const String foodBillGstAmountLabel = 'Tax / GST amount (₹)';
+  static const String foodBillGstAmountHint = 'e.g. 40.00';
+  static const String foodBillAdjustmentsHeader = 'Extra Charges & Discounts';
+  static const String foodBillServiceCharge = 'Service Charge';
+  static const String foodBillDiscount = 'Discount';
+  static const String foodBillRoundOff = 'Round-off';
+  static const String foodBillSummaryHeader = 'Bill Summary';
+  static const String foodBillSubtotalLabel = 'Subtotal';
+  static const String foodBillTotalLabel = 'Total Bill';
+  static const String foodBillDraftBadge = 'DRAFT';
+  static const String foodBillDraftSavedPill = 'Draft saved';
+  static const String foodBillUnsavedPill = 'Unsaved';
+  static const String foodBillSavingPill = 'Saving…';
+  static const String foodBillSaveFailedPill = 'Save failed';
+  static const String foodBillSyncRetryCTA = 'Retry';
+  static const String foodBillSyncReloadCTA = 'Reload';
+  static const String foodBillConflictError =
+      'This bill was updated elsewhere. Reload to get the latest draft.';
+  static const String foodBillContinueToSplitCTA = 'Continue to Split';
+  static const String foodBillContinueNextPhaseSnackbar =
+      'Draft saved. Split room flow is coming in the next step.';
+  static const String foodBillDeleteTooltip = 'Delete draft';
+  static const String foodBillDeleteTitle = 'Delete this draft?';
+  static const String foodBillDeleteMessage =
+      'This will permanently delete this draft and all its items.';
+  static const String foodBillDeleteConfirmCTA = 'Delete';
+  static const String foodBillCancelCTA = 'Cancel';
+  static const String foodBillDeletedSnackbar = 'Draft deleted.';
+  static const String foodBillAiNotice =
+      'Auto-filled from your bill. Please double-check prices and GST before saving.';
+  static const String foodBillAiFlagNotice =
+      'Auto-filled with a small math difference. Please verify line items and totals.';
+  static const String foodBillInspectReceipt = 'Inspect Bill';
+  static const String foodBillPdfAttached = 'PDF bill attached';
+  static const String foodBillSaveCTA = 'Save Bill Draft';
+  static const String foodBillSaveChangesCTA = 'Save Changes';
+  static const String foodBillDoneCTA = 'Done';
+  static const String foodBillSavedSnackbar =
+      'Draft saved. You can resume this bill later.';
+  static const String foodBillUpdatedSnackbar = 'Changes saved to your draft.';
+  static const String foodBillDiscardTitle = 'Discard unsaved changes?';
+  static const String foodBillDiscardMessage =
+      'You have edits that have not been saved to your draft yet.';
+  static const String foodBillKeepEditingCTA = 'Keep Editing';
+  static const String foodBillDiscardCTA = 'Discard';
+  static const String foodBillItemCapError =
+      'A bill can have at most 200 individual units after expanding quantities.';
+  static const String foodBillTotalCapError =
+      'Total bill must be between ₹0.01 and ₹1,00,000.00.';
+  static const String foodBillAddOneItemError =
+      'Add at least one dish to save the bill.';
+  static const String foodBillMetadataHeader = 'Bill Metadata';
+  static const String foodBillMetadataSubtitle =
+      'Invoice numbers, GSTIN, date, payment method & other details';
+  static const String foodBillAddMetadataCTA = 'Add';
+  static const String foodBillMetadataKeyLabel = 'Field name';
+  static const String foodBillMetadataKeyHint = 'e.g. Table No';
+  static const String foodBillMetadataValueLabel = 'Value';
+  static const String foodBillMetadataValueHint = 'Enter value';
+  static const String foodBillMetadataEmpty =
+      'No extra bill details yet. Tap + Add to record invoice no, GSTIN, date, or payment method.';
+  static const String foodBillRemoveMetadataTooltip = 'Remove detail';
 
   // Active Room Screen (Screen 2)
   static const String activeRoomTitle = 'Dinner Room';

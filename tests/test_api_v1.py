@@ -403,6 +403,10 @@ async def test_parse_receipt_image(
     host_user_id: str,
 ) -> None:
     """Test OCR receipt image parsing endpoint with magic byte validation and draft creation."""
+    from io import BytesIO
+
+    from PIL import Image
+
     host_auth = make_auth_header(host_user_id)
 
     # 1. Invalid image bytes rejected with 400
@@ -418,8 +422,10 @@ async def test_parse_receipt_image(
     assert bad_resp.status_code == 400
     assert bad_resp.json()["error"]["code"] == "invalid_file_header"
 
-    # 2. Valid JPEG with magic bytes accepted
-    valid_jpeg_bytes = b"\xff\xd8\xff\xe0\x00\x10JFIF" + b"\x00" * 100
+    # 2. Valid Pillow-encoded JPEG accepted and immediately persisted as draft
+    buf = BytesIO()
+    Image.new("RGB", (600, 800), color=(245, 245, 245)).save(buf, format="JPEG")
+    valid_jpeg_bytes = buf.getvalue()
     valid_upload = {
         "file": ("receipt.jpg", valid_jpeg_bytes, "image/jpeg"),
     }
@@ -433,11 +439,36 @@ async def test_parse_receipt_image(
     body = good_resp.json()
     assert body["needs_review"] is True
     assert body["session"]["status"] == "draft"
+    assert body["session"]["title"] == "Paragon Restaurant #INV-482"
+    assert body["session"]["bill_metadata"]["Invoice No"] == "INV-482"
+    assert body["session"]["bill_metadata"]["GSTIN"] == "32AABCP1234A1Z5"
+    assert body["detected_gst_bps"] == 500
+    assert len(body["parsed_items"]) >= 1
     assert len(body["session"]["items"]) >= 1
     # Check quantity expansion: Garlic Naan quantity 2 should expand into #1 and #2
     item_names = [i["name"] for i in body["session"]["items"]]
     assert any("Garlic Naan #1" in n for n in item_names)
     assert any("Garlic Naan #2" in n for n in item_names)
+
+    # 3. Verify metadata-only receipt_parsed audit event (no item names or metadata values leaked)
+    async with get_db_connection() as conn:
+        audit_row = await conn.fetchrow(
+            "SELECT after_state FROM public.audit_log WHERE resource_id = $1 AND action = 'receipt_parsed';",
+            body["session"]["id"],
+        )
+        assert audit_row is not None
+        assert "Garlic Naan" not in str(audit_row["after_state"])
+        assert "32AABCP1234A1Z5" not in str(audit_row["after_state"])
+
+    # 4. PDF upload accepted
+    pdf_resp = await async_client.post(
+        "/api/v1/sessions/parse",
+        files=[("files", ("bill.pdf", b"%PDF-1.7\n%mock\n", "application/pdf"))],
+        data={"host_display_name": "Test Host"},
+        headers=host_auth,
+    )
+    assert pdf_resp.status_code == 201
+    assert pdf_resp.json()["session"]["status"] == "draft"
 
 
 @pytest.mark.asyncio

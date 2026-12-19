@@ -60,6 +60,15 @@ abstract final class AppColors {
   static const Color errorRedSoft = Color(0xFFFEF2F2);
   static const Color errorBorderLight = Color(0xFFFECACA);
 
+  // Category Accent — Rich Berry (Others split category; distinct from orange/blue/emerald)
+  static const Color berry = Color(0xFFBE185D);
+  static const Color berryDeep = Color(0xFF9D174D);
+  static const Color berryBright = Color(0xFFDB2777);
+  static const Color berryLight = Color(0xFFF472B6);
+  static const Color berryInkDark = Color(0xFFF9A8D4);
+  static const Color berrySoft = Color(0xFFFDF2F8);
+  static const Color berryBorderLight = Color(0xFFFBCFE8);
+
   // Neutral Surfaces & Borders (Light)
   static const Color canvasLight = Color(0xFFF8FAFC);
   static const Color surfaceLight = Color(0xFFFFFFFF);

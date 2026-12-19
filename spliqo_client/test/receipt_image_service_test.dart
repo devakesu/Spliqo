@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spliqo/core/errors/failures.dart';
 import 'package:spliqo/core/utils/receipt_image_service.dart';
@@ -9,11 +10,24 @@ void main() {
 
     test('accepts valid JPEG magic bytes (FF D8 FF)', () {
       final validJpegBytes = Uint8List.fromList([
-        0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00,
+        0xFF,
+        0xD8,
+        0xFF,
+        0xE0,
+        0x00,
+        0x10,
+        0x4A,
+        0x46,
+        0x49,
+        0x46,
+        0x00,
         ...List.filled(50, 1),
       ]);
 
-      final result = service.validateBytes(validJpegBytes, filename: 'bill.jpg');
+      final result = service.validateBytes(
+        validJpegBytes,
+        filename: 'bill.jpg',
+      );
 
       expect(result.mimeType, equals('image/jpeg'));
       expect(result.filename, equals('bill.jpg'));
@@ -22,11 +36,21 @@ void main() {
 
     test('accepts valid PNG magic bytes (89 50 4E 47 0D 0A 1A 0A)', () {
       final validPngBytes = Uint8List.fromList([
-        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
         ...List.filled(50, 2),
       ]);
 
-      final result = service.validateBytes(validPngBytes, filename: 'receipt.png');
+      final result = service.validateBytes(
+        validPngBytes,
+        filename: 'receipt.png',
+      );
 
       expect(result.mimeType, equals('image/png'));
       expect(result.filename, equals('receipt.png'));
@@ -63,6 +87,137 @@ void main() {
           ),
         ),
       );
+    });
+
+    test('validateDocumentBytes accepts WEBP and PDF magic bytes', () {
+      final webpBytes = Uint8List.fromList([
+        0x52,
+        0x49,
+        0x46,
+        0x46,
+        0x10,
+        0x00,
+        0x00,
+        0x00,
+        0x57,
+        0x45,
+        0x42,
+        0x50,
+        0x00,
+        0x00,
+      ]);
+      final webpDoc = service.validateDocumentBytes(
+        webpBytes,
+        filename: 'bill.webp',
+      );
+      expect(webpDoc.mimeType, equals('image/webp'));
+      expect(webpDoc.isPdf, isFalse);
+
+      final pdfBytes = Uint8List.fromList([
+        0x25,
+        0x50,
+        0x44,
+        0x46,
+        0x2D,
+        0x31,
+        0x2E,
+        0x37,
+      ]);
+      final pdfDoc = service.validateDocumentBytes(
+        pdfBytes,
+        filename: 'invoice.pdf',
+      );
+      expect(pdfDoc.mimeType, equals('application/pdf'));
+      expect(pdfDoc.isPdf, isTrue);
+    });
+
+    test(
+      'ReceiptCaptureService scans pages, compresses, and cleans cache',
+      () async {
+        final jpegBytes = Uint8List.fromList([
+          0xFF,
+          0xD8,
+          0xFF,
+          0xE0,
+          0x00,
+          0x10,
+          0x4A,
+          0x46,
+          0x49,
+          0x46,
+          0x00,
+        ]);
+        var cacheCleaned = false;
+        final capture = ReceiptCaptureService(
+          scanPagesDelegate: (maxPages) async => ['/tmp/p1.jpg', '/tmp/p2.jpg'],
+          compressImageDelegate: (path) async => jpegBytes,
+          cleanCacheDelegate: () async => cacheCleaned = true,
+        );
+
+        final bundle = await capture.scanReceiptPages();
+        expect(bundle, isNotNull);
+        expect(bundle!.documents.length, equals(2));
+        expect(bundle.isPdf, isFalse);
+        expect(cacheCleaned, isTrue);
+      },
+    );
+
+    test(
+      'ReceiptCaptureService returns null when user cancels PDF picker',
+      () async {
+        final capture = ReceiptCaptureService(
+          pickPdfDelegate: () async => null,
+        );
+        expect(await capture.pickPdfReceipt(), isNull);
+      },
+    );
+
+    test('validateDocumentBytes accepts WEBP and PDF magic bytes', () {
+      final webpBytes = Uint8List.fromList([
+        0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00,
+        0x57, 0x45, 0x42, 0x50, 0x00, 0x00,
+      ]);
+      final webpDoc = service.validateDocumentBytes(
+        webpBytes,
+        filename: 'bill.webp',
+      );
+      expect(webpDoc.mimeType, equals('image/webp'));
+      expect(webpDoc.isPdf, isFalse);
+
+      final pdfBytes = Uint8List.fromList([
+        0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x37,
+      ]);
+      final pdfDoc = service.validateDocumentBytes(
+        pdfBytes,
+        filename: 'invoice.pdf',
+      );
+      expect(pdfDoc.mimeType, equals('application/pdf'));
+      expect(pdfDoc.isPdf, isTrue);
+    });
+
+    test('ReceiptCaptureService scans pages, compresses, and cleans cache', () async {
+      final jpegBytes = Uint8List.fromList([
+        0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00,
+      ]);
+      var cacheCleaned = false;
+      final capture = ReceiptCaptureService(
+        scanPagesDelegate: (maxPages) async => ['/tmp/p1.jpg', '/tmp/p2.jpg'],
+        compressImageDelegate: (path) async => jpegBytes,
+        cleanCacheDelegate: () async => cacheCleaned = true,
+      );
+
+      final bundle = await capture.scanReceiptPages();
+      expect(bundle, isNotNull);
+      expect(bundle!.documents.length, equals(2));
+      expect(bundle.isPdf, isFalse);
+      expect(cacheCleaned, isTrue);
+    });
+
+    test('ReceiptCaptureService returns null when user cancels PDF picker', () async {
+      final capture = ReceiptCaptureService(
+        pickPdfDelegate: () async => null,
+      );
+      expect(await capture.pickPdfReceipt(), isNull);
     });
   });
 }

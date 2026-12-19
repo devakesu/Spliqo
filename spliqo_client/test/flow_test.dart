@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:spliqo/core/utils/receipt_image_service.dart';
 import 'package:spliqo/data/repositories/payment_repository.dart';
 import 'package:spliqo/data/repositories/session_repository.dart';
+import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/payment_intent.dart';
 import 'package:spliqo/domain/models/payout_profile.dart';
 import 'package:spliqo/domain/models/session.dart';
@@ -59,6 +61,20 @@ class FakeSessionRepository implements SessionRepository {
   String? resolvedAction;
   String? resolvedTargetParticipantId;
   List<String>? resolvedItemIds;
+  Map<String, dynamic>? lastCreatedDraftPayload;
+  Map<String, dynamic>? lastUpdatedDraftPayload;
+  Map<String, dynamic>? lastPatchedDraftPayload;
+  final List<Map<String, dynamic>> createdDraftPayloads = [];
+  final List<Map<String, dynamic>> patchedDraftPayloads = [];
+  Future<SessionModel> Function(Map<String, dynamic> draftData)? onCreateDraft;
+  Future<SessionModel> Function(
+    String sessionId,
+    Map<String, dynamic> patchData,
+  )?
+  onPatchDraft;
+  List<ReceiptDocumentFile>? lastParsedDocuments;
+  ParseReceiptResult? parseResultOverride;
+  Exception? parseError;
 
   @override
   Future<Map<String, dynamic>> parseReceipt({
@@ -70,17 +86,58 @@ class FakeSessionRepository implements SessionRepository {
   }
 
   @override
+  Future<ParseReceiptResult> parseReceiptDocuments({
+    required List<ReceiptDocumentFile> documents,
+    required String hostDisplayName,
+    String? idempotencyKey,
+  }) async {
+    lastParsedDocuments = documents;
+    if (parseError != null) {
+      throw parseError!;
+    }
+    if (parseResultOverride != null) {
+      return parseResultOverride!;
+    }
+    return ParseReceiptResult(session: session!);
+  }
+
+  @override
   Future<SessionModel> createDraftSession(
-    Map<String, dynamic> draftData,
-  ) async {
+    Map<String, dynamic> draftData, {
+    String? idempotencyKey,
+  }) async {
+    lastCreatedDraftPayload = draftData;
+    createdDraftPayloads.add(Map<String, dynamic>.from(draftData));
+    if (onCreateDraft != null) {
+      return await onCreateDraft!(draftData);
+    }
     return session!;
   }
 
   @override
   Future<SessionModel> updateDraftSession(
     String sessionId,
-    Map<String, dynamic> draftData,
-  ) async {
+    Map<String, dynamic> draftData, {
+    String? idempotencyKey,
+  }) async {
+    lastUpdatedDraftPayload = draftData;
+    return session!;
+  }
+
+  @override
+  Future<SessionModel> patchDraftSession(
+    String sessionId,
+    Map<String, dynamic> patchData, {
+    String? idempotencyKey,
+  }) async {
+    lastPatchedDraftPayload = patchData;
+    patchedDraftPayloads.add(Map<String, dynamic>.from(patchData));
+    if (onPatchDraft != null) {
+      return await onPatchDraft!(sessionId, patchData);
+    }
+    final current = session!;
+    final nextRev = current.revision + 1;
+    session = current.copyWith(revision: nextRev);
     return session!;
   }
 
@@ -125,9 +182,36 @@ class FakeSessionRepository implements SessionRepository {
     return {'status': 'finalized'};
   }
 
+  List<SessionModel> draftSessions = [];
+  Map<String, SessionModel> sessionsById = {};
+  String? lastFetchedSessionId;
+  final List<String> deletedSessionIds = [];
+  Future<SessionModel> Function(String sessionId)? onFetchSession;
+  Future<void> Function(String sessionId)? onDeleteSession;
+
+  @override
+  Future<void> deleteSession(String sessionId) async {
+    deletedSessionIds.add(sessionId);
+    if (onDeleteSession != null) {
+      await onDeleteSession!(sessionId);
+      return;
+    }
+    draftSessions.removeWhere((s) => s.id == sessionId);
+    sessionsById.remove(sessionId);
+  }
+
+  @override
+  Future<List<SessionModel>> fetchHostDraftSessions({int limit = 25}) async {
+    return draftSessions.take(limit).toList();
+  }
+
   @override
   Future<SessionModel> fetchSession(String sessionId) async {
-    return session!;
+    lastFetchedSessionId = sessionId;
+    if (onFetchSession != null) {
+      return await onFetchSession!(sessionId);
+    }
+    return sessionsById[sessionId] ?? session!;
   }
 
   @override

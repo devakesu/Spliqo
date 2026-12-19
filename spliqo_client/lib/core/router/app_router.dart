@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/router/route_paths.dart';
+import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/activity_screen.dart';
+import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
 import 'package:spliqo/presentation/screens/home_screen.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
 import 'package:spliqo/presentation/screens/join_screen.dart';
@@ -39,9 +41,9 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
       if (isLoginCallback) {
         final deepLinkUri = state.uri;
         Future.microtask(
-          () => ref.read(authNotifierProvider.notifier).handleAuthDeepLink(
-            deepLinkUri,
-          ),
+          () => ref
+              .read(authNotifierProvider.notifier)
+              .handleAuthDeepLink(deepLinkUri),
         );
         if (!authState.isAuthenticated) {
           return authState.pendingOtp != null
@@ -206,6 +208,46 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
         parentNavigatorKey: rootNavigatorKey,
         path: AppRoutes.create,
         builder: (context, state) => const ReceiptReviewScreen(),
+      ),
+
+      // Food Bill Split Flow (/food/bill)
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.foodBill,
+        pageBuilder: (context, state) {
+          final args = state.extra is FoodBillRouteArgs
+              ? state.extra! as FoodBillRouteArgs
+              : const FoodBillRouteArgs(mode: FoodBillEntryMode.manual);
+          final disableAnimations =
+              MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+          return CustomTransitionPage<void>(
+            key: state.pageKey,
+            child: FoodBillFormScreen(args: args),
+            transitionDuration: disableAnimations
+                ? Duration.zero
+                : const Duration(milliseconds: 260),
+            transitionsBuilder:
+                (context, animation, secondaryAnimation, child) {
+                  if (disableAnimations) {
+                    return child;
+                  }
+                  final curved = CurvedAnimation(
+                    parent: animation,
+                    curve: Curves.easeOutCubic,
+                  );
+                  return FadeTransition(
+                    opacity: curved,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.04),
+                        end: Offset.zero,
+                      ).animate(curved),
+                      child: child,
+                    ),
+                  );
+                },
+          );
+        },
       ),
 
       // Join Room (/join)

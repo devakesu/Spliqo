@@ -11,6 +11,7 @@ abstract final class AppRoutes {
   static const String activity = '/activity';
   static const String create = '/create';
   static const String scan = '/create'; // Alias for backward compatibility
+  static const String foodBill = '/food/bill';
   static const String join = '/join';
   static const String profile = '/profile';
 

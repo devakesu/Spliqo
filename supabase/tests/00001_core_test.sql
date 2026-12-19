@@ -8,12 +8,13 @@ BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgtap;
 
-SELECT plan(22);
+SELECT plan(25);
 
 -- 1. Schema existence tests
 SELECT has_table('public', 'user_profiles', 'Table user_profiles exists');
 SELECT has_table('public', 'user_payout_profiles', 'Table user_payout_profiles exists');
 SELECT has_table('public', 'sessions', 'Table sessions exists');
+SELECT has_column('public', 'sessions', 'bill_metadata', 'Column sessions.bill_metadata exists');
 SELECT has_table('public', 'bill_items', 'Table bill_items exists');
 SELECT has_table('public', 'session_participants', 'Table session_participants exists');
 SELECT has_table('public', 'item_claims', 'Table item_claims exists');
@@ -96,6 +97,27 @@ SELECT throws_ok(
   NULL,
   'Illegal transition active -> finalized throws exception'
 );
+
+-- Invalid bill_metadata (non-object JSONB array) fails check constraint
+SELECT throws_ok(
+  $$
+    INSERT INTO public.sessions (
+      id, host_id, title, subtotal_paise, tax_paise, service_charge_paise,
+      discount_paise, round_off_paise, total_paise, bill_metadata, status, expires_at
+    ) VALUES (
+      '10000000-0000-0000-0000-000000000003',
+      '00000000-0000-0000-0000-000000000001',
+      'Bad Metadata',
+      10000, 500, 0, 0, 0, 10500, '[]'::jsonb, 'draft', now() + interval '1 day'
+    );
+  $$,
+  '23514', -- check_violation
+  NULL,
+  'Non-object bill_metadata throws check violation'
+);
+
+-- Trigger exists to guard deletes to draft/active sessions only
+SELECT has_trigger('public', 'sessions', 'sessions_delete_guard_trg', 'Delete guard trigger exists on sessions');
 
 SELECT * FROM finish();
 ROLLBACK;

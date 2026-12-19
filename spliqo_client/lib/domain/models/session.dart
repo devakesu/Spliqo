@@ -96,13 +96,31 @@ class SessionModel {
     required this.totalPaise,
     required this.status,
     required this.revision,
+    this.billMetadata = const <String, String>{},
     this.items = const <BillItemModel>[],
+    this.createdAt,
+    this.updatedAt,
   });
 
   factory fromJson(Map<String, dynamic> json) {
     final itemsList = (json['items'] as List<dynamic>? ?? const <dynamic>[])
         .map((item) => BillItemModel.fromJson(item as Map<String, dynamic>))
         .toList();
+
+    final rawMeta = json['bill_metadata'];
+    final parsedMeta = <String, String>{};
+    if (rawMeta is Map<Object?, Object?>) {
+      for (final entry in rawMeta.entries) {
+        final k = entry.key;
+        final v = entry.value;
+        if (k is String && v is String) {
+          parsedMeta[k] = v;
+        }
+      }
+    }
+
+    final rawCreatedAt = json['created_at'];
+    final rawUpdatedAt = json['updated_at'];
 
     return SessionModel(
       id: json['id'] as String,
@@ -117,7 +135,14 @@ class SessionModel {
       totalPaise: json['total_paise'] as int,
       status: SessionStatus.fromString(json['status'] as String),
       revision: json['revision'] as int? ?? 0,
+      billMetadata: parsedMeta,
       items: itemsList,
+      createdAt: rawCreatedAt is String
+          ? DateTime.tryParse(rawCreatedAt)
+          : null,
+      updatedAt: rawUpdatedAt is String
+          ? DateTime.tryParse(rawUpdatedAt)
+          : null,
     );
   }
 
@@ -133,7 +158,10 @@ class SessionModel {
   final int totalPaise;
   final SessionStatus status;
   final int revision;
+  final Map<String, String> billMetadata;
   final List<BillItemModel> items;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
 
   SessionModel copyWith({
     String? id,
@@ -148,7 +176,10 @@ class SessionModel {
     int? totalPaise,
     SessionStatus? status,
     int? revision,
+    Map<String, String>? billMetadata,
     List<BillItemModel>? items,
+    DateTime? createdAt,
+    DateTime? updatedAt,
   }) {
     return SessionModel(
       id: id ?? this.id,
@@ -163,7 +194,10 @@ class SessionModel {
       totalPaise: totalPaise ?? this.totalPaise,
       status: status ?? this.status,
       revision: revision ?? this.revision,
+      billMetadata: billMetadata ?? this.billMetadata,
       items: items ?? this.items,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
@@ -181,7 +215,10 @@ class SessionModel {
       'total_paise': totalPaise,
       'status': status.name,
       'revision': revision,
+      'bill_metadata': billMetadata,
       'items': items.map((i) => i.toJson()).toList(),
+      if (createdAt != null) 'created_at': createdAt!.toIso8601String(),
+      if (updatedAt != null) 'updated_at': updatedAt!.toIso8601String(),
     };
   }
 }
@@ -240,9 +277,13 @@ class ParticipantModel {
       id: json['id'] as String,
       sessionId: json['session_id'] as String,
       userId: json['user_id'] as String,
-      role: ParticipantRole.fromString(json['role'] as String? ?? 'participant'),
+      role: ParticipantRole.fromString(
+        json['role'] as String? ?? 'participant',
+      ),
       displayName: json['display_name'] as String,
-      selectionCompletedAt: completedAtStr != null ? DateTime.parse(completedAtStr) : null,
+      selectionCompletedAt: completedAtStr != null
+          ? DateTime.parse(completedAtStr)
+          : null,
     );
   }
 
@@ -317,7 +358,9 @@ class SettlementModel {
   const new({
     required this.participantId,
     required this.sessionId,
-    required this.payPreference, required this.payStatus, this.finalAmountPaise,
+    required this.payPreference,
+    required this.payStatus,
+    this.finalAmountPaise,
   });
 
   factory fromJson(Map<String, dynamic> json) {
@@ -325,8 +368,12 @@ class SettlementModel {
       participantId: json['participant_id'] as String,
       sessionId: json['session_id'] as String,
       finalAmountPaise: json['final_amount_paise'] as int?,
-      payPreference: PayPreference.fromString(json['pay_preference'] as String? ?? 'undecided'),
-      payStatus: PayStatus.fromString(json['pay_status'] as String? ?? 'unpaid'),
+      payPreference: PayPreference.fromString(
+        json['pay_preference'] as String? ?? 'undecided',
+      ),
+      payStatus: PayStatus.fromString(
+        json['pay_status'] as String? ?? 'unpaid',
+      ),
     );
   }
 

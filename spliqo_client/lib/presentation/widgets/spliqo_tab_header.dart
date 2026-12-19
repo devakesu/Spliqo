@@ -53,6 +53,8 @@ class SpliqoTabHeader extends StatelessWidget implements PreferredSizeWidget {
       ),
     );
 
+    final canPop = Navigator.maybeOf(context)?.canPop() ?? false;
+
     return AppBar(
       toolbarHeight: _toolbarHeight,
       centerTitle: false,
@@ -60,7 +62,7 @@ class SpliqoTabHeader extends StatelessWidget implements PreferredSizeWidget {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
-      titleSpacing: AppSpacing.md,
+      titleSpacing: canPop ? 0 : AppSpacing.md,
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(1),
         child: Divider(height: 1, thickness: 1, color: colors.border),

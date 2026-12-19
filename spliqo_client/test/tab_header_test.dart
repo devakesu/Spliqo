@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/theme/app_theme.dart';
 import 'package:spliqo/presentation/screens/activity_screen.dart';
 import 'package:spliqo/presentation/screens/home_screen.dart';
 import 'package:spliqo/presentation/widgets/spliqo_tab_header.dart';
+import 'package:spliqo/state/session_providers.dart';
 
 void main() {
   group('Home Intro & SpliqoTabHeader Widget Tests', () {
@@ -12,7 +14,15 @@ void main() {
       'HomeScreen omits SpliqoTabHeader and renders enlarged brand logo and intro',
       (tester) async {
         await tester.pumpWidget(
-          MaterialApp(theme: AppTheme.lightTheme, home: const HomeScreen()),
+          ProviderScope(
+            overrides: [
+              hostDraftSessionsProvider.overrideWith((ref) async => const []),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const HomeScreen(),
+            ),
+          ),
         );
         await tester.pumpAndSettle();
 
