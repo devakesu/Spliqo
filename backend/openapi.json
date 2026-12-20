@@ -709,14 +709,14 @@
         }
       }
     },
-    "/v1/sessions/{session_id}/invites": {
+    "/v1/sessions/{session_id}/cancel": {
       "post": {
         "tags": [
-          "Participants"
+          "Sessions"
         ],
-        "summary": "Create Invite",
-        "description": "Host action to generate an invite token.",
-        "operationId": "create_invite_v1_sessions__session_id__invites_post",
+        "summary": "Cancel Session",
+        "description": "Host action to cancel a draft, active, or reviewing session.",
+        "operationId": "cancel_session_v1_sessions__session_id__cancel_post",
         "parameters": [
           {
             "name": "session_id",
@@ -745,6 +745,82 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{session_id}/invites": {
+      "post": {
+        "tags": [
+          "Participants"
+        ],
+        "summary": "Create Invite",
+        "description": "Host action to generate a 256-bit invite token (optionally revoking previous).",
+        "operationId": "create_invite_v1_sessions__session_id__invites_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CreateInviteRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
           "201": {
             "description": "Successful Response",
             "content": {
@@ -768,13 +844,72 @@
         }
       }
     },
+    "/v1/sessions/{session_id}/invites/revoke": {
+      "post": {
+        "tags": [
+          "Participants"
+        ],
+        "summary": "Revoke Invites",
+        "description": "Host action to revoke all active invite tokens for a session.",
+        "operationId": "revoke_invites_v1_sessions__session_id__invites_revoke_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeInvitesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/sessions/join": {
       "post": {
         "tags": [
           "Participants"
         ],
         "summary": "Join Session",
-        "description": "Participant action to join an active session using an invite token.",
+        "description": "Participant action to join an active session using a 256-bit invite token.",
         "operationId": "join_session_v1_sessions_join_post",
         "parameters": [
           {
@@ -811,6 +946,133 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ParticipantResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{session_id}/leave": {
+      "post": {
+        "tags": [
+          "Participants"
+        ],
+        "summary": "Leave Session",
+        "description": "Non-host participant action to leave an active session.",
+        "operationId": "leave_session_v1_sessions__session_id__leave_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveSessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{session_id}/participants/{participant_id}": {
+      "delete": {
+        "tags": [
+          "Participants"
+        ],
+        "summary": "Remove Participant",
+        "description": "Host action to remove a non-host participant from an active session.",
+        "operationId": "remove_participant_v1_sessions__session_id__participants__participant_id__delete",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "participant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Participant Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoveParticipantResponse"
                 }
               }
             }
@@ -2066,14 +2328,14 @@
         }
       }
     },
-    "/api/v1/sessions/{session_id}/invites": {
+    "/api/v1/sessions/{session_id}/cancel": {
       "post": {
         "tags": [
-          "Participants"
+          "Sessions"
         ],
-        "summary": "Create Invite",
-        "description": "Host action to generate an invite token.",
-        "operationId": "create_invite_api_v1_sessions__session_id__invites_post",
+        "summary": "Cancel Session",
+        "description": "Host action to cancel a draft, active, or reviewing session.",
+        "operationId": "cancel_session_api_v1_sessions__session_id__cancel_post",
         "parameters": [
           {
             "name": "session_id",
@@ -2102,6 +2364,82 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/invites": {
+      "post": {
+        "tags": [
+          "Participants"
+        ],
+        "summary": "Create Invite",
+        "description": "Host action to generate a 256-bit invite token (optionally revoking previous).",
+        "operationId": "create_invite_api_v1_sessions__session_id__invites_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CreateInviteRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
           "201": {
             "description": "Successful Response",
             "content": {
@@ -2125,13 +2463,72 @@
         }
       }
     },
+    "/api/v1/sessions/{session_id}/invites/revoke": {
+      "post": {
+        "tags": [
+          "Participants"
+        ],
+        "summary": "Revoke Invites",
+        "description": "Host action to revoke all active invite tokens for a session.",
+        "operationId": "revoke_invites_api_v1_sessions__session_id__invites_revoke_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeInvitesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sessions/join": {
       "post": {
         "tags": [
           "Participants"
         ],
         "summary": "Join Session",
-        "description": "Participant action to join an active session using an invite token.",
+        "description": "Participant action to join an active session using a 256-bit invite token.",
         "operationId": "join_session_api_v1_sessions_join_post",
         "parameters": [
           {
@@ -2168,6 +2565,133 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ParticipantResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/leave": {
+      "post": {
+        "tags": [
+          "Participants"
+        ],
+        "summary": "Leave Session",
+        "description": "Non-host participant action to leave an active session.",
+        "operationId": "leave_session_api_v1_sessions__session_id__leave_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveSessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/participants/{participant_id}": {
+      "delete": {
+        "tags": [
+          "Participants"
+        ],
+        "summary": "Remove Participant",
+        "description": "Host action to remove a non-host participant from an active session.",
+        "operationId": "remove_participant_api_v1_sessions__session_id__participants__participant_id__delete",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "participant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Participant Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoveParticipantResponse"
                 }
               }
             }
@@ -2965,6 +3489,19 @@
         "title": "CreateDraftSessionRequest",
         "description": "Request payload to create a new draft session."
       },
+      "CreateInviteRequest": {
+        "properties": {
+          "revoke_previous": {
+            "type": "boolean",
+            "title": "Revoke Previous",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CreateInviteRequest",
+        "description": "Optional request body for minting a new session invite token."
+      },
       "CreateInviteResponse": {
         "properties": {
           "invite_token": {
@@ -3083,6 +3620,7 @@
         "properties": {
           "invite_token": {
             "type": "string",
+            "maxLength": 128,
             "minLength": 16,
             "title": "Invite Token"
           },
@@ -3093,13 +3631,43 @@
             "title": "Display Name"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "invite_token",
           "display_name"
         ],
         "title": "JoinSessionRequest",
-        "description": "Request payload to join a session using an invite token."
+        "description": "Request payload to join a session using a 256-bit invite token."
+      },
+      "LeaveSessionResponse": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "session_status": {
+            "type": "string",
+            "title": "Session Status"
+          },
+          "removed_claims_count": {
+            "type": "integer",
+            "title": "Removed Claims Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "status",
+          "session_status",
+          "removed_claims_count"
+        ],
+        "title": "LeaveSessionResponse",
+        "description": "Response DTO when a non-host participant leaves an active session."
       },
       "ParseReceiptResponse": {
         "properties": {
@@ -3463,6 +4031,35 @@
         "title": "PayoutProfileUpsertRequest",
         "description": "Strict DTO for saving the authenticated user's UPI phone number and up to 5 UPI IDs."
       },
+      "RemoveParticipantResponse": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "removed_participant_id": {
+            "type": "string",
+            "title": "Removed Participant Id"
+          },
+          "session_status": {
+            "type": "string",
+            "title": "Session Status"
+          },
+          "removed_claims_count": {
+            "type": "integer",
+            "title": "Removed Claims Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "removed_participant_id",
+          "session_status",
+          "removed_claims_count"
+        ],
+        "title": "RemoveParticipantResponse",
+        "description": "Response DTO when the host removes a participant from an active session."
+      },
       "ResolveUnclaimedRequest": {
         "properties": {
           "action": {
@@ -3507,6 +4104,25 @@
         ],
         "title": "ResolveUnclaimedRequest",
         "description": "Request payload for host bulk resolution of unclaimed items."
+      },
+      "RevokeInvitesResponse": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "revoked_count": {
+            "type": "integer",
+            "title": "Revoked Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "revoked_count"
+        ],
+        "title": "RevokeInvitesResponse",
+        "description": "Response DTO returned after revoking active invite tokens."
       },
       "SessionResponse": {
         "properties": {

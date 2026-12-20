@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/storage/secure_storage_service.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/receipt_review_screen.dart';
@@ -215,27 +216,60 @@ void main() {
     });
 
     testWidgets(
-      'InviteShareSheet renders invite code, share options, and Spliqo QR code',
+      'InviteShareSheet renders live 256-bit QR, joined count, and share options',
       (tester) async {
+        final invite = SessionInviteModel(
+          inviteToken: 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-01234',
+          sessionId: 'sess-abc-123',
+          expiresAt: DateTime.now().toUtc().add(const Duration(days: 7)),
+        );
+        final roomState = SessionRoomState(
+          session: sampleSession.copyWith(
+            id: 'sess-abc-123',
+            status: SessionStatus.active,
+          ),
+          participants: const [
+            ParticipantModel(
+              id: 'p-host',
+              sessionId: 'sess-abc-123',
+              userId: 'host-1',
+              role: ParticipantRole.host,
+              displayName: 'Alice',
+            ),
+          ],
+          currentParticipantId: 'p-host',
+          activeInvite: invite,
+        );
+
         await tester.pumpWidget(
-          const MaterialApp(
-            home: Scaffold(
-              body: InviteShareSheet(
-                sessionId: 'sess-abc-123',
-                roomCode: 'SPL7X2',
-                sessionTitle: 'Weekend Trip',
+          ProviderScope(
+            overrides: [
+              sessionRoomProvider('sess-abc-123').overrideWith(
+                () => TestSessionRoomNotifier('sess-abc-123', roomState),
+              ),
+            ],
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: const Scaffold(
+                body: InviteShareSheet(
+                  sessionId: 'sess-abc-123',
+                  sessionTitle: 'Weekend Trip',
+                ),
               ),
             ),
           ),
         );
+        await tester.pumpAndSettle();
 
-        expect(find.text('Invite Friends to Split'), findsOneWidget);
-        expect(find.text('Code: SPL7X2'), findsOneWidget);
-        expect(find.text('Scan to join split'), findsOneWidget);
+        expect(find.text(AppStrings.inviteSheetTitle), findsOneWidget);
+        expect(find.text('1 joined'), findsOneWidget);
         expect(find.byType(QrImageView), findsOneWidget);
-        expect(find.text('Copy Link'), findsOneWidget);
-        expect(find.text('Share'), findsOneWidget);
-        expect(find.text('Enter Live Split'), findsOneWidget);
+        expect(find.text(AppStrings.inviteCopyLinkCTA), findsOneWidget);
+        expect(find.text(AppStrings.inviteShareCTA), findsOneWidget);
+        expect(find.text(AppStrings.inviteBackToSplitCTA), findsOneWidget);
       },
     );
   });

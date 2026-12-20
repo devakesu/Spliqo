@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:spliqo/core/constants/app_strings.dart';
+import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/presentation/widgets/participant_avatar.dart';
 
 /// Row rendering an individual participant with badges for the 3 independent states:
-/// 1. Item Selection (Pending / Selecting / Completed)
+/// 1. Item Selection (Not started / Selecting / Completed)
 /// 2. Payment Preference (Undecided / Self-pay / Host-pays)
 /// 3. Payment Status (Unpaid / Pending / Paid / Waived)
 class ParticipantStatusRow extends StatelessWidget {
@@ -12,6 +15,7 @@ class ParticipantStatusRow extends StatelessWidget {
     this.settlement,
     this.hasClaims = false,
     this.isCurrentUser = false,
+    this.onRemove,
     super.key,
   });
 
@@ -19,25 +23,30 @@ class ParticipantStatusRow extends StatelessWidget {
   final SettlementModel? settlement;
   final bool hasClaims;
   final bool isCurrentUser;
+  final VoidCallback? onRemove;
 
   Widget _buildSelectionBadge(AppSemanticColors colors) {
     if (participant.isSelectionCompleted) {
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: 3,
+        ),
         decoration: BoxDecoration(
           color: colors.successSoftBg,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: AppRadius.roundedSm,
+          border: Border.all(color: colors.successBorder),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.check, size: 12, color: colors.successFg),
+            Icon(Icons.check_rounded, size: 12, color: colors.successFg),
             const SizedBox(width: 4),
             Text(
               'Completed',
               style: TextStyle(
                 fontSize: 11,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
                 color: colors.successFg,
               ),
             ),
@@ -48,21 +57,25 @@ class ParticipantStatusRow extends StatelessWidget {
 
     if (hasClaims) {
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: 3,
+        ),
         decoration: BoxDecoration(
           color: colors.infoSoftBg,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: AppRadius.roundedSm,
+          border: Border.all(color: colors.infoBorder),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.edit, size: 12, color: colors.infoFg),
+            Icon(Icons.edit_rounded, size: 12, color: colors.infoFg),
             const SizedBox(width: 4),
             Text(
               'Selecting',
               style: TextStyle(
                 fontSize: 11,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
                 color: colors.infoFg,
               ),
             ),
@@ -72,16 +85,19 @@ class ParticipantStatusRow extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: 3,
+      ),
       decoration: BoxDecoration(
         color: colors.neutralBadgeBg,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: AppRadius.roundedSm,
       ),
       child: Text(
         'Not started',
         style: TextStyle(
           fontSize: 11,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w600,
           color: colors.neutralBadgeFg,
         ),
       ),
@@ -103,32 +119,35 @@ class ParticipantStatusRow extends StatelessWidget {
       case PayStatus.paid:
         fgColor = colors.successFg;
         bgColor = colors.successSoftBg;
-        icon = Icons.check_circle;
+        icon = Icons.check_circle_rounded;
         text = 'Paid';
       case PayStatus.waived:
         fgColor = colors.tealFg;
         bgColor = colors.tealSoftBg;
-        icon = Icons.handshake;
+        icon = Icons.handshake_rounded;
         text = 'Waived';
       case PayStatus.pending:
         fgColor = colors.warningFg;
         bgColor = colors.warningSoftBg;
-        icon = Icons.hourglass_top;
+        icon = Icons.hourglass_top_rounded;
         text = 'Pending Confirmation';
       case PayStatus.unpaid:
         fgColor = colors.errorFg;
         bgColor = colors.errorSoftBg;
-        icon = Icons.pending;
+        icon = Icons.pending_rounded;
         text = settlement!.payPreference == PayPreference.hostPays
             ? 'Host requested'
             : 'Unpaid';
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: 3,
+      ),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: AppRadius.roundedSm,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -139,7 +158,7 @@ class ParticipantStatusRow extends StatelessWidget {
             text,
             style: TextStyle(
               fontSize: 11,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
               color: fgColor,
             ),
           ),
@@ -155,60 +174,55 @@ class ParticipantStatusRow extends StatelessWidget {
     final paymentBadge = _buildPaymentBadge(colors);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
       child: Row(
         children: [
-          CircleAvatar(
+          ParticipantAvatar(
+            seed: participant.userId.isNotEmpty
+                ? participant.userId
+                : participant.id,
+            displayName: participant.displayName,
+            isHost: isHost,
             radius: 18,
-            backgroundColor: isHost
-                ? colors.hostAvatarBg
-                : colors.guestAvatarBg,
-            child: Text(
-              participant.displayName.isNotEmpty
-                  ? participant.displayName[0].toUpperCase()
-                  : '?',
-              style: TextStyle(
-                color: colors.avatarText,
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-              ),
-            ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpacing.sm + 4),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: AppSpacing.xs + 2,
+                  runSpacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      participant.displayName,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
+                      isCurrentUser
+                          ? '${participant.displayName} (You)'
+                          : participant.displayName,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
                         fontSize: 14,
+                        color: colors.textPrimary,
                       ),
                     ),
-                    if (isCurrentUser)
-                      const Text(
-                        ' (You)',
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
                     if (isHost)
                       Container(
-                        margin: const EdgeInsets.only(left: 6),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 6,
                           vertical: 1,
                         ),
                         decoration: BoxDecoration(
-                          color: colors.warningSoftBg,
-                          borderRadius: BorderRadius.circular(4),
+                          color: colors.warningBadgeBg,
+                          borderRadius: AppRadius.roundedSm,
                         ),
                         child: Text(
-                          'Host',
+                          AppStrings.activeSplitHostBadge,
                           style: TextStyle(
                             fontSize: 10,
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w800,
                             color: colors.warningFg,
                           ),
                         ),
@@ -217,15 +231,19 @@ class ParticipantStatusRow extends StatelessWidget {
                 ),
                 if (settlement != null &&
                     settlement!.payPreference != PayPreference.undecided)
-                  Text(
-                    settlement!.payPreference == PayPreference.selfPay
-                        ? 'Preference: Self-pay'
-                        : 'Preference: Host pays',
-                    style: TextStyle(fontSize: 11, color: colors.textMuted),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      settlement!.payPreference == PayPreference.selfPay
+                          ? 'Preference: Self-pay'
+                          : 'Preference: Host pays',
+                      style: TextStyle(fontSize: 11, color: colors.textMuted),
+                    ),
                   ),
               ],
             ),
           ),
+          const SizedBox(width: AppSpacing.sm),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -236,6 +254,18 @@ class ParticipantStatusRow extends StatelessWidget {
               ],
             ],
           ),
+          if (onRemove != null && !isHost) ...[
+            const SizedBox(width: AppSpacing.xs),
+            IconButton(
+              onPressed: onRemove,
+              tooltip: AppStrings.removeParticipantTooltip,
+              style: IconButton.styleFrom(
+                foregroundColor: colors.errorFg,
+                minimumSize: const Size(48, 48),
+              ),
+              icon: const Icon(Icons.person_remove_outlined, size: 20),
+            ),
+          ],
         ],
       ),
     );

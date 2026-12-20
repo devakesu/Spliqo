@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/errors/failures.dart';
+import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
@@ -15,6 +17,7 @@ import 'package:spliqo/core/utils/receipt_image_service.dart';
 import 'package:spliqo/domain/allocation/allocation.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/widgets/animated_paise_counter.dart';
 import 'package:spliqo/presentation/widgets/food_bill_item_card.dart';
 import 'package:spliqo/presentation/widgets/receipt_preview_dialog.dart';
@@ -1236,24 +1239,78 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
       return;
     }
 
+    final sessionId = _savedSessionId;
     final hasPending = _computeHasPendingDiff();
-    if (_syncError != null || _savedSessionId == null || hasPending) {
+    if (_syncError != null || sessionId == null || hasPending) {
       setState(() => _isContinuing = false);
       return;
     }
 
-    setState(() => _isContinuing = false);
-    unawaited(HapticFeedbackService.impact());
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text(AppStrings.foodBillContinueNextPhaseSnackbar),
-          behavior: SnackBarBehavior.floating,
-          persist: false,
-          duration: Duration(seconds: 2),
-        ),
+    try {
+      final repo = ref.read(sessionRepositoryProvider);
+      final activeSession = await repo.activateSession(sessionId);
+      SessionInviteModel? invite;
+      try {
+        invite = await repo.createInvite(
+          activeSession.id,
+          idempotencyKey: _uuid.v4(),
+        );
+      } on Object {
+        // Active room can retry minting the invite inline if this transient call fails.
+        invite = null;
+      }
+
+      if (!mounted || _isDisposing) {
+        return;
+      }
+
+      ref
+        ..invalidate(hostDraftSessionsProvider)
+        ..invalidate(activeSessionsProvider);
+      setState(() {
+        _wasDeleted =
+            true; // Skip dirty-discard guard when leaving into active room.
+        _isContinuing = false;
+      });
+      unawaited(HapticFeedbackService.impact());
+
+      final routeArgs = ActiveRoomRouteArgs(
+        initialInvite: invite,
+        showInviteOnStart: true,
       );
+      if (GoRouter.maybeOf(context) != null) {
+        context.pushReplacement(
+          AppRoutes.room(activeSession.id),
+          extra: routeArgs,
+        );
+      } else {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => ActiveRoomScreen(
+              sessionId: activeSession.id,
+              initialInvite: routeArgs.initialInvite,
+              showInviteOnStart: routeArgs.showInviteOnStart,
+            ),
+          ),
+        );
+      }
+    } on Failure catch (f) {
+      if (!mounted || _isDisposing) {
+        return;
+      }
+      setState(() {
+        _isContinuing = false;
+        _formError = f.message;
+      });
+    } on Object catch (e) {
+      if (!mounted || _isDisposing) {
+        return;
+      }
+      setState(() {
+        _isContinuing = false;
+        _formError = 'Could not start split: $e';
+      });
+    }
   }
 
   Future<void> _confirmAndDeleteDraft() async {

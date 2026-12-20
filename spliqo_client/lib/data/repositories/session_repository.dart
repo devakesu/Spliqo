@@ -13,6 +13,23 @@ class SessionRepository {
   final ApiClient _apiClient;
   final SupabaseClient _supabaseClient;
 
+  static const String _sessionColumns =
+      'id, host_id, title, currency, subtotal_paise, tax_paise, '
+      'service_charge_paise, discount_paise, round_off_paise, '
+      'total_paise, status, revision, bill_metadata, created_at, updated_at';
+
+  static const String _itemColumns =
+      'id, session_id, position, name, price_paise';
+
+  static const String _participantColumns =
+      'id, session_id, user_id, role, display_name, selection_completed_at, joined_at';
+
+  static const String _claimColumns =
+      'id, session_id, item_id, participant_id, source, created_at';
+
+  static const String _settlementColumns =
+      'participant_id, session_id, final_amount_paise, pay_preference, pay_status, updated_at';
+
   // ---------------------------------------------------------------------------
   // Backend Path Operations (FastAPI)
   // ---------------------------------------------------------------------------
@@ -97,9 +114,62 @@ class SessionRepository {
     return SessionModel.fromJson(response);
   }
 
-  /// Host activates draft session -> active (Screen 1 CTA).
+  /// Host activates draft session -> active.
   Future<SessionModel> activateSession(String sessionId) async {
     final response = await _apiClient.post('/sessions/$sessionId/activate');
+    return SessionModel.fromJson(response);
+  }
+
+  /// Host mints a 256-bit cryptographic invite token for QR/link sharing.
+  Future<SessionInviteModel> createInvite(
+    String sessionId, {
+    bool revokePrevious = false,
+    String? idempotencyKey,
+  }) async {
+    final response = await _apiClient.post(
+      '/sessions/$sessionId/invites',
+      body: revokePrevious ? {'revoke_previous': true} : null,
+      idempotencyKey: idempotencyKey,
+    );
+    return SessionInviteModel.fromJson(response);
+  }
+
+  /// Host revokes all active invite tokens for a session.
+  Future<int> revokeInvites(String sessionId) async {
+    final response = await _apiClient.post(
+      '/sessions/$sessionId/invites/revoke',
+    );
+    return (response['revoked_count'] as int?) ?? 0;
+  }
+
+  /// Participant joins an active session (or resumes existing membership) via 256-bit token.
+  Future<ParticipantModel> joinSession({
+    required String inviteToken,
+    required String displayName,
+  }) async {
+    final response = await _apiClient.post(
+      '/sessions/join',
+      body: {'invite_token': inviteToken, 'display_name': displayName},
+    );
+    return ParticipantModel.fromJson(response);
+  }
+
+  /// Non-host participant leaves an active session and releases their claims.
+  Future<void> leaveSession(String sessionId) async {
+    await _apiClient.post('/sessions/$sessionId/leave');
+  }
+
+  /// Host removes a non-host participant from an active session.
+  Future<void> removeParticipant({
+    required String sessionId,
+    required String participantId,
+  }) async {
+    await _apiClient.delete('/sessions/$sessionId/participants/$participantId');
+  }
+
+  /// Host cancels a draft, active, or reviewing session and revokes active invites.
+  Future<SessionModel> cancelSession(String sessionId) async {
+    final response = await _apiClient.post('/sessions/$sessionId/cancel');
     return SessionModel.fromJson(response);
   }
 
@@ -156,11 +226,7 @@ class SessionRepository {
     try {
       final rows = await _supabaseClient
           .from('sessions')
-          .select(
-            'id, host_id, title, currency, subtotal_paise, tax_paise, '
-            'service_charge_paise, discount_paise, round_off_paise, '
-            'total_paise, status, revision, bill_metadata, created_at, updated_at',
-          )
+          .select(_sessionColumns)
           .eq('host_id', userId)
           .eq('status', 'draft')
           .order('updated_at', ascending: false)
@@ -177,18 +243,91 @@ class SessionRepository {
     }
   }
 
+  /// Fetch active/reviewing sessions the signed-in user belongs to (strictly 2 queries, zero N+1).
+  Future<List<ActiveSessionSummary>> fetchActiveSessions({
+    int limit = 25,
+  }) async {
+    final userId = _supabaseClient.auth.currentUser?.id;
+    if (userId == null || userId.isEmpty) {
+      return const [];
+    }
+    try {
+      final sessionRows = await _supabaseClient
+          .from('sessions')
+          .select(_sessionColumns)
+          .inFilter('status', const ['active', 'reviewing'])
+          .order('updated_at', ascending: false)
+          .limit(limit);
+
+      final sessions = (sessionRows as List<dynamic>)
+          .map((r) => SessionModel.fromJson(r as Map<String, dynamic>))
+          .toList();
+      if (sessions.isEmpty) {
+        return const [];
+      }
+
+      final sessionIds = sessions.map((s) => s.id).toList();
+      final participantRows = await _supabaseClient
+          .from('session_participants')
+          .select('id, session_id, user_id, role, selection_completed_at')
+          .inFilter('session_id', sessionIds);
+
+      final totalBySession = <String, int>{};
+      final completedBySession = <String, int>{};
+      final myRoleBySession = <String, ParticipantRole>{};
+      final myDoneBySession = <String, bool>{};
+
+      for (final raw in participantRows as List<dynamic>) {
+        final row = raw as Map<String, dynamic>;
+        final sid = row['session_id'] as String;
+        totalBySession[sid] = (totalBySession[sid] ?? 0) + 1;
+        final done = row['selection_completed_at'] != null;
+        if (done) {
+          completedBySession[sid] = (completedBySession[sid] ?? 0) + 1;
+        }
+        if (row['user_id'] == userId) {
+          myRoleBySession[sid] = ParticipantRole.fromString(
+            row['role'] as String? ?? 'participant',
+          );
+          myDoneBySession[sid] = done;
+        }
+      }
+
+      return sessions
+          .map(
+            (s) => ActiveSessionSummary(
+              session: s,
+              myRole:
+                  myRoleBySession[s.id] ??
+                  (s.hostId == userId
+                      ? ParticipantRole.host
+                      : ParticipantRole.participant),
+              participantCount: totalBySession[s.id] ?? 1,
+              completedCount: completedBySession[s.id] ?? 0,
+              mySelectionCompleted: myDoneBySession[s.id] ?? false,
+            ),
+          )
+          .toList();
+    } catch (e) {
+      throw Failure(
+        code: 'active_sessions_fetch_failed',
+        message: 'Could not load active splits: $e',
+      );
+    }
+  }
+
   /// Fetch full session details directly through RLS.
   Future<SessionModel> fetchSession(String sessionId) async {
     try {
       final sessionRow = await _supabaseClient
           .from('sessions')
-          .select()
+          .select(_sessionColumns)
           .eq('id', sessionId)
           .single();
 
       final itemsRows = await _supabaseClient
           .from('bill_items')
-          .select()
+          .select(_itemColumns)
           .eq('session_id', sessionId)
           .order('position');
 
@@ -208,7 +347,7 @@ class SessionRepository {
     try {
       final rows = await _supabaseClient
           .from('session_participants')
-          .select()
+          .select(_participantColumns)
           .eq('session_id', sessionId)
           .order('joined_at');
 
@@ -228,7 +367,7 @@ class SessionRepository {
     try {
       final rows = await _supabaseClient
           .from('item_claims')
-          .select()
+          .select(_claimColumns)
           .eq('session_id', sessionId);
 
       return (rows as List<dynamic>)
@@ -247,7 +386,7 @@ class SessionRepository {
     try {
       final rows = await _supabaseClient
           .from('participant_settlements')
-          .select()
+          .select(_settlementColumns)
           .eq('session_id', sessionId);
 
       return (rows as List<dynamic>)

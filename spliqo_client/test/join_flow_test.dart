@@ -9,6 +9,7 @@ import 'package:spliqo/presentation/widgets/join_room_sheet.dart';
 import 'package:spliqo/presentation/widgets/name_prompt_sheet.dart';
 import 'package:spliqo/state/session_providers.dart';
 
+import 'flow_test.dart';
 import 'secure_storage_test.dart';
 
 class FakeApiClient implements ApiClient {
@@ -49,11 +50,13 @@ void main() {
     late FakeFlutterSecureStorage fakeStorage;
     late SecureStorageService secureStorageService;
     late FakeApiClient fakeApiClient;
+    late FakeSessionRepository fakeSessionRepo;
 
     setUp(() {
       fakeStorage = FakeFlutterSecureStorage();
       secureStorageService = SecureStorageService(storage: fakeStorage);
       fakeApiClient = FakeApiClient();
+      fakeSessionRepo = FakeSessionRepository();
     });
 
     testWidgets(
@@ -66,6 +69,7 @@ void main() {
                 secureStorageService,
               ),
               apiClientProvider.overrideWithValue(fakeApiClient),
+              sessionRepositoryProvider.overrideWithValue(fakeSessionRepo),
               sessionRoomProvider(
                 'sess-joined-456',
               ).overrideWith(() => FakeSessionRoomNotifier('sess-joined-456')),
@@ -86,9 +90,8 @@ void main() {
         await tester.tap(find.text('Accept & Join Split'));
         await tester.pump();
 
-        expect(fakeApiClient.lastPath, equals('/sessions/join'));
-        expect(fakeApiClient.lastBody?['invite_token'], equals('SPL7X2'));
-        expect(fakeApiClient.lastBody?['display_name'], equals('Priya Guest'));
+        expect(fakeSessionRepo.lastJoinInviteToken, equals('SPL7X2'));
+        expect(fakeSessionRepo.lastJoinDisplayName, equals('Priya Guest'));
 
         final savedName = await secureStorageService.getUserDisplayName();
         expect(savedName, equals('Priya Guest'));
@@ -133,6 +136,7 @@ void main() {
                 secureStorageService,
               ),
               apiClientProvider.overrideWithValue(fakeApiClient),
+              sessionRepositoryProvider.overrideWithValue(fakeSessionRepo),
               sessionRoomProvider(
                 'sess-joined-456',
               ).overrideWith(() => FakeSessionRoomNotifier('sess-joined-456')),
@@ -175,9 +179,8 @@ void main() {
         await tester.tap(find.text(AppStrings.joinRoomCTA));
         await tester.pump();
 
-        expect(fakeApiClient.lastPath, equals('/sessions/join'));
-        expect(fakeApiClient.lastBody?['invite_token'], equals(token));
-        expect(fakeApiClient.lastBody?['display_name'], equals('deva.kesu'));
+        expect(fakeSessionRepo.lastJoinInviteToken, equals(token));
+        expect(fakeSessionRepo.lastJoinDisplayName, equals('deva.kesu'));
       },
     );
 

@@ -14,7 +14,13 @@ from app.core.errors import (
 )
 from app.domain.allocation import calculate_split
 from app.integrations.gemini import ReceiptUploadPart, parse_receipt_documents
-from app.repositories import audit_repo, claims_repo, sessions_repo, settlements_repo
+from app.repositories import (
+    audit_repo,
+    claims_repo,
+    invites_repo,
+    sessions_repo,
+    settlements_repo,
+)
 from app.schemas.sessions import (
     BillItemResponse,
     CreateDraftItemSchema,
@@ -752,6 +758,46 @@ async def finalize_session(
             status="finalized",
             final_amounts=final_amounts,
         )
+
+
+async def cancel_session(
+    user_id: str,
+    session_id: str,
+) -> SessionResponse:
+    """Host action to cancel a draft, active, or reviewing session and revoke invites."""
+    async with get_db_connection() as conn, conn.transaction():
+        session_row = await sessions_repo.lock_session_for_update(conn, session_id)
+        if not session_row:
+            raise NotFoundError("Session not found.")
+
+        if str(session_row["host_id"]) != user_id:
+            raise ForbiddenError("Only the host can cancel this session.")
+
+        if session_row["status"] not in ("draft", "active", "reviewing"):
+            raise ConflictError(
+                f"Cannot cancel session in '{session_row['status']}' state.",
+            )
+
+        revoked_count = await invites_repo.revoke_active_invites(conn, session_id)
+        updated_session = await sessions_repo.update_session_status(
+            conn, session_id, "cancelled",
+        )
+        items = await sessions_repo.get_session_items(conn, session_id)
+
+        await audit_repo.record_audit_event(
+            conn=conn,
+            actor_id=user_id,
+            action="session_cancelled",
+            resource_type="session",
+            resource_id=session_id,
+            before_state=_redact_audit_session(session_row),
+            after_state={
+                **_redact_audit_session(updated_session),
+                "revoked_invites_count": revoked_count,
+            },
+        )
+
+        return _build_session_response(updated_session, items)
 
 
 async def delete_session(

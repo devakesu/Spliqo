@@ -1,37 +1,112 @@
-"""FastAPI router for session invites and participant joining."""
+"""FastAPI router for session invites, joining, leaving, and participant removal."""
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 
+from app.core.config import settings
+from app.core.infra.limiter import limiter
 from app.core.security.auth import get_current_user_id
 from app.schemas.participants import (
+    CreateInviteRequest,
     CreateInviteResponse,
     JoinSessionRequest,
+    LeaveSessionResponse,
     ParticipantResponse,
+    RemoveParticipantResponse,
+    RevokeInvitesResponse,
 )
 from app.services import participants_service
 
 router = APIRouter(prefix="/sessions", tags=["Participants"])
 
 
-@router.post("/{session_id}/invites", response_model=CreateInviteResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{session_id}/invites",
+    response_model=CreateInviteResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@limiter.limit(settings.rate_limit_invites)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def create_invite(
+    request: Request,
     session_id: str,
     user_id: Annotated[str, Depends(get_current_user_id)],
+    data: CreateInviteRequest | None = None,
 ) -> CreateInviteResponse:
-    """Host action to generate an invite token."""
-    return await participants_service.create_invite(user_id=user_id, session_id=session_id)
+    """Host action to generate a 256-bit invite token (optionally revoking previous)."""
+    _ = request
+    revoke_previous = data.revoke_previous if data is not None else False
+    return await participants_service.create_invite(
+        user_id=user_id,
+        session_id=session_id,
+        revoke_previous=revoke_previous,
+    )
+
+
+@router.post(
+    "/{session_id}/invites/revoke",
+    response_model=RevokeInvitesResponse,
+    status_code=status.HTTP_200_OK,
+)
+@limiter.limit(settings.rate_limit_invites)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
+async def revoke_invites(
+    request: Request,
+    session_id: str,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+) -> RevokeInvitesResponse:
+    """Host action to revoke all active invite tokens for a session."""
+    _ = request
+    return await participants_service.revoke_invites(
+        user_id=user_id,
+        session_id=session_id,
+    )
 
 
 @router.post("/join", response_model=ParticipantResponse, status_code=status.HTTP_200_OK)
+@limiter.limit(settings.rate_limit_join)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def join_session(
+    request: Request,
     data: JoinSessionRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> ParticipantResponse:
-    """Participant action to join an active session using an invite token."""
+    """Participant action to join an active session using a 256-bit invite token."""
+    _ = request
     return await participants_service.join_session(
         user_id=user_id,
         invite_token=data.invite_token,
         display_name=data.display_name,
+    )
+
+
+@router.post(
+    "/{session_id}/leave",
+    response_model=LeaveSessionResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def leave_session(
+    session_id: str,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+) -> LeaveSessionResponse:
+    """Non-host participant action to leave an active session."""
+    return await participants_service.leave_session(
+        user_id=user_id,
+        session_id=session_id,
+    )
+
+
+@router.delete(
+    "/{session_id}/participants/{participant_id}",
+    response_model=RemoveParticipantResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def remove_participant(
+    session_id: str,
+    participant_id: str,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+) -> RemoveParticipantResponse:
+    """Host action to remove a non-host participant from an active session."""
+    return await participants_service.remove_participant(
+        user_id=user_id,
+        session_id=session_id,
+        target_participant_id=participant_id,
     )

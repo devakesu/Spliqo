@@ -13,6 +13,7 @@ import 'package:spliqo/core/theme/app_typography.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
 import 'package:spliqo/presentation/widgets/food_bill_entry_dialog.dart';
 import 'package:spliqo/presentation/widgets/join_room_sheet.dart';
@@ -80,7 +81,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       );
     }
     if (mounted) {
-      ref.invalidate(hostDraftSessionsProvider);
+      ref
+        ..invalidate(hostDraftSessionsProvider)
+        ..invalidate(activeSessionsProvider);
+    }
+  }
+
+  Future<void> _pushActiveRoom(String sessionId) async {
+    if (GoRouter.maybeOf(context) != null) {
+      await context.push(AppRoutes.room(sessionId));
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ActiveRoomScreen(sessionId: sessionId),
+        ),
+      );
+    }
+    if (mounted) {
+      ref
+        ..invalidate(hostDraftSessionsProvider)
+        ..invalidate(activeSessionsProvider);
     }
   }
 
@@ -297,13 +317,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final visibleDrafts = drafts.take(2).toList();
     final remainingDraftsCount = drafts.length - visibleDrafts.length;
 
+    final activeAsync = ref.watch(activeSessionsProvider);
+    final activeSplits =
+        activeAsync.asData?.value ?? const <ActiveSessionSummary>[];
+
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
           onRefresh: () async {
-            ref.invalidate(hostDraftSessionsProvider);
-            await ref.read(hostDraftSessionsProvider.future);
+            ref
+              ..invalidate(hostDraftSessionsProvider)
+              ..invalidate(activeSessionsProvider);
+            await Future.wait<Object?>([
+              ref.read(hostDraftSessionsProvider.future),
+              ref.read(activeSessionsProvider.future),
+            ]);
           },
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -423,12 +452,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   iconBgColor: colors.primarySoftBg,
                   iconFgColor: colors.primaryFg,
                   title: AppStrings.activeSessionsTitle,
-                  trailingText: '0 live',
+                  trailingText: '${activeSplits.length} live',
                 ),
                 const SizedBox(height: AppSpacing.sm + 2),
 
-                // Empty State Card
-                _buildEmptyStateCard(theme, colors),
+                if (activeSplits.isEmpty)
+                  _buildEmptyStateCard(theme, colors)
+                else
+                  for (var i = 0; i < activeSplits.length; i++) ...[
+                    if (i > 0) const SizedBox(height: AppSpacing.sm),
+                    _ActiveSplitCard(
+                      key: ValueKey(
+                        'active_split_card_${activeSplits[i].session.id}',
+                      ),
+                      summary: activeSplits[i],
+                      colors: colors,
+                      onTap: () => unawaited(
+                        _pushActiveRoom(activeSplits[i].session.id),
+                      ),
+                    ),
+                  ],
               ],
             ),
           ),
@@ -674,6 +717,165 @@ class _SectionIconBadge extends StatelessWidget {
   }
 }
 
+class _ActiveSplitCard extends StatelessWidget {
+  const new({
+    required this.summary,
+    required this.colors,
+    required this.onTap,
+    super.key,
+  });
+
+  final ActiveSessionSummary summary;
+  final AppSemanticColors colors;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final session = summary.session;
+    final isReviewing = session.status == SessionStatus.reviewing;
+    final statusBg = isReviewing
+        ? colors.warningBadgeBg
+        : colors.successBadgeBg;
+    final statusFg = isReviewing ? colors.warningFg : colors.successFg;
+    final statusLabel = isReviewing
+        ? AppStrings.activeSplitReviewingPill
+        : AppStrings.activeSplitLivePill;
+    final roleLabel = summary.isHost
+        ? AppStrings.activeSplitHostBadge
+        : AppStrings.activeSplitJoinedBadge;
+
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.roundedLg,
+        side: BorderSide(
+          color: isReviewing ? colors.warningBorder : colors.primaryBorder,
+        ),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppRadius.roundedLg,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 72),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm + 6,
+              vertical: AppSpacing.sm + 4,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: isReviewing
+                        ? colors.warningSoftBg
+                        : colors.primarySoftBg,
+                    borderRadius: AppRadius.roundedSm,
+                  ),
+                  child: Icon(
+                    isReviewing
+                        ? Icons.rate_review_outlined
+                        : Icons.bolt_rounded,
+                    size: 20,
+                    color: statusFg,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm + 4),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        session.title,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xxs + 2),
+                      Wrap(
+                        spacing: AppSpacing.xs + 2,
+                        runSpacing: AppSpacing.xxs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.xs + 2,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: statusBg,
+                              borderRadius: AppRadius.roundedFull,
+                            ),
+                            child: Text(
+                              statusLabel,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: statusFg,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.xs + 2,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceVariant,
+                              borderRadius: AppRadius.roundedFull,
+                            ),
+                            child: Text(
+                              roleLabel,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.textSecondary,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${summary.participantCount} joined · '
+                            '${summary.completedCount}/${summary.participantCount} done',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.textMuted,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Text(
+                  CurrencyFormatter.formatPaise(session.totalPaise),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: colors.textPrimary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: colors.textMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _DraftSplitCard extends StatelessWidget {
   const new({
     required this.draft,
@@ -785,7 +987,7 @@ class _DraftSplitCard extends StatelessWidget {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                const SizedBox(width: AppSpacing.xs),
+                SizedBox(width: isLoading ? AppSpacing.sm + 4 : AppSpacing.xs),
                 if (isLoading)
                   SizedBox(
                     width: 16,

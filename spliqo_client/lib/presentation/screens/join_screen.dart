@@ -75,13 +75,12 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
       await ref.read(authNotifierProvider.notifier).updateDisplayName(name);
 
       // 2. Call backend participant join API
-      final apiClient = ref.read(apiClientProvider);
-      final response = await apiClient.post(
-        '/sessions/join',
-        body: {'invite_token': code, 'display_name': name},
-      );
+      final participant = await ref
+          .read(sessionRepositoryProvider)
+          .joinSession(inviteToken: code, displayName: name);
 
-      final sessionId = response['session_id'] as String;
+      final sessionId = participant.sessionId;
+      ref.invalidate(activeSessionsProvider);
       if (mounted) {
         if (GoRouter.maybeOf(context) != null) {
           unawaited(context.push(AppRoutes.room(sessionId)));

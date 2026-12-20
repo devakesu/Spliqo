@@ -253,11 +253,13 @@ async def update_session_status(
     session_id: str,
     new_status: str,
 ) -> dict[str, Any]:
-    """Update session status."""
+    """Update session status and increment revision atomically (Section 8.7)."""
     row = await conn.fetchrow(
         """
         UPDATE public.sessions
-        SET status = $2, updated_at = now()
+        SET status = $2,
+            revision = revision + 1,
+            updated_at = now()
         WHERE id = $1
         RETURNING *;
         """,
@@ -282,6 +284,23 @@ async def get_participant(
         """,
         session_id,
         user_id,
+    )
+    return dict(row) if row else None
+
+
+async def get_participant_by_id(
+    conn: asyncpg.Connection,
+    session_id: str,
+    participant_id: str,
+) -> dict[str, Any] | None:
+    """Fetch participant row scoped strictly to session_id (prevents cross-session IDOR)."""
+    row = await conn.fetchrow(
+        """
+        SELECT * FROM public.session_participants
+        WHERE session_id = $1 AND id = $2;
+        """,
+        session_id,
+        participant_id,
     )
     return dict(row) if row else None
 

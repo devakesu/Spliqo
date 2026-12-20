@@ -161,6 +161,17 @@ async def finalize_session(
     )
 
 
+@router.post("/{session_id}/cancel", response_model=SessionResponse)
+async def cancel_session(
+    session_id: str,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+) -> SessionResponse:
+    """Host action to cancel a draft, active, or reviewing session."""
+    return await sessions_service.cancel_session(
+        user_id=user_id, session_id=session_id,
+    )
+
+
 @router.delete("/{session_id}")
 async def delete_session(
     session_id: str,

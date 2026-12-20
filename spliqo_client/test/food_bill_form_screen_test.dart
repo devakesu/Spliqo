@@ -156,7 +156,7 @@ void main() {
         // Expected total = 40000 + 4800 + 2000 - 1000 - 50 = 45750 (₹457.50)
         expect(find.text('₹457.50'), findsWidgets);
 
-        await tester.tap(find.byKey(const ValueKey('food_bill_primary_cta')));
+        await tester.tap(find.text(AppStrings.foodBillSummaryHeader));
         await tester.pumpAndSettle();
 
         // Auto-create ran on first valid blur/change; subsequent edits flowed via PATCH.
@@ -172,14 +172,14 @@ void main() {
         // Latest persisted state (initial POST merged with partial PATCHes) matches exact integer totals.
         expect(fakeRepo.patchedDraftPayloads, isNotEmpty);
         final persisted = <String, dynamic>{...created};
-        for (final patch in fakeRepo.patchedDraftPayloads) {
-          persisted.addAll(patch);
-        }
+        fakeRepo.patchedDraftPayloads.forEach(persisted.addAll);
         expect(persisted['tax_paise'], equals(4800));
         expect(persisted['service_charge_paise'], equals(2000));
         expect(persisted['discount_paise'], equals(1000));
         expect(persisted['round_off_paise'], equals(-50));
         expect(persisted['total_paise'], equals(45750));
+        await tester.drag(find.byType(ListView), const Offset(0, 900));
+        await tester.pumpAndSettle();
         expect(find.text(AppStrings.foodBillDraftSavedPill), findsOneWidget);
         expect(
           find.text(AppStrings.foodBillContinueToSplitCTA),
@@ -506,7 +506,7 @@ void main() {
         find.byKey(const ValueKey('meta_val_meta_0')),
         'T-7',
       );
-      await tester.tap(find.byKey(const ValueKey('food_bill_primary_cta')));
+      await tester.tap(find.text(AppStrings.foodBillMetadataHeader));
       await tester.pumpAndSettle();
 
       // Draft auto-created before metadata was added, then metadata saved via partial PATCH.
@@ -609,7 +609,7 @@ void main() {
         expect(find.text('₹90.00'), findsWidgets);
         expect(find.text('₹1,090.00'), findsWidgets);
 
-        await tester.tap(find.byKey(const ValueKey('food_bill_primary_cta')));
+        await tester.tap(find.text(AppStrings.foodBillSummaryHeader));
         await tester.pumpAndSettle();
 
         expect(

@@ -11,6 +11,7 @@ import 'package:spliqo/domain/allocation/allocation.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/connection_status_pill.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 // -----------------------------------------------------------------------------
 // Core Infrastructure Providers
@@ -51,9 +52,18 @@ final FutureProvider<List<SessionModel>> hostDraftSessionsProvider =
       return drafts.where((s) => s.status == SessionStatus.draft).toList();
     });
 
+/// Active/reviewing sessions the signed-in user belongs to (host or participant).
+final FutureProvider<List<ActiveSessionSummary>> activeSessionsProvider =
+    FutureProvider<List<ActiveSessionSummary>>((ref) async {
+      final repo = ref.watch(sessionRepositoryProvider);
+      return await repo.fetchActiveSessions();
+    });
+
 // -----------------------------------------------------------------------------
 // Session State & Realtime Sync Engine (Section 9 Standards)
 // -----------------------------------------------------------------------------
+
+const Object _sentinel = Object();
 
 class SessionRoomState {
   const new({
@@ -62,8 +72,13 @@ class SessionRoomState {
     this.claims = const [],
     this.settlements = const [],
     this.currentParticipantId,
+    this.activeInvite,
     this.connectionStatus = RealtimeConnectionStatus.live,
     this.isLoading = false,
+    this.isMutatingRoom = false,
+    this.isInviteLoading = false,
+    this.pendingItemIds = const <String>{},
+    this.isRemovedFromSession = false,
     this.errorMessage,
   });
 
@@ -72,8 +87,13 @@ class SessionRoomState {
   final List<ClaimModel> claims;
   final List<SettlementModel> settlements;
   final String? currentParticipantId;
+  final SessionInviteModel? activeInvite;
   final RealtimeConnectionStatus connectionStatus;
   final bool isLoading;
+  final bool isMutatingRoom;
+  final bool isInviteLoading;
+  final Set<String> pendingItemIds;
+  final bool isRemovedFromSession;
   final String? errorMessage;
 
   ParticipantModel? get currentParticipant {
@@ -99,6 +119,19 @@ class SessionRoomState {
   bool get isHost => currentParticipant?.role == ParticipantRole.host;
   bool get isSelectionCompleted =>
       currentParticipant?.isSelectionCompleted ?? false;
+  bool get isSoloHost => isHost && participants.length <= 1;
+  bool get isCancelled => session?.status == SessionStatus.cancelled;
+
+  String get hostDisplayName {
+    final host = participants.cast<ParticipantModel?>().firstWhere(
+      (p) => p?.role == ParticipantRole.host,
+      orElse: () => null,
+    );
+    return host?.displayName ?? 'Host';
+  }
+
+  int get completedParticipantsCount =>
+      participants.where((p) => p.isSelectionCompleted).length;
 
   bool isItemClaimedByMe(String itemId) {
     if (currentParticipantId == null) {
@@ -109,6 +142,48 @@ class SessionRoomState {
     );
   }
 
+  int get myClaimedItemCount {
+    final currentId = currentParticipantId;
+    if (currentId == null) {
+      return 0;
+    }
+    return claims
+        .where((c) => c.participantId == currentId)
+        .map((c) => c.itemId)
+        .toSet()
+        .length;
+  }
+
+  int get claimedItemsCount {
+    final sessionItems = session?.items ?? const <BillItemModel>[];
+    if (sessionItems.isEmpty) {
+      return 0;
+    }
+    final claimedIds = claims.map((c) => c.itemId).toSet();
+    return sessionItems.where((i) => claimedIds.contains(i.id)).length;
+  }
+
+  int get unclaimedItemsCount {
+    final total = session?.items.length ?? 0;
+    final diff = total - claimedItemsCount;
+    return diff < 0 ? 0 : diff;
+  }
+
+  int get unallocatedSubtotalPaise {
+    final sessionItems = session?.items ?? const <BillItemModel>[];
+    if (sessionItems.isEmpty) {
+      return 0;
+    }
+    final claimedIds = claims.map((c) => c.itemId).toSet();
+    var sum = 0;
+    for (final item in sessionItems) {
+      if (!claimedIds.contains(item.id)) {
+        sum += item.pricePaise;
+      }
+    }
+    return sum;
+  }
+
   List<ParticipantModel> getClaimantsForItem(String itemId) {
     final claimantIds = claims
         .where((c) => c.itemId == itemId)
@@ -117,38 +192,71 @@ class SessionRoomState {
     return participants.where((p) => claimantIds.contains(p.id)).toList();
   }
 
-  /// 0ms instant running estimated share calculation using pure Dart Allocation Engine.
-  int get estimatedSharePaise {
-    if (session == null ||
+  /// MONEY: Computes caller's exact share of [item] using Largest Remainder
+  /// (`splitExact`) with equal weights across unique claimants (matches Backend).
+  int? mySharePaiseForItem(BillItemModel item) {
+    final myId = currentParticipantId;
+    if (myId == null) {
+      return null;
+    }
+    final claimantIds = claims
+        .where((c) => c.itemId == item.id)
+        .map((c) => c.participantId)
+        .toSet();
+    if (!claimantIds.contains(myId) || claimantIds.isEmpty) {
+      return null;
+    }
+    final weights = <String, int>{for (final id in claimantIds) id: 1};
+    return splitExact(item.pricePaise, weights)[myId];
+  }
+
+  /// MONEY: Sum of caller's claimed item shares before tax/adjustments.
+  int get myItemsSubtotalPaise {
+    final activeSession = session;
+    if (activeSession == null ||
         currentParticipantId == null ||
-        session!.items.isEmpty) {
+        activeSession.items.isEmpty) {
+      return 0;
+    }
+    var total = 0;
+    for (final item in activeSession.items) {
+      total += mySharePaiseForItem(item) ?? 0;
+    }
+    return total;
+  }
+
+  /// 0ms instant running estimated share computed strictly against receipt subtotal.
+  int get estimatedSharePaise {
+    final activeSession = session;
+    if (activeSession == null ||
+        currentParticipantId == null ||
+        activeSession.items.isEmpty) {
       return 0;
     }
 
-    var myItemsPaise = 0;
-    for (final item in session!.items) {
-      final claimants = claims
-          .where((c) => c.itemId == item.id)
-          .map((c) => c.participantId)
-          .toList();
-      if (claimants.contains(currentParticipantId)) {
-        myItemsPaise += item.pricePaise ~/ claimants.length;
-      }
-    }
-
-    if (myItemsPaise == 0) {
+    final myItems = myItemsSubtotalPaise;
+    if (myItems == 0) {
       return 0;
     }
 
     try {
       return estimateSharePaise(
-        itemsPaise: myItemsPaise,
-        subtotalPaise: session!.subtotalPaise,
-        totalPaise: session!.totalPaise,
+        itemsPaise: myItems,
+        subtotalPaise: activeSession.subtotalPaise,
+        totalPaise: activeSession.totalPaise,
       );
-    } on Exception catch (_) {
+    } on Exception {
       return 0;
     }
+  }
+
+  /// Estimated tax/charge/discount delta (signed integer paise) on top of [myItemsSubtotalPaise].
+  int get myAdjustmentEstimatePaise {
+    final myItems = myItemsSubtotalPaise;
+    if (myItems == 0) {
+      return 0;
+    }
+    return estimatedSharePaise - myItems;
   }
 
   SessionRoomState copyWith({
@@ -156,20 +264,36 @@ class SessionRoomState {
     List<ParticipantModel>? participants,
     List<ClaimModel>? claims,
     List<SettlementModel>? settlements,
-    String? currentParticipantId,
+    Object? currentParticipantId = _sentinel,
+    Object? activeInvite = _sentinel,
     RealtimeConnectionStatus? connectionStatus,
     bool? isLoading,
-    String? errorMessage,
+    bool? isMutatingRoom,
+    bool? isInviteLoading,
+    Set<String>? pendingItemIds,
+    bool? isRemovedFromSession,
+    Object? errorMessage = _sentinel,
   }) {
     return SessionRoomState(
       session: session ?? this.session,
       participants: participants ?? this.participants,
       claims: claims ?? this.claims,
       settlements: settlements ?? this.settlements,
-      currentParticipantId: currentParticipantId ?? this.currentParticipantId,
+      currentParticipantId: identical(currentParticipantId, _sentinel)
+          ? this.currentParticipantId
+          : currentParticipantId as String?,
+      activeInvite: identical(activeInvite, _sentinel)
+          ? this.activeInvite
+          : activeInvite as SessionInviteModel?,
       connectionStatus: connectionStatus ?? this.connectionStatus,
       isLoading: isLoading ?? this.isLoading,
-      errorMessage: errorMessage,
+      isMutatingRoom: isMutatingRoom ?? this.isMutatingRoom,
+      isInviteLoading: isInviteLoading ?? this.isInviteLoading,
+      pendingItemIds: pendingItemIds ?? this.pendingItemIds,
+      isRemovedFromSession: isRemovedFromSession ?? this.isRemovedFromSession,
+      errorMessage: identical(errorMessage, _sentinel)
+          ? this.errorMessage
+          : errorMessage as String?,
     );
   }
 }
@@ -178,8 +302,11 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
   new(this.sessionId);
 
   final String sessionId;
+  static const Uuid _uuid = Uuid();
   RealtimeChannel? _channel;
   Timer? _debounceTimer;
+  bool _hadDisconnect = false;
+  bool _isDisposed = false;
 
   SessionRepository get sessionRepository =>
       ref.read(sessionRepositoryProvider);
@@ -187,8 +314,10 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
 
   @override
   SessionRoomState build() {
+    _isDisposed = false;
     final client = supabaseClient;
     ref.onDispose(() {
+      _isDisposed = true;
       _debounceTimer?.cancel();
       if (_channel != null) {
         unawaited(client.removeChannel(_channel!));
@@ -203,9 +332,29 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
     await _fetchInitialData();
     try {
       _subscribeRealtime();
-    } on Object catch (_) {
+    } on Object {
       // Realtime subscription unavailable or mocked
     }
+  }
+
+  String? _resolveCurrentParticipantId(List<ParticipantModel> participants) {
+    final currentUserId = supabaseClient.auth.currentUser?.id;
+    if (currentUserId != null && currentUserId.isNotEmpty) {
+      final match = participants.cast<ParticipantModel?>().firstWhere(
+        (p) => p?.userId == currentUserId,
+        orElse: () => null,
+      );
+      return match?.id;
+    }
+    return participants.isNotEmpty ? participants.first.id : null;
+  }
+
+  bool _isUserRemoved(List<ParticipantModel> participants) {
+    final currentUserId = supabaseClient.auth.currentUser?.id;
+    if (currentUserId == null || currentUserId.isEmpty) {
+      return false;
+    }
+    return !participants.any((p) => p.userId == currentUserId);
   }
 
   Future<void> _fetchInitialData() async {
@@ -215,21 +364,29 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
       final claims = await sessionRepository.fetchClaims(sessionId);
       final settlements = await sessionRepository.fetchSettlements(sessionId);
 
-      final currentUserId = supabaseClient.auth.currentUser?.id;
-      final current = participants.cast<ParticipantModel?>().firstWhere(
-        (p) => p?.userId == currentUserId,
-        orElse: () => participants.isNotEmpty ? participants.first : null,
-      );
+      if (_isDisposed) {
+        return;
+      }
+
+      final removed = _isUserRemoved(participants);
+      final currentId = removed
+          ? null
+          : _resolveCurrentParticipantId(participants);
 
       state = state.copyWith(
         session: session,
         participants: participants,
         claims: claims,
         settlements: settlements,
-        currentParticipantId: current?.id,
+        currentParticipantId: currentId,
+        isRemovedFromSession: removed,
         isLoading: false,
+        errorMessage: null,
       );
     } on Object catch (e) {
+      if (_isDisposed) {
+        return;
+      }
       state = state.copyWith(
         isLoading: false,
         errorMessage: 'Failed to load session: $e',
@@ -237,40 +394,90 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
     }
   }
 
-  /// Section 9: 150ms debounce invalidation refetch through RLS.
+  /// Section 9: Filtered INSERT/UPDATE + unfiltered DELETE invalidation signals
+  /// debounced by 150ms, always refetching authoritative state through RLS.
   void _subscribeRealtime() {
+    final sessionFilter = PostgresChangeFilter(
+      type: PostgresChangeFilterType.eq,
+      column: 'session_id',
+      value: sessionId,
+    );
+    final sessionIdFilter = PostgresChangeFilter(
+      type: PostgresChangeFilterType.eq,
+      column: 'id',
+      value: sessionId,
+    );
+
     _channel = supabaseClient
         .channel('session_$sessionId')
         .onPostgresChanges(
-          event: PostgresChangeEvent.all,
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'item_claims',
+          filter: sessionFilter,
+          callback: (_) => _onInvalidationSignal(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'item_claims',
+          filter: sessionFilter,
+          callback: (_) => _onInvalidationSignal(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.delete,
           schema: 'public',
           table: 'item_claims',
           callback: (_) => _onInvalidationSignal(),
         )
         .onPostgresChanges(
-          event: PostgresChangeEvent.all,
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'session_participants',
+          filter: sessionFilter,
+          callback: (_) => _onInvalidationSignal(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'session_participants',
+          filter: sessionFilter,
+          callback: (_) => _onInvalidationSignal(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.delete,
           schema: 'public',
           table: 'session_participants',
           callback: (_) => _onInvalidationSignal(),
         )
         .onPostgresChanges(
-          event: PostgresChangeEvent.all,
+          event: PostgresChangeEvent.update,
           schema: 'public',
           table: 'sessions',
+          filter: sessionIdFilter,
           callback: (_) => _onInvalidationSignal(),
         )
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'participant_settlements',
+          filter: sessionFilter,
           callback: (_) => _onInvalidationSignal(),
         );
 
     _channel?.subscribe((status, [error]) {
+      if (_isDisposed) {
+        return;
+      }
       if (status == RealtimeSubscribeStatus.subscribed) {
         state = state.copyWith(connectionStatus: RealtimeConnectionStatus.live);
+        if (_hadDisconnect) {
+          _hadDisconnect = false;
+          unawaited(_reReadThroughRLS());
+        }
       } else if (status == RealtimeSubscribeStatus.timedOut ||
           status == RealtimeSubscribeStatus.closed) {
+        _hadDisconnect = true;
         state = state.copyWith(
           connectionStatus: RealtimeConnectionStatus.reconnecting,
         );
@@ -281,7 +488,9 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
   void _onInvalidationSignal() {
     _debounceTimer?.cancel();
     _debounceTimer = Timer(const Duration(milliseconds: 150), () {
-      unawaited(_reReadThroughRLS());
+      if (!_isDisposed) {
+        unawaited(_reReadThroughRLS());
+      }
     });
   }
 
@@ -292,58 +501,165 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
       final claims = await sessionRepository.fetchClaims(sessionId);
       final settlements = await sessionRepository.fetchSettlements(sessionId);
 
+      if (_isDisposed) {
+        return;
+      }
+
+      final removed = _isUserRemoved(participants);
+      final currentId = removed
+          ? null
+          : _resolveCurrentParticipantId(participants);
+
+      // Keep any in-flight optimistic item toggle intact so RLS refetch never flickers.
+      final pending = state.pendingItemIds;
+      final mergedClaims = pending.isEmpty
+          ? claims
+          : [
+              ...claims.where((c) => !pending.contains(c.itemId)),
+              ...state.claims.where((c) => pending.contains(c.itemId)),
+            ];
+
       state = state.copyWith(
         session: session,
         participants: participants,
-        claims: claims,
+        claims: mergedClaims,
         settlements: settlements,
+        currentParticipantId: currentId,
+        isRemovedFromSession: removed,
         connectionStatus: RealtimeConnectionStatus.live,
       );
-    } on Exception catch (_) {
+    } on Failure {
+      if (_isDisposed) {
+        return;
+      }
+      // If membership was revoked by removal/cancel, verify cleanly without crashing.
+      final hadSession = state.session != null;
+      if (hadSession && !state.isCancelled) {
+        state = state.copyWith(
+          connectionStatus: RealtimeConnectionStatus.offline,
+        );
+      }
+    } on Exception {
+      if (_isDisposed) {
+        return;
+      }
       state = state.copyWith(
         connectionStatus: RealtimeConnectionStatus.offline,
       );
     }
   }
 
+  /// Section 9.5: Resync full authoritative room state when app returns to foreground.
+  void onAppResumed() {
+    if (!_isDisposed) {
+      unawaited(_reReadThroughRLS());
+    }
+  }
+
+  void setInitialInvite(SessionInviteModel invite) {
+    if (invite.sessionId == sessionId && state.activeInvite == null) {
+      state = state.copyWith(activeInvite: invite);
+    }
+  }
+
+  /// Ensures a valid 256-bit invite token exists (caching in memory per room session).
+  /// Passing [revokePrevious] rotates the token on the server and invalidates old QR links.
+  Future<SessionInviteModel?> ensureInvite({
+    bool revokePrevious = false,
+  }) async {
+    if (!revokePrevious && state.activeInvite != null) {
+      final expires = state.activeInvite!.expiresAt;
+      if (expires.isAfter(
+        DateTime.now().toUtc().add(const Duration(minutes: 5)),
+      )) {
+        return state.activeInvite;
+      }
+    }
+    if (state.isInviteLoading) {
+      return state.activeInvite;
+    }
+
+    state = state.copyWith(isInviteLoading: true, errorMessage: null);
+    try {
+      final invite = await sessionRepository.createInvite(
+        sessionId,
+        revokePrevious: revokePrevious,
+        idempotencyKey: _uuid.v4(),
+      );
+      if (_isDisposed) {
+        return null;
+      }
+      state = state.copyWith(activeInvite: invite, isInviteLoading: false);
+      return invite;
+    } on Failure catch (f) {
+      if (_isDisposed) {
+        return null;
+      }
+      state = state.copyWith(isInviteLoading: false, errorMessage: f.message);
+      return null;
+    } on Object catch (e) {
+      if (_isDisposed) {
+        return null;
+      }
+      state = state.copyWith(
+        isInviteLoading: false,
+        errorMessage: 'Could not create invite link: $e',
+      );
+      return null;
+    }
+  }
+
   /// Optimistic Claim Toggle (Section 9.6 of Standards):
-  /// Toggles claim locally immediately for same-frame UI update, then commits to Supabase.
-  /// On trigger or RLS rejection (e.g. locked selection), rolls back and surfaces error.
+  /// Per-item pending guard prevents rapid double-taps and isolates rollback
+  /// strictly to [itemId] so concurrent toggles on other dishes stay intact.
   Future<void> toggleClaim(String itemId) async {
     final participantId = state.currentParticipantId;
     if (participantId == null) {
       return;
     }
-
+    if (state.pendingItemIds.contains(itemId)) {
+      return;
+    }
+    if (state.session?.status != SessionStatus.active) {
+      state = state.copyWith(
+        errorMessage: 'This room is no longer accepting item changes.',
+      );
+      return;
+    }
     if (state.isSelectionCompleted) {
       state = state.copyWith(errorMessage: 'Your selection is locked.');
       return;
     }
 
-    final isClaimed = state.isItemClaimedByMe(itemId);
-    final previousClaims = List<ClaimModel>.from(state.claims);
+    final wasClaimed = state.isItemClaimedByMe(itemId);
+    final updatedPending = <String>{...state.pendingItemIds, itemId};
 
-    if (isClaimed) {
-      state = state.copyWith(
-        claims: state.claims
-            .where(
-              (c) => !(c.itemId == itemId && c.participantId == participantId),
-            )
-            .toList(),
-      );
-    } else {
-      final optimisticClaim = ClaimModel(
-        id: 'optimistic_${DateTime.now().millisecondsSinceEpoch}',
-        sessionId: sessionId,
-        itemId: itemId,
-        participantId: participantId,
-        source: ClaimSource.self,
-      );
-      state = state.copyWith(claims: [...state.claims, optimisticClaim]);
-    }
+    final nextClaims = wasClaimed
+        ? state.claims
+              .where(
+                (c) =>
+                    !(c.itemId == itemId && c.participantId == participantId),
+              )
+              .toList()
+        : [
+            ...state.claims,
+            ClaimModel(
+              id: 'optimistic_${itemId}_$participantId',
+              sessionId: sessionId,
+              itemId: itemId,
+              participantId: participantId,
+              source: ClaimSource.self,
+            ),
+          ];
+
+    state = state.copyWith(
+      claims: nextClaims,
+      pendingItemIds: updatedPending,
+      errorMessage: null,
+    );
 
     try {
-      if (isClaimed) {
+      if (wasClaimed) {
         await sessionRepository.unclaimItem(
           sessionId: sessionId,
           itemId: itemId,
@@ -356,48 +672,226 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
           participantId: participantId,
         );
       }
-    } on Exception catch (_) {
+      if (_isDisposed) {
+        return;
+      }
       state = state.copyWith(
-        claims: previousClaims,
+        pendingItemIds: <String>{...state.pendingItemIds}..remove(itemId),
+      );
+    } on Object {
+      if (_isDisposed) {
+        return;
+      }
+      // Roll back ONLY this item's claim without disturbing other concurrent toggles.
+      final rolledBack = wasClaimed
+          ? [
+              ...state.claims.where(
+                (c) =>
+                    !(c.itemId == itemId && c.participantId == participantId),
+              ),
+              ClaimModel(
+                id: 'rollback_${itemId}_$participantId',
+                sessionId: sessionId,
+                itemId: itemId,
+                participantId: participantId,
+                source: ClaimSource.self,
+              ),
+            ]
+          : state.claims
+                .where(
+                  (c) =>
+                      !(c.itemId == itemId && c.participantId == participantId),
+                )
+                .toList();
+
+      state = state.copyWith(
+        claims: rolledBack,
+        pendingItemIds: <String>{...state.pendingItemIds}..remove(itemId),
         errorMessage: 'Selection is locked or room has advanced.',
       );
+      _onInvalidationSignal();
     }
   }
 
   Future<void> completeSelection() async {
+    if (state.isMutatingRoom || state.isSelectionCompleted) {
+      return;
+    }
+    state = state.copyWith(isMutatingRoom: true, errorMessage: null);
     try {
       await sessionRepository.completeMySelection(sessionId);
       await _reReadThroughRLS();
+      ref.invalidate(activeSessionsProvider);
     } on Failure catch (f) {
-      state = state.copyWith(errorMessage: f.message);
-    } on Exception catch (e) {
-      state = state.copyWith(errorMessage: 'Could not complete selection: $e');
+      if (!_isDisposed) {
+        state = state.copyWith(errorMessage: f.message);
+      }
+    } on Object catch (e) {
+      if (!_isDisposed) {
+        state = state.copyWith(
+          errorMessage: 'Could not complete selection: $e',
+        );
+      }
+    } finally {
+      if (!_isDisposed) {
+        state = state.copyWith(isMutatingRoom: false);
+      }
     }
   }
 
   /// Host force lock room -> reviewing (STANDARDS.md Section 3.3).
   Future<void> lockRoom() async {
+    if (state.isMutatingRoom) {
+      return;
+    }
+    state = state.copyWith(isMutatingRoom: true, errorMessage: null);
     try {
       final updated = await sessionRepository.lockRoom(sessionId);
-      state = state.copyWith(session: updated);
+      if (!_isDisposed) {
+        state = state.copyWith(session: updated);
+      }
       await _reReadThroughRLS();
+      ref.invalidate(activeSessionsProvider);
     } on Failure catch (f) {
-      state = state.copyWith(errorMessage: f.message);
-    } on Exception catch (e) {
-      state = state.copyWith(errorMessage: 'Could not lock room: $e');
+      if (!_isDisposed) {
+        state = state.copyWith(errorMessage: f.message);
+      }
+    } on Object catch (e) {
+      if (!_isDisposed) {
+        state = state.copyWith(errorMessage: 'Could not lock room: $e');
+      }
+    } finally {
+      if (!_isDisposed) {
+        state = state.copyWith(isMutatingRoom: false);
+      }
     }
   }
 
   /// Host reopen room before finalization (STANDARDS.md Section 3.3).
   Future<void> reopenRoom() async {
+    if (state.isMutatingRoom) {
+      return;
+    }
+    state = state.copyWith(isMutatingRoom: true, errorMessage: null);
     try {
       final updated = await sessionRepository.reopenRoom(sessionId);
-      state = state.copyWith(session: updated);
+      if (!_isDisposed) {
+        state = state.copyWith(session: updated);
+      }
       await _reReadThroughRLS();
+      ref.invalidate(activeSessionsProvider);
     } on Failure catch (f) {
-      state = state.copyWith(errorMessage: f.message);
-    } on Exception catch (e) {
-      state = state.copyWith(errorMessage: 'Could not reopen room: $e');
+      if (!_isDisposed) {
+        state = state.copyWith(errorMessage: f.message);
+      }
+    } on Object catch (e) {
+      if (!_isDisposed) {
+        state = state.copyWith(errorMessage: 'Could not reopen room: $e');
+      }
+    } finally {
+      if (!_isDisposed) {
+        state = state.copyWith(isMutatingRoom: false);
+      }
+    }
+  }
+
+  /// Non-host participant leaves an active split and releases their claims.
+  Future<bool> leaveRoom() async {
+    if (state.isMutatingRoom) {
+      return false;
+    }
+    state = state.copyWith(isMutatingRoom: true, errorMessage: null);
+    try {
+      await sessionRepository.leaveSession(sessionId);
+      ref.invalidate(activeSessionsProvider);
+      return true;
+    } on Failure catch (f) {
+      if (!_isDisposed) {
+        state = state.copyWith(isMutatingRoom: false, errorMessage: f.message);
+      }
+      return false;
+    } on Object catch (e) {
+      if (!_isDisposed) {
+        state = state.copyWith(
+          isMutatingRoom: false,
+          errorMessage: 'Could not leave split: $e',
+        );
+      }
+      return false;
+    }
+  }
+
+  /// Host removes a non-host participant from an active split.
+  Future<bool> removeParticipant(String participantId) async {
+    if (state.isMutatingRoom) {
+      return false;
+    }
+    state = state.copyWith(isMutatingRoom: true, errorMessage: null);
+    try {
+      await sessionRepository.removeParticipant(
+        sessionId: sessionId,
+        participantId: participantId,
+      );
+      await _reReadThroughRLS();
+      ref.invalidate(activeSessionsProvider);
+      return true;
+    } on Failure catch (f) {
+      if (!_isDisposed) {
+        state = state.copyWith(errorMessage: f.message);
+      }
+      return false;
+    } on Object catch (e) {
+      if (!_isDisposed) {
+        state = state.copyWith(
+          errorMessage: 'Could not remove participant: $e',
+        );
+      }
+      return false;
+    } finally {
+      if (!_isDisposed) {
+        state = state.copyWith(isMutatingRoom: false);
+      }
+    }
+  }
+
+  /// Host cancels the split and revokes all active invite links.
+  Future<bool> cancelRoom() async {
+    if (state.isMutatingRoom) {
+      return false;
+    }
+    state = state.copyWith(isMutatingRoom: true, errorMessage: null);
+    try {
+      final cancelled = await sessionRepository.cancelSession(sessionId);
+      if (!_isDisposed) {
+        state = state.copyWith(
+          session: cancelled,
+          activeInvite: null,
+          isMutatingRoom: false,
+        );
+      }
+      ref
+        ..invalidate(activeSessionsProvider)
+        ..invalidate(hostDraftSessionsProvider);
+      return true;
+    } on Failure catch (f) {
+      if (!_isDisposed) {
+        state = state.copyWith(isMutatingRoom: false, errorMessage: f.message);
+      }
+      return false;
+    } on Object catch (e) {
+      if (!_isDisposed) {
+        state = state.copyWith(
+          isMutatingRoom: false,
+          errorMessage: 'Could not cancel split: $e',
+        );
+      }
+      return false;
+    }
+  }
+
+  void clearError() {
+    if (state.errorMessage != null) {
+      state = state.copyWith(errorMessage: null);
     }
   }
 

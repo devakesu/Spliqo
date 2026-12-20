@@ -27,7 +27,7 @@ abstract final class AppStrings {
   static const String categoryOthersSubtitle = 'Events, Tickets, Fuel etc';
   static const String noActiveSessions = 'No active splits right now.';
   static const String noActiveSessionsSubtitle =
-      'Start a new split for food, trips, bills, or anything shared — or join one using a 6-character room code.';
+      'Start a new split for food, trips, bills, or anything shared — or join one by scanning a Spliqo QR code or opening an invite link.';
   static const String draftSplitsTitle = 'Draft Splits';
   static const String draftSplitsViewMore = 'View more';
   static const String draftSplitsAllTitle = 'All Draft Splits';
@@ -161,9 +161,13 @@ abstract final class AppStrings {
   static const String foodBillRemoveMetadataTooltip = 'Remove detail';
 
   // Active Room Screen (Screen 2)
-  static const String activeRoomTitle = 'Dinner Room';
+  static const String activeRoomTitle = 'Live Split';
   static const String liveSessionBadge = 'Live session';
   static const String reviewingPhaseBadge = 'Reviewing Phase';
+  static const String activeSplitHostBadge = 'Host';
+  static const String activeSplitJoinedBadge = 'Joined';
+  static const String activeSplitLivePill = 'Live';
+  static const String activeSplitReviewingPill = 'Reviewing';
   static const String estimatedShareTitle = 'YOUR CURRENT ESTIMATED SHARE';
   static const String estimatedTag = 'Estimated';
   static const String doneSelectingCTA = 'Done Selecting';
@@ -171,6 +175,65 @@ abstract final class AppStrings {
   static const String selectionLockedNotice =
       'Your selections are locked. Share updates live as others finish.';
   static const String reviewAndFinalizeTooltip = 'Review & Finalise';
+  static const String startingSplitCTA = 'Starting split…';
+  static const String inviteSheetTitle = 'Invite Friends to Join';
+  static const String inviteSheetSubtitle =
+      'Friends can scan this QR code with Spliqo or share the link. Joining stays open while you claim items.';
+  static const String inviteWaitingSubtitle = 'Waiting for friends to scan…';
+  static const String inviteCopyLinkCTA = 'Copy Link';
+  static const String inviteShareCTA = 'Share Invite';
+  static const String inviteLinkCopied = 'Invite link copied to clipboard.';
+  static const String inviteResetCTA = 'Reset QR & Link';
+  static const String inviteResettingCTA = 'Resetting…';
+  static const String inviteResetTitle = 'Reset QR code & link?';
+  static const String inviteResetMessage =
+      'The current QR code and link will stop working immediately. Anyone who has already joined stays in the split.';
+  static const String inviteResetConfirmCTA = 'Reset Link';
+  static const String inviteResetSuccess = 'New QR code and invite link ready.';
+  static const String inviteStartClaimingCTA = 'Start Claiming Your Items';
+  static const String inviteBackToSplitCTA = 'Back to Split';
+  static const String inviteLoadError =
+      'Could not load an invite QR right now. Please try again.';
+  static const String filterAll = 'All';
+  static const String filterMine = 'Mine';
+  static const String filterUnclaimed = 'Unclaimed';
+  static const String unclaimedTag = 'Unclaimed';
+  static const String allItemsClaimedBadge = 'All claimed';
+  static const String soloHostCompletedBanner =
+      'Your picks are locked! Invite friends with the QR code, or lock the room when ready to review.';
+  static const String guestReviewingBanner =
+      'Everyone is done selecting. Waiting for the host to review and finalise the bill.';
+  static const String zeroItemsDoneTitle = 'Finish with ₹0.00?';
+  static const String zeroItemsDoneMessage =
+      'You have not claimed any items yet. Locking your selection now means you will only be billed if the host assigns an unclaimed item to you.';
+  static const String zeroItemsDoneConfirmCTA = 'Yes, Done';
+  static const String leaveSplitAction = 'Leave Split';
+  static const String leaveSplitTitle = 'Leave this split?';
+  static const String leaveSplitMessage =
+      'Your claimed items will be released so others can update their shares. You can rejoin later if the split is still active.';
+  static const String leaveSplitConfirmCTA = 'Leave';
+  static const String leftSplitSnackbar = 'You left the split.';
+  static const String cancelSplitAction = 'Cancel Split';
+  static const String cancelSplitTitle = 'Cancel this split?';
+  static const String cancelSplitMessage =
+      'This will close the room for everyone and deactivate the invite QR and link. This cannot be undone.';
+  static const String cancelSplitConfirmCTA = 'Cancel Split';
+  static const String cancelledSplitSnackbar = 'Split cancelled.';
+  static const String removeParticipantTooltip = 'Remove participant';
+  static const String removeParticipantTitle = 'Remove participant?';
+  static const String removeParticipantConfirmCTA = 'Remove';
+  static const String participantRemovedSnackbar = 'Participant removed.';
+  static const String terminalCancelledTitle = 'Split Cancelled';
+  static const String terminalCancelledSubtitle =
+      'The host cancelled this split. No final amounts were created.';
+  static const String terminalRemovedTitle = 'Removed from Split';
+  static const String terminalRemovedSubtitle =
+      'You are no longer a participant in this split.';
+  static const String backToHomeCTA = 'Back to Home';
+  static const String emptyFilterMine = 'Tap dishes you had to claim them.';
+  static const String emptyFilterUnclaimed = 'Every dish has been claimed!';
+  static const String tableQrTooltip = 'Table QR & Invite';
+  static const String keepSplitCTA = 'Keep Split';
 
   // Host Review Screen (Screen 3)
   static const String hostReviewTitle = 'Host Final Review';
@@ -222,13 +285,13 @@ abstract final class AppStrings {
   // Join Screen & Sheet
   static const String joinTitle = 'Join a Split';
   static const String joinSheetSubtitle =
-      "Scan a Spliqo QR code or enter your host's invite code.";
+      "Scan a Spliqo QR code or paste your host's invite link.";
   static const String joinScannerHint = 'Point at a Spliqo QR code';
   static const String joinInvalidQrHint = 'Not a Spliqo QR code';
-  static const String joinQrFilledTitle = 'Invite code filled';
+  static const String joinQrFilledTitle = 'Invite link ready';
   static const String joinScanAgainCTA = 'Scan again';
-  static const String joinCodeLabel = 'Invite Code';
-  static const String joinCodeHint = 'e.g. SPL7X2 or paste invite link';
+  static const String joinCodeLabel = 'Invite Link or Token';
+  static const String joinCodeHint = 'Paste invite link or scan QR';
   static const String enterRoomCodePlaceholder = 'Enter invite code';
   static const String displayNamePlaceholder = 'Your Display Name';
   static const String joinRoomCTA = 'Join Split';

@@ -105,53 +105,60 @@ void main() {
 
   group('Active Room Host Controls & Reopen Tests', () {
     testWidgets(
-        'host triggers Force Lock Room from AppBar with confirmation dialog',
-        (tester) async {
-      tester.view.physicalSize = const Size(800, 1600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      'host triggers Force Lock Room from AppBar with confirmation dialog',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      final notifier = TestHostControlsNotifier(
-        sessionId,
-        const SessionRoomState(
-          session: activeSession,
-          participants: [hostParticipant, guestParticipant],
-          currentParticipantId: 'p-host',
-        ),
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            sessionRoomProvider(sessionId).overrideWith(() => notifier),
-          ],
-          child: const MaterialApp(
-            home: ActiveRoomScreen(sessionId: sessionId),
+        final notifier = TestHostControlsNotifier(
+          sessionId,
+          const SessionRoomState(
+            session: activeSession,
+            participants: [hostParticipant, guestParticipant],
+            currentParticipantId: 'p-host',
           ),
-        ),
-      );
+        );
 
-      // Verify Force Lock Room icon exists for host
-      final lockButton = find.byTooltip('Force Lock Room');
-      expect(lockButton, findsOneWidget);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRoomProvider(sessionId).overrideWith(() => notifier),
+            ],
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: const ActiveRoomScreen(sessionId: sessionId),
+            ),
+          ),
+        );
 
-      await tester.tap(lockButton);
-      await tester.pumpAndSettle();
+        // Verify Force Lock Room icon exists for host
+        final lockButton = find.byTooltip('Force Lock Room');
+        expect(lockButton, findsOneWidget);
 
-      // Verify confirmation dialog
-      expect(find.text('Force Lock Room?'), findsOneWidget);
-      expect(
-        find.textContaining('Any participants who have not tapped "Done Selecting"'),
-        findsOneWidget,
-      );
+        await tester.tap(lockButton);
+        await tester.pumpAndSettle();
 
-      // Confirm lock
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Lock Room'));
-      await tester.pumpAndSettle();
+        // Verify confirmation dialog
+        expect(find.text('Force Lock Room?'), findsOneWidget);
+        expect(
+          find.textContaining(
+            'Any participants who have not tapped "Done Selecting"',
+          ),
+          findsOneWidget,
+        );
 
-      expect(notifier.lockCalled, isTrue);
-    });
+        // Confirm lock
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Lock Room'));
+        await tester.pumpAndSettle();
+
+        expect(notifier.lockCalled, isTrue);
+      },
+    );
 
     testWidgets('non-host does not see Force Lock Room button', (tester) async {
       final guestNotifier = TestHostControlsNotifier(
@@ -168,8 +175,12 @@ void main() {
           overrides: [
             sessionRoomProvider(sessionId).overrideWith(() => guestNotifier),
           ],
-          child: const MaterialApp(
-            home: ActiveRoomScreen(sessionId: sessionId),
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: const ActiveRoomScreen(sessionId: sessionId),
           ),
         ),
       );
@@ -177,8 +188,9 @@ void main() {
       expect(find.byTooltip('Force Lock Room'), findsNothing);
     });
 
-    testWidgets('host reopens room from HostReviewScreen with confirmation',
-        (tester) async {
+    testWidgets('host reopens room from HostReviewScreen with confirmation', (
+      tester,
+    ) async {
       final fakeRepo = FakeHostSessionRepo();
       final reviewingNotifier = TestHostControlsNotifier(
         sessionId,
@@ -193,7 +205,8 @@ void main() {
         ProviderScope(
           overrides: [
             sessionRepositoryProvider.overrideWithValue(fakeRepo),
-            sessionRoomProvider(sessionId).overrideWith(() => reviewingNotifier),
+            sessionRoomProvider(sessionId)
+                .overrideWith(() => reviewingNotifier),
           ],
           child: const MaterialApp(
             home: HostReviewScreen(sessionId: sessionId),
@@ -210,7 +223,9 @@ void main() {
       // Verify confirmation dialog
       expect(find.text('Reopen Room?'), findsOneWidget);
       expect(
-        find.textContaining('Reopening the room moves the session back to active selection'),
+        find.textContaining(
+          'Reopening the room moves the session back to active selection',
+        ),
         findsOneWidget,
       );
 

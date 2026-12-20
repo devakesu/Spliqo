@@ -2,46 +2,39 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
-import 'package:spliqo/core/router/route_paths.dart';
+import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
+import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
-import 'package:spliqo/presentation/screens/active_room_screen.dart';
+import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/presentation/widgets/participant_avatar.dart';
 import 'package:spliqo/presentation/widgets/spliqo_qr_code.dart';
+import 'package:spliqo/state/session_providers.dart';
 
-/// Modal bottom sheet presented to the host upon session activation,
-/// providing one-tap link sharing, native share sheet, and branded Spliqo QR code.
-class InviteShareSheet extends StatelessWidget {
+/// Live modal bottom sheet presenting the branded Spliqo QR code backed by a
+/// strict 256-bit cryptographic invite token, with real-time joined count and
+/// participant avatars directly underneath.
+class InviteShareSheet extends ConsumerStatefulWidget {
   const new({
     required this.sessionId,
-    required this.roomCode,
-    this.sessionTitle = 'Split Session',
+    required this.sessionTitle,
+    this.isInitialLaunch = false,
     super.key,
   });
 
   final String sessionId;
-  final String roomCode;
   final String sessionTitle;
-
-  String get _inviteUrl {
-    final validCode = SpliqoInviteLink.extractCode(roomCode);
-    if (validCode != null) {
-      return SpliqoInviteLink.buildDeepLink(validCode);
-    }
-    return Uri(
-      scheme: SpliqoInviteLink.scheme,
-      host: SpliqoInviteLink.host,
-      pathSegments: [roomCode.trim()],
-    ).toString();
-  }
+  final bool isInitialLaunch;
 
   static Future<void> show(
     BuildContext context, {
     required String sessionId,
-    required String roomCode,
-    String sessionTitle = 'Split Session',
+    required String sessionTitle,
+    bool isInitialLaunch = false,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -51,54 +44,191 @@ class InviteShareSheet extends StatelessWidget {
       backgroundColor: Colors.transparent,
       builder: (_) => InviteShareSheet(
         sessionId: sessionId,
-        roomCode: roomCode,
         sessionTitle: sessionTitle,
+        isInitialLaunch: isInitialLaunch,
       ),
     );
   }
 
-  void _copyToClipboard(BuildContext context, String text, String message) {
-    unawaited(Clipboard.setData(ClipboardData(text: text)));
+  @override
+  ConsumerState<InviteShareSheet> createState() => _InviteShareSheetState();
+}
+
+class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
+  String? _localError;
+  bool _isResetting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final currentInvite = ref
+          .read(sessionRoomProvider(widget.sessionId))
+          .activeInvite;
+      if (currentInvite == null) {
+        unawaited(_loadInvite());
+      }
+    });
+  }
+
+  Future<void> _loadInvite({bool revokePrevious = false}) async {
+    if (_isResetting) {
+      return;
+    }
+    setState(() {
+      _localError = null;
+      if (revokePrevious) {
+        _isResetting = true;
+      }
+    });
+    final invite = await ref
+        .read(sessionRoomProvider(widget.sessionId).notifier)
+        .ensureInvite(revokePrevious: revokePrevious);
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _isResetting = false;
+      if (invite == null) {
+        _localError = AppStrings.inviteLoadError;
+      }
+    });
+    if (revokePrevious && invite != null) {
+      unawaited(HapticFeedbackService.impact());
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(AppStrings.inviteResetSuccess),
+            behavior: SnackBarBehavior.floating,
+            persist: false,
+            duration: Duration(seconds: 2),
+          ),
+        );
+    }
+  }
+
+  String _inviteUrlFor(SessionInviteModel invite) {
+    return SpliqoInviteLink.buildDeepLink(invite.inviteToken);
+  }
+
+  void _copyLink(String url) {
+    unawaited(Clipboard.setData(ClipboardData(text: url)));
     unawaited(HapticFeedback.lightImpact());
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 2)),
-    );
-  }
-
-  Future<void> _shareInvite() async {
-    final text =
-        'Join our split "$sessionTitle" on Spliqo!\n'
-        'Code: $roomCode\n'
-        'Link: $_inviteUrl';
-    await SharePlus.instance.share(
-      ShareParams(text: text, subject: 'Spliqo Split Invite: $sessionTitle'),
-    );
-  }
-
-  void _enterRoom(BuildContext context) {
-    Navigator.of(context).pop();
-    if (GoRouter.maybeOf(context) != null) {
-      unawaited(context.push(AppRoutes.room(sessionId)));
-    } else {
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => ActiveRoomScreen(sessionId: sessionId),
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text(AppStrings.inviteLinkCopied),
+          behavior: SnackBarBehavior.floating,
+          persist: false,
+          duration: Duration(seconds: 2),
         ),
       );
+  }
+
+  Future<void> _shareInvite(String url) async {
+    final text =
+        'Join our split "${widget.sessionTitle}" on Spliqo!\n'
+        'Link: $url';
+    await SharePlus.instance.share(
+      ShareParams(
+        text: text,
+        subject: 'Spliqo Split Invite: ${widget.sessionTitle}',
+      ),
+    );
+  }
+
+  Future<void> _confirmResetInvite() async {
+    final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.roundedXl,
+          side: BorderSide(color: colors.border),
+        ),
+        title: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: colors.warningSoftBg,
+                borderRadius: AppRadius.roundedSm,
+                border: Border.all(color: colors.warningBorder),
+              ),
+              child: Icon(
+                Icons.refresh_rounded,
+                color: colors.warningFg,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm + 2),
+            Expanded(
+              child: Text(
+                AppStrings.inviteResetTitle,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: colors.textPrimary,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          AppStrings.inviteResetMessage,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: colors.textSecondary,
+            height: 1.4,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text(AppStrings.foodBillCancelCTA),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: colors.warningFg,
+              foregroundColor: AppColors.white,
+            ),
+            child: const Text(AppStrings.inviteResetConfirmCTA),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _loadInvite(revokePrevious: true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final roomState = ref.watch(sessionRoomProvider(widget.sessionId));
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final bottomPadding = MediaQuery.paddingOf(context).bottom + AppSpacing.lg;
+
+    final invite = roomState.activeInvite;
+    final inviteUrl = invite != null ? _inviteUrlFor(invite) : null;
+    final participants = roomState.participants;
+    final totalJoined = participants.length;
+    final completedCount = roomState.completedParticipantsCount;
 
     return Container(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.lg,
-        AppSpacing.lg,
+        AppSpacing.sm + 4,
         AppSpacing.lg,
         bottomPadding,
       ),
@@ -107,13 +237,14 @@ class InviteShareSheet extends StatelessWidget {
         borderRadius: const BorderRadius.vertical(
           top: Radius.circular(AppRadius.xl),
         ),
+        border: Border(top: BorderSide(color: colors.border)),
       ),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Handle
+            // Drag Handle
             Center(
               child: Container(
                 width: 40,
@@ -126,135 +257,441 @@ class InviteShareSheet extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
 
-            // Title & Subtitle
-            Text(
-              'Invite Friends to Split',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Friends can scan this QR code with any camera or enter the code to join.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-
-            // Branded Spliqo QR Code Card
-            Center(
-              child: Container(
-                padding: const EdgeInsets.all(AppSpacing.sm + 4),
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: AppRadius.roundedLg,
-                  boxShadow: isDark ? null : AppShadows.softCard,
-                  border: Border.all(color: colors.border),
-                ),
-                child: Column(
-                  children: [
-                    SpliqoQrCode(
-                      data: _inviteUrl,
-                      size: 184,
-                      semanticsLabel: 'Spliqo QR code to join split $roomCode',
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      'Scan to join split',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-
-            // Invite Code Display Card
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-                vertical: AppSpacing.sm,
-              ),
-              decoration: BoxDecoration(
-                color: colors.primarySoftBg,
-                borderRadius: AppRadius.roundedMd,
-                border: Border.all(color: colors.primaryBorder),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.tag_rounded, color: colors.primaryFg, size: 20),
-                  const SizedBox(width: AppSpacing.xs),
-                  Flexible(
-                    child: Text(
-                      'Code: $roomCode',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.5,
-                        color: colors.primaryFg,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  IconButton(
-                    icon: const Icon(Icons.copy_rounded, size: 18),
-                    color: colors.primaryFg,
-                    tooltip: 'Copy Invite Code',
-                    onPressed: () => _copyToClipboard(
-                      context,
-                      roomCode,
-                      'Invite code copied to clipboard!',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-
-            // Share Actions Row
+            // Header Lockup
             Row(
               children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _copyToClipboard(
-                      context,
-                      _inviteUrl,
-                      'Invite link copied to clipboard!',
-                    ),
-                    icon: const Icon(Icons.link_rounded),
-                    label: const Text('Copy Link'),
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: colors.primarySoftBg,
+                    borderRadius: AppRadius.roundedSm,
+                    border: Border.all(color: colors.primaryBorder),
+                  ),
+                  child: Icon(
+                    Icons.qr_code_2_rounded,
+                    color: colors.primaryFg,
+                    size: 22,
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
+                const SizedBox(width: AppSpacing.sm + 4),
                 Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => unawaited(_shareInvite()),
-                    icon: const Icon(Icons.share_rounded),
-                    label: const Text('Share'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        AppStrings.inviteSheetTitle,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: colors.textPrimary,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.sessionTitle,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colors.primaryFg,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.xs + 4),
+            Text(
+              AppStrings.inviteSheetSubtitle,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.textSecondary,
+                height: 1.35,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md + 4),
 
-            // Go to Session Button
-            ElevatedButton(
-              onPressed: () => _enterRoom(context),
+            // Branded QR Card
+            Center(
+              child: Container(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: colors.surfaceVariant,
+                  borderRadius: AppRadius.roundedXl,
+                  border: Border.all(color: colors.primaryBorder),
+                  boxShadow: isDark ? null : AppShadows.softCard,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (inviteUrl != null && !roomState.isInviteLoading)
+                      SpliqoQrCode(
+                        key: const ValueKey('invite_qr_code'),
+                        data: inviteUrl,
+                        size: 204,
+                        semanticsLabel:
+                            'Spliqo QR code to join ${widget.sessionTitle}',
+                      )
+                    else if (_localError != null && !roomState.isInviteLoading)
+                      SizedBox(
+                        width: 204,
+                        height: 204,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.error_outline_rounded,
+                              color: colors.errorFg,
+                              size: 32,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              _localError!,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.errorFg,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            OutlinedButton.icon(
+                              onPressed: () => unawaited(_loadInvite()),
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: const Text(
+                                AppStrings.foodBillSyncRetryCTA,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      SizedBox(
+                        width: 204,
+                        height: 204,
+                        child: Center(
+                          child: CircularProgressIndicator(
+                            value: disableAnimations ? 0.65 : null,
+                            color: colors.primaryFg,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: AppSpacing.sm + 2),
+                  ],
+                ),
+              ),
+            ),
+
+            const SizedBox(height: AppSpacing.md),
+
+            // Live Joined Counter & Animated Avatar Strip directly below QR
+            Container(
+              key: const ValueKey('invite_live_joined_card'),
+              padding: const EdgeInsets.all(AppSpacing.sm + 6),
+              decoration: BoxDecoration(
+                color: colors.successSoftBg,
+                borderRadius: AppRadius.roundedLg,
+                border: Border.all(color: colors.successBorder),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      _LivePulseDot(
+                        color: colors.successFg,
+                        animate: !disableAnimations,
+                      ),
+                      const SizedBox(width: AppSpacing.xs + 4),
+                      Text(
+                        '$totalJoined joined',
+                        key: const ValueKey('invite_joined_count'),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: colors.textPrimary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          totalJoined <= 1
+                              ? AppStrings.inviteWaitingSubtitle
+                              : '$completedCount/$totalJoined done selecting',
+                          textAlign: TextAlign.end,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.successFg,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (participants.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(
+                      spacing: AppSpacing.xs + 2,
+                      runSpacing: AppSpacing.xs + 2,
+                      children: [
+                        for (final p in participants)
+                          _JoinedAvatarChip(
+                            key: ValueKey('invite_avatar_${p.id}'),
+                            participant: p,
+                            isCurrentUser:
+                                p.id == roomState.currentParticipantId,
+                            colors: colors,
+                            disableAnimations: disableAnimations,
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            const SizedBox(height: AppSpacing.md),
+
+            // Share Actions Row (2 distinct semantic tonal colors)
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    key: const ValueKey('invite_copy_link_btn'),
+                    onPressed: inviteUrl == null
+                        ? null
+                        : () => _copyLink(inviteUrl),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      backgroundColor: colors.infoSoftBg,
+                      foregroundColor: colors.infoFg,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: AppRadius.roundedMd,
+                        side: BorderSide(color: colors.infoBorder),
+                      ),
+                    ),
+                    icon: const Icon(Icons.link_rounded, size: 18),
+                    label: const Text(
+                      AppStrings.inviteCopyLinkCTA,
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm + 2),
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    key: const ValueKey('invite_share_btn'),
+                    onPressed: inviteUrl == null
+                        ? null
+                        : () => unawaited(_shareInvite(inviteUrl)),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      backgroundColor: colors.secondarySoftBg,
+                      foregroundColor: colors.secondaryFg,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: AppRadius.roundedMd,
+                        side: BorderSide(color: colors.secondaryBorder),
+                      ),
+                    ),
+                    icon: const Icon(Icons.share_rounded, size: 18),
+                    label: const Text(
+                      AppStrings.inviteShareCTA,
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            // Host-only Reset QR & Link control
+            if (roomState.isHost &&
+                roomState.session?.status == SessionStatus.active) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Center(
+                child: TextButton.icon(
+                  key: const ValueKey('invite_reset_link_btn'),
+                  onPressed: _isResetting || roomState.isInviteLoading
+                      ? null
+                      : () => unawaited(_confirmResetInvite()),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    foregroundColor: colors.textSecondary,
+                  ),
+                  icon: const Icon(Icons.autorenew_rounded, size: 18),
+                  label: Text(
+                    _isResetting
+                        ? AppStrings.inviteResettingCTA
+                        : AppStrings.inviteResetCTA,
+                  ),
+                ),
+              ),
+            ] else
+              const SizedBox(height: AppSpacing.md),
+
+            // Primary Dismiss / Enter Claiming CTA
+            ElevatedButton.icon(
+              key: const ValueKey('invite_start_claiming_btn'),
+              onPressed: () => Navigator.of(context).pop(),
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size.fromHeight(52),
               ),
-              child: const Text('Enter Live Split'),
+              icon: Icon(
+                widget.isInitialLaunch
+                    ? Icons.checklist_rounded
+                    : Icons.arrow_back_rounded,
+                size: 20,
+              ),
+              label: Text(
+                widget.isInitialLaunch
+                    ? AppStrings.inviteStartClaimingCTA
+                    : AppStrings.inviteBackToSplitCTA,
+              ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _LivePulseDot extends StatefulWidget {
+  const new({required this.color, required this.animate});
+
+  final Color color;
+  final bool animate;
+
+  @override
+  State<_LivePulseDot> createState() => _LivePulseDotState();
+}
+
+class _LivePulseDotState extends State<_LivePulseDot>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animate) {
+      _controller = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 1400),
+      )..repeat(reverse: true);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _LivePulseDot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.animate && _controller != null) {
+      _controller!.dispose();
+      _controller = null;
+    } else if (widget.animate && _controller == null) {
+      _controller = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 1400),
+      )..repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_controller == null) {
+      return Container(
+        width: 10,
+        height: 10,
+        decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
+      );
+    }
+    return AnimatedBuilder(
+      animation: _controller!,
+      builder: (_, _) {
+        final t = _controller!.value;
+        return Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            color: widget.color.withValues(alpha: 0.55 + 0.45 * t),
+            shape: BoxShape.circle,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _JoinedAvatarChip extends StatelessWidget {
+  const new({
+    required this.participant,
+    required this.isCurrentUser,
+    required this.colors,
+    required this.disableAnimations,
+    super.key,
+  });
+
+  final ParticipantModel participant;
+  final bool isCurrentUser;
+  final AppSemanticColors colors;
+  final bool disableAnimations;
+
+  @override
+  Widget build(BuildContext context) {
+    final isHost = participant.role == ParticipantRole.host;
+    final display = isCurrentUser
+        ? '${participant.displayName} (You)'
+        : participant.displayName;
+
+    final chip = Container(
+      padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: AppRadius.roundedFull,
+        border: Border.all(
+          color: participant.isSelectionCompleted
+              ? colors.successBorder
+              : colors.border,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ParticipantAvatar(
+            seed: participant.userId.isNotEmpty
+                ? participant.userId
+                : participant.id,
+            displayName: participant.displayName,
+            isHost: isHost,
+            radius: 12,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            display,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: colors.textPrimary,
+            ),
+          ),
+          if (participant.isSelectionCompleted) ...[
+            const SizedBox(width: 4),
+            Icon(Icons.check_circle_rounded, size: 14, color: colors.successFg),
+          ],
+        ],
+      ),
+    );
+
+    if (disableAnimations) {
+      return chip;
+    }
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0.85, end: 1),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutBack,
+      builder: (_, scale, child) => Transform.scale(scale: scale, child: child),
+      child: chip,
     );
   }
 }

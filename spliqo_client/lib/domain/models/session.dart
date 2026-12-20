@@ -383,3 +383,47 @@ class SettlementModel {
   final PayPreference payPreference;
   final PayStatus payStatus;
 }
+
+/// Cryptographic 256-bit invite returned by the Backend for QR & deep-link sharing.
+class SessionInviteModel {
+  const new({
+    required this.inviteToken,
+    required this.sessionId,
+    required this.expiresAt,
+  });
+
+  factory fromJson(Map<String, dynamic> json) {
+    final rawExpiry = json['expires_at'];
+    final parsedExpiry = rawExpiry is String
+        ? DateTime.tryParse(rawExpiry) ?? DateTime.now().toUtc()
+        : DateTime.now().toUtc();
+    return SessionInviteModel(
+      inviteToken: json['invite_token'] as String,
+      sessionId: json['session_id'] as String,
+      expiresAt: parsedExpiry,
+    );
+  }
+
+  final String inviteToken;
+  final String sessionId;
+  final DateTime expiresAt;
+}
+
+/// Summary card projection for Home's Active Splits section.
+class ActiveSessionSummary {
+  const new({
+    required this.session,
+    required this.myRole,
+    required this.participantCount,
+    required this.completedCount,
+    required this.mySelectionCompleted,
+  });
+
+  final SessionModel session;
+  final ParticipantRole myRole;
+  final int participantCount;
+  final int completedCount;
+  final bool mySelectionCompleted;
+
+  bool get isHost => myRole == ParticipantRole.host;
+}

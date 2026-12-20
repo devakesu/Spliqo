@@ -350,6 +350,9 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
 
       // Activate session
       final activeSession = await repo.activateSession(sessionId);
+      ref
+        ..invalidate(hostDraftSessionsProvider)
+        ..invalidate(activeSessionsProvider);
 
       setState(() {
         _isLoading = false;
@@ -387,15 +390,12 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
           if (_session != null)
             IconButton(
               icon: const Icon(Icons.qr_code_rounded),
-              tooltip: 'Table QR & Invite Code',
+              tooltip: 'Table QR & Invite',
               onPressed: () {
                 unawaited(
                   InviteShareSheet.show(
                     context,
                     sessionId: _session!.id,
-                    roomCode: _session!.id.length >= 6
-                        ? _session!.id.substring(0, 6).toUpperCase()
-                        : _session!.id.toUpperCase(),
                     sessionTitle: _sessionTitle,
                   ),
                 );

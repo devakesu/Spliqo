@@ -183,11 +183,90 @@ class FakeSessionRepository implements SessionRepository {
   }
 
   List<SessionModel> draftSessions = [];
+  List<ActiveSessionSummary> activeSessionSummaries = [];
   Map<String, SessionModel> sessionsById = {};
   String? lastFetchedSessionId;
   final List<String> deletedSessionIds = [];
+  int createInviteCalls = 0;
+  bool lastRevokePrevious = false;
+  int revokeInvitesCalls = 0;
+  String? lastJoinInviteToken;
+  String? lastJoinDisplayName;
+  bool leftSession = false;
+  String? lastRemovedParticipantId;
+  bool cancelledSession = false;
+  SessionInviteModel? inviteOverride;
   Future<SessionModel> Function(String sessionId)? onFetchSession;
   Future<void> Function(String sessionId)? onDeleteSession;
+
+  @override
+  Future<SessionInviteModel> createInvite(
+    String sessionId, {
+    bool revokePrevious = false,
+    String? idempotencyKey,
+  }) async {
+    createInviteCalls++;
+    lastRevokePrevious = revokePrevious;
+    if (inviteOverride != null) {
+      return inviteOverride!;
+    }
+    return SessionInviteModel(
+      inviteToken: 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-01234',
+      sessionId: sessionId,
+      expiresAt: DateTime.now().toUtc().add(const Duration(days: 7)),
+    );
+  }
+
+  @override
+  Future<int> revokeInvites(String sessionId) async {
+    revokeInvitesCalls++;
+    return 1;
+  }
+
+  @override
+  Future<ParticipantModel> joinSession({
+    required String inviteToken,
+    required String displayName,
+  }) async {
+    lastJoinInviteToken = inviteToken;
+    lastJoinDisplayName = displayName;
+    return ParticipantModel(
+      id: 'part-joined',
+      sessionId: session?.id ?? 'sess-joined-456',
+      userId: 'user-joined',
+      role: ParticipantRole.participant,
+      displayName: displayName,
+    );
+  }
+
+  @override
+  Future<void> leaveSession(String sessionId) async {
+    leftSession = true;
+  }
+
+  @override
+  Future<void> removeParticipant({
+    required String sessionId,
+    required String participantId,
+  }) async {
+    lastRemovedParticipantId = participantId;
+    participants = participants.where((p) => p.id != participantId).toList();
+    claims = claims.where((c) => c.participantId != participantId).toList();
+  }
+
+  @override
+  Future<SessionModel> cancelSession(String sessionId) async {
+    cancelledSession = true;
+    session = session?.copyWith(status: SessionStatus.cancelled);
+    return session!;
+  }
+
+  @override
+  Future<List<ActiveSessionSummary>> fetchActiveSessions({
+    int limit = 25,
+  }) async {
+    return activeSessionSummaries.take(limit).toList();
+  }
 
   @override
   Future<void> deleteSession(String sessionId) async {
@@ -504,8 +583,12 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [sessionRepositoryProvider.overrideWithValue(fakeRepo)],
-          child: const MaterialApp(
-            home: ReceiptReviewScreen(initialSession: sampleDraftSession),
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: const ReceiptReviewScreen(initialSession: sampleDraftSession),
           ),
         ),
       );
@@ -553,8 +636,12 @@ void main() {
               ),
             ),
           ],
-          child: const MaterialApp(
-            home: ReceiptReviewScreen(initialSession: sampleDraftSession),
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: const ReceiptReviewScreen(initialSession: sampleDraftSession),
           ),
         ),
       );
@@ -591,21 +678,25 @@ void main() {
                 () => TestSessionRoomNotifier(sessionId, initialState),
               ),
             ],
-            child: const MaterialApp(
-              home: ActiveRoomScreen(sessionId: sessionId),
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: const ActiveRoomScreen(sessionId: sessionId),
             ),
           ),
         );
 
         expect(find.text('Dinner at Paragon'), findsOneWidget);
-        expect(find.text('Live session'), findsOneWidget);
+        expect(find.text('Live session'), findsNothing);
+        expect(find.byIcon(Icons.sensors_rounded), findsOneWidget);
         expect(find.text('₹682.50'), findsOneWidget); // Total restaurant bill
         expect(find.text('2 Participants'), findsOneWidget);
 
         // Initially zero share
         expect(find.text('YOUR CURRENT ESTIMATED SHARE'), findsOneWidget);
         expect(find.text('₹0.00'), findsOneWidget);
-        expect(find.text('Estimated'), findsOneWidget);
         expect(find.text('Done Selecting'), findsOneWidget);
 
         // Tap first item (Paneer Butter Masala: ₹400.00)
@@ -616,8 +707,13 @@ void main() {
         // Estimated share should now be ₹420.00
         expect(find.text('₹420.00'), findsOneWidget);
 
-        // Tap "Done Selecting"
+        // Tap "Done Selecting" -> confirm dialog
         await tester.tap(find.text('Done Selecting'));
+        await tester.pumpAndSettle();
+        expect(find.text('Lock your selection?'), findsOneWidget);
+        await tester.tap(
+          find.byKey(const ValueKey('confirm_done_selecting_btn')),
+        );
         await tester.pumpAndSettle();
 
         // Should now freeze selection
@@ -664,8 +760,12 @@ void main() {
                 () => TestSessionRoomNotifier(sessionId, reviewingState),
               ),
             ],
-            child: const MaterialApp(
-              home: ActiveRoomScreen(sessionId: sessionId),
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: const ActiveRoomScreen(sessionId: sessionId),
             ),
           ),
         );

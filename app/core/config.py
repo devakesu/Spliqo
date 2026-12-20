@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     rate_limit_health: str = "60/minute"
     rate_limit_profile: str = "20/minute"
     rate_limit_parse: str = "15/minute"
+    rate_limit_join: str = "20/minute"
+    rate_limit_invites: str = "20/minute"
     redis_url: str | None = None
 
     # --- Database Settings ---

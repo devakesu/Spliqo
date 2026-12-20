@@ -28,8 +28,9 @@ void main() {
   });
 
   group('EstimatedShareFooter Widget Tests', () {
-    testWidgets('renders Estimated label and running provisional share',
-        (tester) async {
+    testWidgets('renders Estimated label and running provisional share', (
+      tester,
+    ) async {
       var completed = false;
 
       await tester.pumpWidget(
@@ -47,12 +48,16 @@ void main() {
       );
 
       expect(find.text('YOUR CURRENT ESTIMATED SHARE'), findsOneWidget);
-      expect(find.text('Estimated'), findsOneWidget);
       expect(find.text('₹426.50'), findsOneWidget);
       expect(find.text('Done Selecting'), findsOneWidget);
 
       await tester.tap(find.text('Done Selecting'));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text('Lock your selection?'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('confirm_done_selecting_btn')),
+      );
+      await tester.pumpAndSettle();
       expect(completed, isTrue);
     });
 
@@ -81,8 +86,9 @@ void main() {
   });
 
   group('BillItemTile Widget Tests', () {
-    testWidgets('renders item details and triggers onToggleClaim',
-        (tester) async {
+    testWidgets('renders item details and triggers onToggleClaim', (
+      tester,
+    ) async {
       var toggled = false;
       const item = BillItemModel(
         id: 'item-1',
@@ -115,8 +121,9 @@ void main() {
       expect(toggled, isTrue);
     });
 
-    testWidgets('renders shared claimants when multiple participants claim',
-        (tester) async {
+    testWidgets('renders shared claimants when multiple participants claim', (
+      tester,
+    ) async {
       const item = BillItemModel(
         id: 'item-2',
         sessionId: 'sess-1',
@@ -154,18 +161,16 @@ void main() {
         ),
       );
 
-      expect(
-        find.text('Shared by 2 participants (~₹300.00 each)'),
-        findsOneWidget,
-      );
+      expect(find.text('Shared by 2 · your share ₹300.00'), findsOneWidget);
       expect(find.text('Alice'), findsOneWidget);
       expect(find.text('Bob'), findsOneWidget);
     });
   });
 
   group('ParticipantStatusRow Widget Tests', () {
-    testWidgets('renders independent participant states accurately',
-        (tester) async {
+    testWidgets('renders independent participant states accurately', (
+      tester,
+    ) async {
       final participant = ParticipantModel(
         id: 'p-1',
         sessionId: 'sess-1',
@@ -195,8 +200,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Charlie'), findsOneWidget);
-      expect(find.text(' (You)'), findsOneWidget);
+      expect(find.text('Charlie (You)'), findsOneWidget);
       expect(find.text('Completed'), findsOneWidget);
       expect(find.text('Pending Confirmation'), findsOneWidget);
     });

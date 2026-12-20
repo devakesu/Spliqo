@@ -300,7 +300,13 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.activeRoom,
         builder: (context, state) {
           final id = state.pathParameters['id'] ?? '';
-          return ActiveRoomScreen(sessionId: id);
+          final extra = state.extra;
+          final roomArgs = extra is ActiveRoomRouteArgs ? extra : null;
+          return ActiveRoomScreen(
+            sessionId: id,
+            initialInvite: roomArgs?.initialInvite,
+            showInviteOnStart: roomArgs?.showInviteOnStart ?? false,
+          );
         },
       ),
 

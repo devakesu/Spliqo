@@ -10,14 +10,16 @@ import 'package:spliqo/core/theme/app_semantic_colors.dart';
 class SpliqoTabHeader extends StatelessWidget implements PreferredSizeWidget {
   const new({
     required this.title,
-    required this.subtitle,
+    this.subtitle,
+    this.titleMaxLines = 1,
     this.trailing,
     this.enableLogoHero = false,
     super.key,
   });
 
   final String title;
-  final String subtitle;
+  final String? subtitle;
+  final int titleMaxLines;
   final Widget? trailing;
   final bool enableLogoHero;
 
@@ -81,28 +83,30 @@ class SpliqoTabHeader extends StatelessWidget implements PreferredSizeWidget {
               children: [
                 Text(
                   title,
-                  maxLines: 1,
+                  maxLines: titleMaxLines,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleLarge?.copyWith(
-                    fontSize: 20,
+                    fontSize: subtitle == null ? 18 : 20,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.4,
                     height: 1.15,
                     color: colors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    height: 1.2,
-                    color: colors.textSecondary,
+                if (subtitle != null && subtitle!.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      height: 1.2,
+                      color: colors.textSecondary,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),

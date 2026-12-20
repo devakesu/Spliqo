@@ -299,13 +299,12 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
     });
 
     try {
-      final apiClient = ref.read(apiClientProvider);
-      final response = await apiClient.post(
-        '/sessions/join',
-        body: {'invite_token': normalizedCode, 'display_name': displayName},
-      );
+      final participant = await ref
+          .read(sessionRepositoryProvider)
+          .joinSession(inviteToken: normalizedCode, displayName: displayName);
 
-      final sessionId = response['session_id'] as String;
+      final sessionId = participant.sessionId;
+      ref.invalidate(activeSessionsProvider);
       if (!mounted) {
         return;
       }
