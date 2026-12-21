@@ -157,6 +157,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(notifier.lockCalled, isTrue);
+        // Host auto-redirects to HostReviewScreen on active -> reviewing transition.
+        expect(find.byType(HostReviewScreen), findsOneWidget);
       },
     );
 
@@ -234,6 +236,76 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(fakeRepo.repoReopenCalled, isTrue);
+      // Reopen replaces HostReviewScreen with ActiveRoomScreen (no stale review page underneath).
+      expect(find.byType(ActiveRoomScreen), findsOneWidget);
+      expect(find.byType(HostReviewScreen), findsNothing);
     });
+
+    testWidgets(
+      'ActiveRoomScreen -> HostReviewScreen replaces route so Back returns directly to Home without double navigation',
+      (tester) async {
+        final hostNotifier = TestHostControlsNotifier(
+          sessionId,
+          const SessionRoomState(
+            session: activeSession,
+            participants: [hostParticipant, guestParticipant],
+            currentParticipantId: 'p-host',
+          ),
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRoomProvider(sessionId).overrideWith(() => hostNotifier),
+            ],
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: Builder(
+                builder: (ctx) => Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.of(ctx).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                const ActiveRoomScreen(sessionId: sessionId),
+                          ),
+                        );
+                      },
+                      child: const Text('Open Room'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Push ActiveRoomScreen on top of Root/Home.
+        await tester.tap(find.text('Open Room'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ActiveRoomScreen), findsOneWidget);
+
+        // Trigger active -> reviewing transition via Force Lock.
+        await tester.tap(find.byTooltip('Force Lock Room'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Lock Room'));
+        await tester.pumpAndSettle();
+
+        // ActiveRoomScreen is replaced (disposed), leaving only [Root, HostReviewScreen].
+        expect(find.byType(HostReviewScreen), findsOneWidget);
+        expect(find.byType(ActiveRoomScreen), findsNothing);
+
+        // Pressing Back from HostReviewScreen returns directly to Root (not ActiveRoomScreen).
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.text('Open Room'), findsOneWidget);
+        expect(find.byType(ActiveRoomScreen), findsNothing);
+        expect(find.byType(HostReviewScreen), findsNothing);
+      },
+    );
   });
 }

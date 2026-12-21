@@ -72,6 +72,17 @@ void main() {
       expect(SpliqoInviteLink.normalizeForSubmit('spl7x2'), equals('SPL7X2'));
     });
 
+    test('extracts token from pasted multi-line share message', () {
+      const token = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abCDE';
+      const message =
+          'Join our split "Paragon Dinner" on Spliqo!\nLink: devakesu-spliqo://join/$token';
+      expect(SpliqoInviteLink.extractCodeFromText(message), equals(token));
+      expect(
+        SpliqoInviteLink.extractCodeFromText('No link here at all'),
+        isNull,
+      );
+    });
+
     test('isJoinDeepLink matches join host with or without code', () {
       expect(
         SpliqoInviteLink.isJoinDeepLink(Uri.parse('devakesu-spliqo://join')),

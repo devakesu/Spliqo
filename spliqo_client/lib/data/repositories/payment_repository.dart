@@ -9,7 +9,7 @@ class PaymentRepository {
 
   final ApiClient _apiClient;
 
-  /// Fetch server-assembled upi://pay URI intent (Section 11.2 of Standards).
+  /// Fetch server-supplied host payout hand-off details (STANDARDS.md §11.2).
   Future<PaymentIntentModel> getPaymentIntent(String sessionId) async {
     final response = await _apiClient.get(
       '/sessions/$sessionId/payment-intent',
@@ -17,7 +17,7 @@ class PaymentRepository {
     return PaymentIntentModel.fromJson(response);
   }
 
-  /// Update payment preference (self_pay or host_pays).
+  /// Update payment preference (pay_to_host, pay_restaurant, or pay_later).
   Future<SettlementModel> updatePaymentPreference({
     required String sessionId,
     required PayPreference preference,
@@ -29,7 +29,7 @@ class PaymentRepository {
     return SettlementModel.fromJson(response);
   }
 
-  /// Participant marks 'I have paid' for host verification.
+  /// Participant marks 'I have paid' for host confirmation.
   Future<SettlementModel> markPaymentPending(String sessionId) async {
     final response = await _apiClient.post(
       '/sessions/$sessionId/payment-pending',
@@ -37,11 +37,11 @@ class PaymentRepository {
     return SettlementModel.fromJson(response);
   }
 
-  /// Host confirms receipt (paid) or waives participant share.
+  /// Host confirms receipt (confirm_paid) or rejects back to unpaid (reject_unpaid).
   Future<SettlementModel> confirmPayment({
     required String sessionId,
     required String targetParticipantId,
-    required String action, // 'confirm_paid' or 'confirm_waived'
+    required String action,
   }) async {
     final response = await _apiClient.post(
       '/sessions/$sessionId/payment-confirm',
@@ -68,10 +68,5 @@ class PaymentRepository {
       idempotencyKey: idempotencyKey,
     );
     return PayoutProfileModel.fromJson(response);
-  }
-
-  /// Host saves encrypted primary payout UPI ID via Backend FLE table.
-  Future<void> setPayoutProfile(String upiId) async {
-    await _apiClient.post('/payout-profile', body: {'upi_id': upiId});
   }
 }

@@ -656,7 +656,7 @@
           "Sessions"
         ],
         "summary": "Finalize Session",
-        "description": "Host action to authoritatively finalize a session and compute final shares.",
+        "description": "Host action to authoritatively finalize a session with one payout method.",
         "operationId": "finalize_session_v1_sessions__session_id__finalize_post",
         "parameters": [
           {
@@ -685,6 +685,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinalizeSessionRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1196,68 +1206,6 @@
             }
           }
         }
-      },
-      "post": {
-        "tags": [
-          "Payments & Settlement"
-        ],
-        "summary": "Set Payout Profile",
-        "description": "Host sets their primary payout UPI ID (encrypted at rest via FLE in Backend-only table).",
-        "operationId": "set_payout_profile_v1_payout_profile_post",
-        "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetPayoutProfileRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Set Payout Profile V1 Payout Profile Post"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/v1/sessions/{session_id}/payment-intent": {
@@ -1266,7 +1214,7 @@
           "Payments & Settlement"
         ],
         "summary": "Get Payment Intent",
-        "description": "Fetch server-assembled upi://pay intent for a finalized session.",
+        "description": "Fetch host's decrypted payout UPI IDs & mobile number for a finalized session.",
         "operationId": "get_payment_intent_v1_sessions__session_id__payment_intent_get",
         "parameters": [
           {
@@ -1325,7 +1273,7 @@
           "Payments & Settlement"
         ],
         "summary": "Update Payment Preference",
-        "description": "Participant sets their payment preference (self_pay or host_pays).",
+        "description": "Participant sets their payment preference (pay_to_host, pay_restaurant, pay_later).",
         "operationId": "update_payment_preference_v1_sessions__session_id__payment_preference_patch",
         "parameters": [
           {
@@ -1453,7 +1401,7 @@
           "Payments & Settlement"
         ],
         "summary": "Confirm Payment",
-        "description": "Host confirms receipt or waives share.",
+        "description": "Host confirms or rejects participant payment.",
         "operationId": "confirm_payment_v1_sessions__session_id__payment_confirm_post",
         "parameters": [
           {
@@ -2275,7 +2223,7 @@
           "Sessions"
         ],
         "summary": "Finalize Session",
-        "description": "Host action to authoritatively finalize a session and compute final shares.",
+        "description": "Host action to authoritatively finalize a session with one payout method.",
         "operationId": "finalize_session_api_v1_sessions__session_id__finalize_post",
         "parameters": [
           {
@@ -2304,6 +2252,16 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinalizeSessionRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2815,68 +2773,6 @@
             }
           }
         }
-      },
-      "post": {
-        "tags": [
-          "Payments & Settlement"
-        ],
-        "summary": "Set Payout Profile",
-        "description": "Host sets their primary payout UPI ID (encrypted at rest via FLE in Backend-only table).",
-        "operationId": "set_payout_profile_api_v1_payout_profile_post",
-        "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetPayoutProfileRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Set Payout Profile Api V1 Payout Profile Post"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/api/v1/sessions/{session_id}/payment-intent": {
@@ -2885,7 +2781,7 @@
           "Payments & Settlement"
         ],
         "summary": "Get Payment Intent",
-        "description": "Fetch server-assembled upi://pay intent for a finalized session.",
+        "description": "Fetch host's decrypted payout UPI IDs & mobile number for a finalized session.",
         "operationId": "get_payment_intent_api_v1_sessions__session_id__payment_intent_get",
         "parameters": [
           {
@@ -2944,7 +2840,7 @@
           "Payments & Settlement"
         ],
         "summary": "Update Payment Preference",
-        "description": "Participant sets their payment preference (self_pay or host_pays).",
+        "description": "Participant sets their payment preference (pay_to_host, pay_restaurant, pay_later).",
         "operationId": "update_payment_preference_api_v1_sessions__session_id__payment_preference_patch",
         "parameters": [
           {
@@ -3072,7 +2968,7 @@
           "Payments & Settlement"
         ],
         "summary": "Confirm Payment",
-        "description": "Host confirms receipt or waives share.",
+        "description": "Host confirms or rejects participant payment.",
         "operationId": "confirm_payment_api_v1_sessions__session_id__payment_confirm_post",
         "parameters": [
           {
@@ -3362,8 +3258,7 @@
             "type": "string",
             "enum": [
               "confirm_paid",
-              "reject_unpaid",
-              "confirm_waived"
+              "reject_unpaid"
             ],
             "title": "Action"
           },
@@ -3525,6 +3420,32 @@
         ],
         "title": "CreateInviteResponse",
         "description": "Response DTO containing a newly generated session invite token."
+      },
+      "FinalizeSessionRequest": {
+        "properties": {
+          "payout_method_type": {
+            "type": "string",
+            "enum": [
+              "upi_id",
+              "upi_phone"
+            ],
+            "title": "Payout Method Type"
+          },
+          "payout_method_value": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 5,
+            "title": "Payout Method Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "payout_method_type",
+          "payout_method_value"
+        ],
+        "title": "FinalizeSessionRequest",
+        "description": "Strict payload requiring the host's single chosen payout method at finalisation."
       },
       "FinalizeSessionResponse": {
         "properties": {
@@ -3936,13 +3857,31 @@
       },
       "PaymentIntentResponse": {
         "properties": {
-          "upi_uri": {
-            "type": "string",
-            "title": "Upi Uri"
+          "payout_method_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "upi_id",
+                  "upi_phone"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payout Method Type"
           },
-          "host_vpa": {
-            "type": "string",
-            "title": "Host Vpa"
+          "payout_method_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payout Method Value"
           },
           "amount_paise": {
             "type": "integer",
@@ -3955,18 +3894,21 @@
           "payee_name": {
             "type": "string",
             "title": "Payee Name"
+          },
+          "reference_code": {
+            "type": "string",
+            "title": "Reference Code"
           }
         },
         "type": "object",
         "required": [
-          "upi_uri",
-          "host_vpa",
           "amount_paise",
           "formatted_amount",
-          "payee_name"
+          "payee_name",
+          "reference_code"
         ],
         "title": "PaymentIntentResponse",
-        "description": "Server-built UPI intent response payload."
+        "description": "Server-supplied single session payout method for a finalized session (no upi://pay deep link)."
       },
       "PayoutProfileResponse": {
         "properties": {
@@ -4207,23 +4149,6 @@
         "title": "SessionResponse",
         "description": "Response DTO for session state and item list."
       },
-      "SetPayoutProfileRequest": {
-        "properties": {
-          "upi_id": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 5,
-            "title": "Upi Id"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "upi_id"
-        ],
-        "title": "SetPayoutProfileRequest",
-        "description": "Legacy payload to configure a single primary host payout UPI VPA."
-      },
       "SettlementResponse": {
         "properties": {
           "participant_id": {
@@ -4354,8 +4279,9 @@
           "preference": {
             "type": "string",
             "enum": [
-              "self_pay",
-              "host_pays"
+              "pay_to_host",
+              "pay_restaurant",
+              "pay_later"
             ],
             "title": "Preference"
           }

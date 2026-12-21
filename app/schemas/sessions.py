@@ -4,7 +4,16 @@ import re
 import unicodedata
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
+
+from app.schemas.payments import normalize_upi_id, normalize_upi_mobile
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 MAX_BILL_METADATA_ENTRIES = 30
@@ -196,6 +205,24 @@ class ResolveUnclaimedRequest(BaseModel):
     action: Literal["assign_to_participant", "split_all", "host_absorb"]
     target_participant_id: str | None = None
     item_ids: list[str] | None = None
+
+
+class FinalizeSessionRequest(BaseModel):
+    """Strict payload requiring the host's single chosen payout method at finalisation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    payout_method_type: Literal["upi_id", "upi_phone"]
+    payout_method_value: str = Field(..., min_length=5, max_length=100)
+
+    @model_validator(mode="after")
+    def validate_payout_method(self) -> "FinalizeSessionRequest":
+        """Canonicalize and validate payout_method_value according to payout_method_type."""
+        if self.payout_method_type == "upi_id":
+            self.payout_method_value = normalize_upi_id(self.payout_method_value)
+        else:
+            self.payout_method_value = normalize_upi_mobile(self.payout_method_value)
+        return self
 
 
 class FinalizeSessionResponse(BaseModel):

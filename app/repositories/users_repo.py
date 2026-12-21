@@ -12,7 +12,7 @@ async def get_user_profile(
     """Fetch a user profile row by user_id."""
     row = await conn.fetchrow(
         """
-        SELECT id, display_name, phone_number_encrypted
+        SELECT id, display_name, phone_number_encrypted, phone_number_bidx
         FROM public.user_profiles
         WHERE id = $1;
         """,

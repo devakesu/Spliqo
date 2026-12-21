@@ -36,20 +36,6 @@ def normalize_upi_id(raw: str) -> str:
     return cleaned.lower()
 
 
-class SetPayoutProfileRequest(BaseModel):
-    """Legacy payload to configure a single primary host payout UPI VPA."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    upi_id: str = Field(..., min_length=5, max_length=100)
-
-    @field_validator("upi_id")
-    @classmethod
-    def validate_upi_id(cls, v: str) -> str:
-        """Canonicalize and validate UPI VPA."""
-        return normalize_upi_id(v)
-
-
 class PayoutProfileUpsertRequest(BaseModel):
     """Strict DTO for saving the authenticated user's UPI phone number and up to 5 UPI IDs."""
 
@@ -90,13 +76,14 @@ class PayoutProfileResponse(BaseModel):
 
 
 class PaymentIntentResponse(BaseModel):
-    """Server-built UPI intent response payload."""
+    """Server-supplied single session payout method for a finalized session (no upi://pay deep link)."""
 
-    upi_uri: str
-    host_vpa: str
+    payout_method_type: Literal["upi_id", "upi_phone"] | None = None
+    payout_method_value: str | None = None
     amount_paise: int
     formatted_amount: str
     payee_name: str
+    reference_code: str
 
 
 class UpdatePayPreferenceRequest(BaseModel):
@@ -104,7 +91,7 @@ class UpdatePayPreferenceRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    preference: Literal["self_pay", "host_pays"]
+    preference: Literal["pay_to_host", "pay_restaurant", "pay_later"]
 
 
 class ConfirmPaymentRequest(BaseModel):
@@ -112,7 +99,7 @@ class ConfirmPaymentRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    action: Literal["confirm_paid", "reject_unpaid", "confirm_waived"]
+    action: Literal["confirm_paid", "reject_unpaid"]
     target_participant_id: str
 
 

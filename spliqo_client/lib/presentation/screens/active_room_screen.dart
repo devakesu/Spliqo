@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
+import 'package:spliqo/core/router/session_navigation.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
@@ -62,6 +63,7 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
   _ItemFilter _selectedFilter = _ItemFilter.all;
   bool _hasShownInitialInvite = false;
   bool _hasNavigatedToSettlement = false;
+  bool _hasAutoNavigatedToReview = false;
 
   @override
   void initState() {
@@ -143,10 +145,26 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
   }
 
   void _openHostReview() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => HostReviewScreen(sessionId: widget.sessionId),
-      ),
+    if (_hasAutoNavigatedToReview || _hasNavigatedToSettlement) {
+      return;
+    }
+    _hasAutoNavigatedToReview = true;
+    replaceSessionRoute(
+      context,
+      goRoutePath: AppRoutes.review(widget.sessionId),
+      fallbackBuilder: (_) => HostReviewScreen(sessionId: widget.sessionId),
+    );
+  }
+
+  void _openSettlement() {
+    if (_hasNavigatedToSettlement) {
+      return;
+    }
+    _hasNavigatedToSettlement = true;
+    replaceSessionRoute(
+      context,
+      goRoutePath: AppRoutes.settle(widget.sessionId),
+      fallbackBuilder: (_) => SettlementScreen(sessionId: widget.sessionId),
     );
   }
 
@@ -181,6 +199,31 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
           }
         });
       }
+      if (next.session?.status == SessionStatus.active) {
+        _hasAutoNavigatedToReview = false;
+      }
+      if (prev?.session?.status == SessionStatus.active &&
+          next.session?.status == SessionStatus.reviewing &&
+          next.isHost &&
+          !_hasAutoNavigatedToReview &&
+          !_hasNavigatedToSettlement) {
+        _hasAutoNavigatedToReview = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) {
+            return;
+          }
+          final route = ModalRoute.of(context);
+          if (route != null && !route.isActive) {
+            return;
+          }
+          replaceSessionRoute(
+            context,
+            goRoutePath: AppRoutes.review(widget.sessionId),
+            fallbackBuilder: (_) =>
+                HostReviewScreen(sessionId: widget.sessionId),
+          );
+        });
+      }
       if (!_hasNavigatedToSettlement &&
           next.session?.status == SessionStatus.finalized) {
         _hasNavigatedToSettlement = true;
@@ -188,10 +231,15 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
           if (!mounted) {
             return;
           }
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute<void>(
-              builder: (_) => SettlementScreen(sessionId: widget.sessionId),
-            ),
+          final route = ModalRoute.of(context);
+          if (route != null && !route.isActive) {
+            return;
+          }
+          replaceSessionRoute(
+            context,
+            goRoutePath: AppRoutes.settle(widget.sessionId),
+            fallbackBuilder: (_) =>
+                SettlementScreen(sessionId: widget.sessionId),
           );
         });
       }
@@ -200,16 +248,15 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
     // Also handle pre-loaded finalized state on first build (e.g. direct navigation).
     if (!_hasNavigatedToSettlement &&
         state.session?.status == SessionStatus.finalized) {
-      _hasNavigatedToSettlement = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) {
           return;
         }
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute<void>(
-            builder: (_) => SettlementScreen(sessionId: widget.sessionId),
-          ),
-        );
+        final route = ModalRoute.of(context);
+        if (route != null && !route.isActive) {
+          return;
+        }
+        _openSettlement();
       });
     }
 
@@ -304,16 +351,6 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
           ),
         ] else if (isHost && isReviewing) ...[
           IconButton(
-            icon: const Icon(Icons.rate_review_outlined),
-            tooltip: AppStrings.reviewAndFinalizeTooltip,
-            style: IconButton.styleFrom(
-              backgroundColor: colors.warningSoftBg,
-              foregroundColor: colors.warningFg,
-              minimumSize: const Size(48, 48),
-            ),
-            onPressed: _openHostReview,
-          ),
-          IconButton(
             key: const ValueKey('active_room_cancel_btn'),
             icon: const Icon(Icons.cancel_outlined),
             tooltip: AppStrings.cancelSplitAction,
@@ -341,7 +378,6 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
       backgroundColor: colors.canvas,
       appBar: SpliqoTabHeader(
         title: session.title,
-        subtitle: isReviewing ? AppStrings.reviewingPhaseBadge : null,
         titleMaxLines: 2,
         trailing: headerTrailing,
       ),

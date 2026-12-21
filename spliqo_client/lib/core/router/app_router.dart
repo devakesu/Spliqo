@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/router/route_paths.dart';
+import 'package:spliqo/core/router/session_navigation.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
@@ -30,6 +31,7 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
 
   return GoRouter(
     navigatorKey: rootNavigatorKey,
+    observers: [appRouteObserver],
     initialLocation: AppRoutes.splash,
     refreshListenable: refreshNotifier,
     redirect: (context, state) {

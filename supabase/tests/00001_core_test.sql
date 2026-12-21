@@ -8,7 +8,7 @@ BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgtap;
 
-SELECT plan(25);
+SELECT plan(30);
 
 -- 1. Schema existence tests
 SELECT has_table('public', 'user_profiles', 'Table user_profiles exists');
@@ -115,6 +115,26 @@ SELECT throws_ok(
   NULL,
   'Non-object bill_metadata throws check violation'
 );
+
+SELECT is(
+  enum_range(NULL::public.pay_preference),
+  ARRAY['undecided', 'pay_to_host', 'pay_restaurant', 'pay_later']::public.pay_preference[],
+  'pay_preference enum contains v2 settlement options'
+);
+SELECT is(
+  enum_range(NULL::public.pay_status),
+  ARRAY['unpaid', 'pending', 'paid']::public.pay_status[],
+  'pay_status enum contains unpaid, pending, paid only'
+);
+SELECT has_index(
+  'public',
+  'participant_settlements',
+  'participant_settlements_pay_later_idx',
+  'Partial index for pay_later unpaid settlements exists'
+);
+
+SELECT has_table('public', 'session_payout_methods', 'Table session_payout_methods exists');
+SELECT has_type('public', 'payout_method_type', 'Type payout_method_type exists');
 
 -- Trigger exists to guard deletes to draft/active sessions only
 SELECT has_trigger('public', 'sessions', 'sessions_delete_guard_trg', 'Delete guard trigger exists on sessions');

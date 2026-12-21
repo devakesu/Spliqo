@@ -6,9 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/storage/secure_storage_service.dart';
 import 'package:spliqo/core/theme/app_theme.dart';
+import 'package:spliqo/data/repositories/session_repository.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
 import 'package:spliqo/presentation/screens/home_screen.dart';
+import 'package:spliqo/presentation/screens/settlement_screen.dart';
 import 'package:spliqo/state/session_providers.dart';
 
 import 'flow_test.dart';
@@ -466,6 +468,223 @@ void main() {
         expect(find.byType(HomeScreen), findsOneWidget);
         expect(find.text(AppStrings.draftSplitsTitle), findsNothing);
         expect(find.text('Temp Lunch Draft'), findsNothing);
+      },
+    );
+  });
+
+  group('Active Splits finalized settlement retention', () {
+    test('shouldShowInActiveSplits matches host & participant rules', () {
+      // active & reviewing always stay
+      expect(
+        SessionRepository.shouldShowInActiveSplits(
+          status: SessionStatus.active,
+          isHost: false,
+          myPayPreference: PayPreference.payLater,
+          myPayStatus: PayStatus.paid,
+          unsettledCount: 0,
+        ),
+        isTrue,
+      );
+      expect(
+        SessionRepository.shouldShowInActiveSplits(
+          status: SessionStatus.reviewing,
+          isHost: true,
+          myPayPreference: PayPreference.undecided,
+          myPayStatus: PayStatus.paid,
+          unsettledCount: 0,
+        ),
+        isTrue,
+      );
+
+      // guest finalized: stays while unpaid or pending
+      expect(
+        SessionRepository.shouldShowInActiveSplits(
+          status: SessionStatus.finalized,
+          isHost: false,
+          myPayPreference: PayPreference.undecided,
+          myPayStatus: PayStatus.unpaid,
+          unsettledCount: 0,
+        ),
+        isTrue,
+      );
+      expect(
+        SessionRepository.shouldShowInActiveSplits(
+          status: SessionStatus.finalized,
+          isHost: false,
+          myPayPreference: PayPreference.payToHost,
+          myPayStatus: PayStatus.pending,
+          unsettledCount: 0,
+        ),
+        isTrue,
+      );
+      expect(
+        SessionRepository.shouldShowInActiveSplits(
+          status: SessionStatus.finalized,
+          isHost: false,
+          myPayPreference: PayPreference.payRestaurant,
+          myPayStatus: PayStatus.pending,
+          unsettledCount: 0,
+        ),
+        isTrue,
+      );
+
+      // guest finalized: leaves Active once confirmed paid OR pay_later
+      expect(
+        SessionRepository.shouldShowInActiveSplits(
+          status: SessionStatus.finalized,
+          isHost: false,
+          myPayPreference: PayPreference.payToHost,
+          myPayStatus: PayStatus.paid,
+          unsettledCount: 0,
+        ),
+        isFalse,
+      );
+      expect(
+        SessionRepository.shouldShowInActiveSplits(
+          status: SessionStatus.finalized,
+          isHost: false,
+          myPayPreference: PayPreference.payLater,
+          myPayStatus: PayStatus.unpaid,
+          unsettledCount: 0,
+        ),
+        isFalse,
+      );
+
+      // host finalized: stays while any non-host is unsettled; leaves when 0
+      expect(
+        SessionRepository.shouldShowInActiveSplits(
+          status: SessionStatus.finalized,
+          isHost: true,
+          myPayPreference: PayPreference.undecided,
+          myPayStatus: PayStatus.paid,
+          unsettledCount: 1,
+        ),
+        isTrue,
+      );
+      expect(
+        SessionRepository.shouldShowInActiveSplits(
+          status: SessionStatus.finalized,
+          isHost: true,
+          myPayPreference: PayPreference.undecided,
+          myPayStatus: PayStatus.paid,
+          unsettledCount: 0,
+        ),
+        isFalse,
+      );
+
+      // cancelled never shown in Active Splits
+      expect(
+        SessionRepository.shouldShowInActiveSplits(
+          status: SessionStatus.cancelled,
+          isHost: true,
+          myPayPreference: PayPreference.undecided,
+          myPayStatus: PayStatus.unpaid,
+          unsettledCount: 2,
+        ),
+        isFalse,
+      );
+    });
+
+    testWidgets(
+      'shows finalized pending confirmation split and routes tap to SettlementScreen',
+      (tester) async {
+        final finalizedGuestSession = _makeSession(
+          id: 'fin-guest-1',
+          title: 'Paragon Dinner',
+          totalPaise: 90000,
+          status: SessionStatus.finalized,
+        );
+        final finalizedHostSession = _makeSession(
+          id: 'fin-host-1',
+          title: 'Friday Brunch',
+          totalPaise: 120000,
+          status: SessionStatus.finalized,
+        );
+        final fakeRepo = FakeSessionRepository()
+          ..activeSessionSummaries = [
+            ActiveSessionSummary(
+              session: finalizedGuestSession,
+              myRole: ParticipantRole.participant,
+              participantCount: 3,
+              completedCount: 3,
+              mySelectionCompleted: true,
+              myPayPreference: PayPreference.payToHost,
+              myPayStatus: PayStatus.pending,
+            ),
+            ActiveSessionSummary(
+              session: finalizedHostSession,
+              myRole: ParticipantRole.host,
+              participantCount: 2,
+              completedCount: 2,
+              mySelectionCompleted: true,
+              myPayStatus: PayStatus.paid,
+              unsettledCount: 1,
+              pendingConfirmationCount: 1,
+            ),
+          ];
+
+        final guestRoomState = SessionRoomState(
+          session: finalizedGuestSession,
+          participants: const [
+            ParticipantModel(
+              id: 'p-host',
+              sessionId: 'fin-guest-1',
+              userId: 'host-1',
+              role: ParticipantRole.host,
+              displayName: 'Host',
+            ),
+            ParticipantModel(
+              id: 'p-guest',
+              sessionId: 'fin-guest-1',
+              userId: 'guest-1',
+              role: ParticipantRole.participant,
+              displayName: 'Guest',
+            ),
+          ],
+          settlements: const [
+            SettlementModel(
+              participantId: 'p-guest',
+              sessionId: 'fin-guest-1',
+              finalAmountPaise: 30000,
+              payPreference: PayPreference.payToHost,
+              payStatus: PayStatus.pending,
+            ),
+          ],
+          currentParticipantId: 'p-guest',
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRepositoryProvider.overrideWithValue(fakeRepo),
+              sessionRoomProvider('fin-guest-1').overrideWith(
+                () => TestSessionRoomNotifier('fin-guest-1', guestRoomState),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: const HomeScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Paragon Dinner'), findsOneWidget);
+        expect(find.text(AppStrings.activeSplitPendingPill), findsOneWidget);
+        expect(find.text('Waiting for host to confirm'), findsOneWidget);
+
+        expect(find.text('Friday Brunch'), findsOneWidget);
+        expect(find.text(AppStrings.activeSplitConfirmPill), findsOneWidget);
+        expect(find.text('1 awaiting confirmation'), findsOneWidget);
+
+        await tester.tap(find.text('Paragon Dinner'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(SettlementScreen), findsOneWidget);
       },
     );
   });

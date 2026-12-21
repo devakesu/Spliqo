@@ -3,6 +3,7 @@
 import json
 from typing import Any
 
+from app.core.config import settings
 from app.core.database import get_db_connection
 from app.core.errors import (
     ConflictError,
@@ -12,6 +13,7 @@ from app.core.errors import (
     SpliqoBaseError,
     UnresolvedItemsError,
 )
+from app.core.security.fle import compute_blind_index, get_envelope_encryptor
 from app.domain.allocation import calculate_split
 from app.integrations.gemini import ReceiptUploadPart, parse_receipt_documents
 from app.repositories import (
@@ -20,11 +22,13 @@ from app.repositories import (
     invites_repo,
     sessions_repo,
     settlements_repo,
+    users_repo,
 )
 from app.schemas.sessions import (
     BillItemResponse,
     CreateDraftItemSchema,
     CreateDraftSessionRequest,
+    FinalizeSessionRequest,
     FinalizeSessionResponse,
     ParsedGroupItemResponse,
     ParseReceiptResponse,
@@ -33,6 +37,8 @@ from app.schemas.sessions import (
     SessionResponse,
     UpdateDraftSessionRequest,
 )
+from app.services.payments_service import mask_upi_id
+from app.services.users_service import mask_phone_number
 
 
 def _parse_bill_metadata(raw: Any) -> dict[str, str]:
@@ -543,15 +549,18 @@ async def reopen_session(user_id: str, session_id: str) -> SessionResponse:
                 conn, session_id, "active",
             )
         elif session_row["status"] == "finalized":
-            # Section 3.3: only if no settlement row has left 'unpaid'
-            unpaid_count = await conn.fetchval(
+            # Section 3.3: only if no non-host settlement row has left 'unpaid'
+            active_settlements_count = await conn.fetchval(
                 """
-                SELECT count(*) FROM public.participant_settlements
-                WHERE session_id = $1 AND pay_status <> 'unpaid';
+                SELECT count(*) FROM public.participant_settlements ps
+                JOIN public.session_participants sp ON sp.id = ps.participant_id
+                WHERE ps.session_id = $1
+                  AND sp.role <> 'host'
+                  AND ps.pay_status <> 'unpaid';
                 """,
                 session_id,
             )
-            if unpaid_count and unpaid_count > 0:
+            if active_settlements_count and active_settlements_count > 0:
                 raise ConflictError(
                     "Cannot reopen session with settlements in progress.",
                 )
@@ -677,11 +686,67 @@ async def resolve_unclaimed_items(
         }
 
 
+async def _persist_session_payout_method(
+    conn: Any,
+    session_id: str,
+    user_id: str,
+    data: FinalizeSessionRequest,
+) -> str:
+    """Encrypt & persist the single payout method for the session and save to profile if new."""
+    encryptor = get_envelope_encryptor()
+    value = data.payout_method_value
+    value_bidx = compute_blind_index(
+        plaintext=value,
+        key=settings.fle_blind_index_key,
+    )
+    # SECURITY: Session-scoped AAD prevents ciphertext transplantation across sessions.
+    session_encrypted = await encryptor.encrypt(
+        plaintext=value,
+        associated_data=f"{session_id}:{user_id}".encode(),
+    )
+    await settlements_repo.upsert_session_payout_method(
+        conn=conn,
+        session_id=session_id,
+        method_type=data.payout_method_type,
+        value_encrypted=session_encrypted,
+        value_bidx=value_bidx,
+    )
+
+    profile_aad = user_id.encode("utf-8")
+    if data.payout_method_type == "upi_phone":
+        existing_user = await users_repo.get_user_profile(conn, user_id)
+        if not existing_user or existing_user.get("phone_number_bidx") != value_bidx:
+            profile_encrypted = await encryptor.encrypt(
+                plaintext=value,
+                associated_data=profile_aad,
+            )
+            await users_repo.upsert_user_phone(
+                conn=conn,
+                user_id=user_id,
+                phone_encrypted=profile_encrypted,
+                phone_bidx=value_bidx,
+            )
+        return mask_phone_number(value)
+
+    profile_encrypted = await encryptor.encrypt(
+        plaintext=value,
+        associated_data=profile_aad,
+    )
+    await settlements_repo.append_payout_upi_if_new(
+        conn=conn,
+        user_id=user_id,
+        upi_encrypted=profile_encrypted,
+        upi_bidx=value_bidx,
+    )
+    return mask_upi_id(value)
+
+
 async def finalize_session(
     user_id: str,
     session_id: str,
+    data: FinalizeSessionRequest,
 ) -> FinalizeSessionResponse:
-    """Authoritative server finalization transaction (Sections 3.1 & 8.7)."""
+    """Authoritative server finalization transaction (Sections 3.1, 8.7 & 11.2)."""
     async with get_db_connection() as conn, conn.transaction():
         session_row = await sessions_repo.lock_session_for_update(conn, session_id)
         if not session_row:
@@ -740,17 +805,29 @@ async def finalize_session(
         host_p = next(p for p in participants if p["role"] == "host")
         await settlements_repo.update_pay_status(conn, str(host_p["id"]), "paid")
 
-        # 8. Advance status to 'finalized'
+        # 8. Store host's single chosen payout method (and auto-save to profile if new)
+        masked_payout = await _persist_session_payout_method(
+            conn=conn,
+            session_id=session_id,
+            user_id=user_id,
+            data=data,
+        )
+
+        # 9. Advance status to 'finalized'
         await sessions_repo.update_session_status(conn, session_id, "finalized")
 
-        # 9. Record audit trail
+        # 10. Record audit trail (masked payout identifier only)
         await audit_repo.record_audit_event(
             conn=conn,
             actor_id=user_id,
             action="session_finalized",
             resource_type="session",
             resource_id=session_id,
-            after_state={"final_amounts": final_amounts},
+            after_state={
+                "final_amounts": final_amounts,
+                "payout_method_type": data.payout_method_type,
+                "masked_payout_value": masked_payout,
+            },
         )
 
         return FinalizeSessionResponse(

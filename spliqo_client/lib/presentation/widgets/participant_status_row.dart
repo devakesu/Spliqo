@@ -121,11 +121,6 @@ class ParticipantStatusRow extends StatelessWidget {
         bgColor = colors.successSoftBg;
         icon = Icons.check_circle_rounded;
         text = 'Paid';
-      case PayStatus.waived:
-        fgColor = colors.tealFg;
-        bgColor = colors.tealSoftBg;
-        icon = Icons.handshake_rounded;
-        text = 'Waived';
       case PayStatus.pending:
         fgColor = colors.warningFg;
         bgColor = colors.warningSoftBg;
@@ -135,8 +130,8 @@ class ParticipantStatusRow extends StatelessWidget {
         fgColor = colors.errorFg;
         bgColor = colors.errorSoftBg;
         icon = Icons.pending_rounded;
-        text = settlement!.payPreference == PayPreference.hostPays
-            ? 'Host requested'
+        text = settlement!.payPreference == PayPreference.payLater
+            ? 'Pay later'
             : 'Unpaid';
     }
 
@@ -233,12 +228,13 @@ class ParticipantStatusRow extends StatelessWidget {
                     settlement!.payPreference != PayPreference.undecided)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      settlement!.payPreference == PayPreference.selfPay
-                          ? 'Preference: Self-pay'
-                          : 'Preference: Host pays',
-                      style: TextStyle(fontSize: 11, color: colors.textMuted),
-                    ),
+                    child: Text(switch (settlement!.payPreference) {
+                      PayPreference.payToHost => 'Preference: Pay to Host',
+                      PayPreference.payRestaurant =>
+                        'Preference: Paid Restaurant',
+                      PayPreference.payLater => 'Preference: Pay Later',
+                      PayPreference.undecided => '',
+                    }, style: TextStyle(fontSize: 11, color: colors.textMuted)),
                   ),
               ],
             ),

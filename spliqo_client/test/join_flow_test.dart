@@ -120,7 +120,7 @@ void main() {
       await tester.tap(find.text(AppStrings.joinRoomCTA));
       await tester.pump();
 
-      expect(find.text('Please enter a valid invite code.'), findsOneWidget);
+      expect(find.text('Please enter a valid invite link.'), findsOneWidget);
     });
 
     testWidgets(
@@ -183,6 +183,42 @@ void main() {
         expect(fakeSessionRepo.lastJoinDisplayName, equals('deva.kesu'));
       },
     );
+
+    testWidgets('JoinRoomSheet rejects short <16-char code client-side', (
+      tester,
+    ) async {
+      await secureStorageService.saveUserDisplayName('deva.kesu');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            secureStorageServiceProvider.overrideWithValue(
+              secureStorageService,
+            ),
+            apiClientProvider.overrideWithValue(fakeApiClient),
+            sessionRepositoryProvider.overrideWithValue(fakeSessionRepo),
+          ],
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: const Scaffold(body: JoinRoomSheet(initialToken: 'SPL7X2')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(AppStrings.joinRoomCTA));
+      await tester.pump();
+
+      expect(
+        find.text(
+          'Invalid invite link. Scan the Spliqo QR code or paste the full invite link.',
+        ),
+        findsOneWidget,
+      );
+      expect(fakeSessionRepo.lastJoinInviteToken, isNull);
+    });
 
     testWidgets('JoinRoomSheet shows error when username is missing', (
       tester,

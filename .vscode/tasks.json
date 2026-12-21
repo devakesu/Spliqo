@@ -56,6 +56,59 @@
         "reveal": "always",
         "panel": "shared"
       }
+    },
+    {
+      "label": "Build Release APK (Android)",
+      "type": "shell",
+      "command": "${workspaceFolder}/spliqo_client/tool/flutter_infisical.sh build apk --release && mkdir -p \"${workspaceFolder}/dist\" && cp \"${workspaceFolder}/spliqo_client/build/app/outputs/flutter-apk/app-release.apk\" \"${workspaceFolder}/dist/app-release.apk\" && chmod 644 \"${workspaceFolder}/dist/app-release.apk\" && echo '' && echo 'Release APK ready (WSL & Windows accessible):' && ls -lh \"${workspaceFolder}/dist/app-release.apk\"",
+      "options": {
+        "cwd": "${workspaceFolder}/spliqo_client"
+      },
+      "group": "build",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "Build Release APK (arm64 - Faster)",
+      "type": "shell",
+      "command": "${workspaceFolder}/spliqo_client/tool/flutter_infisical.sh build apk --release --target-platform android-arm64 && mkdir -p \"${workspaceFolder}/dist\" && cp \"${workspaceFolder}/spliqo_client/build/app/outputs/flutter-apk/app-release.apk\" \"${workspaceFolder}/dist/app-release.apk\" && chmod 644 \"${workspaceFolder}/dist/app-release.apk\" && echo '' && echo 'Release APK (arm64) ready:' && ls -lh \"${workspaceFolder}/dist/app-release.apk\"",
+      "options": {
+        "cwd": "${workspaceFolder}/spliqo_client"
+      },
+      "group": "build",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "Open Join Link on Emulator (ADB)",
+      "type": "shell",
+      "command": "bash",
+      "args": [
+        "-c",
+        "link=\"$1\"; if [[ ! \"$link\" =~ ^devakesu-spliqo://join/[A-Za-z0-9._-]+$ ]]; then echo 'ERROR: Expected devakesu-spliqo://join/<token>' >&2; exit 1; fi; adb shell am start -a android.intent.action.VIEW -d \"$link\"",
+        "_",
+        "${input:joinLink}"
+      ],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "joinLink",
+      "type": "promptString",
+      "description": "Paste invite deep link (devakesu-spliqo://join/<token>)"
     }
   ]
 }

@@ -8,9 +8,14 @@ abstract final class SpliqoInviteLink {
   static const String host = 'join';
   static const String legacyHttpsHost = 'spliqo.app';
   static const int minCodeLength = 4;
+  static const int minTokenLength = 16;
   static const int maxCodeLength = 128;
 
   static final RegExp _validCodePattern = RegExp(r'^[A-Za-z0-9_-]{4,128}$');
+  static final RegExp _embeddedLinkPattern = RegExp(
+    r'(?:devakesu-spliqo://join/[A-Za-z0-9_-]{4,128}|https://spliqo\.app/join/[A-Za-z0-9_-]{4,128})',
+    caseSensitive: false,
+  );
   static final RegExp _shortAlphanumericPattern = RegExp(
     r'^[A-Za-z0-9]{4,10}$',
   );
@@ -96,6 +101,26 @@ abstract final class SpliqoInviteLink {
       return null;
     }
     return extractCodeFromUri(uri);
+  }
+
+  /// Extracts a validated invite code/token from a pasted share message or raw link.
+  ///
+  /// Useful when a user pastes the full message from WhatsApp/Messages
+  /// (`Join our split ... Link: devakesu-spliqo://join/<token>`).
+  static String? extractCodeFromText(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    final direct = extractCodeFromQr(trimmed);
+    if (direct != null) {
+      return direct;
+    }
+    final match = _embeddedLinkPattern.firstMatch(trimmed);
+    if (match != null) {
+      return extractCodeFromQr(match.group(0)!);
+    }
+    return null;
   }
 
   /// Extracts a validated invite code from manual input, pasted link, or QR text.

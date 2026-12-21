@@ -41,15 +41,18 @@ enum ClaimSource {
 
 enum PayPreference {
   undecided,
-  selfPay,
-  hostPays;
+  payToHost,
+  payRestaurant,
+  payLater;
 
   static PayPreference fromString(String value) {
     switch (value.toLowerCase()) {
-      case 'self_pay':
-        return PayPreference.selfPay;
-      case 'host_pays':
-        return PayPreference.hostPays;
+      case 'pay_to_host':
+        return PayPreference.payToHost;
+      case 'pay_restaurant':
+        return PayPreference.payRestaurant;
+      case 'pay_later':
+        return PayPreference.payLater;
       default:
         return PayPreference.undecided;
     }
@@ -57,10 +60,12 @@ enum PayPreference {
 
   String toApiString() {
     switch (this) {
-      case PayPreference.selfPay:
-        return 'self_pay';
-      case PayPreference.hostPays:
-        return 'host_pays';
+      case PayPreference.payToHost:
+        return 'pay_to_host';
+      case PayPreference.payRestaurant:
+        return 'pay_restaurant';
+      case PayPreference.payLater:
+        return 'pay_later';
       case PayPreference.undecided:
         return 'undecided';
     }
@@ -70,8 +75,7 @@ enum PayPreference {
 enum PayStatus {
   unpaid,
   pending,
-  paid,
-  waived;
+  paid;
 
   static PayStatus fromString(String value) {
     return PayStatus.values.firstWhere(
@@ -417,6 +421,10 @@ class ActiveSessionSummary {
     required this.participantCount,
     required this.completedCount,
     required this.mySelectionCompleted,
+    this.myPayPreference = PayPreference.undecided,
+    this.myPayStatus = PayStatus.unpaid,
+    this.unsettledCount = 0,
+    this.pendingConfirmationCount = 0,
   });
 
   final SessionModel session;
@@ -424,6 +432,11 @@ class ActiveSessionSummary {
   final int participantCount;
   final int completedCount;
   final bool mySelectionCompleted;
+  final PayPreference myPayPreference;
+  final PayStatus myPayStatus;
+  final int unsettledCount;
+  final int pendingConfirmationCount;
 
   bool get isHost => myRole == ParticipantRole.host;
+  bool get isFinalized => session.status == SessionStatus.finalized;
 }

@@ -67,7 +67,7 @@ This section is the reference flow. The client, backend and database MUST implem
 3. **Individual completion.** A participant taps _Done Selecting_. Their claims freeze. Their amount stays provisional.
 4. **Reviewing.** Once everyone is complete (or the host locks the room), the host sees a consolidated allocation preview, including unclaimed items. The host resolves every unclaimed item.
 5. **Finalised.** FastAPI computes exact liabilities in one transaction. Amounts are immutable.
-6. **Settlement.** Each participant chooses _Pay my share_ or _Let the host cover my share_. Payment state is tracked independently.
+6. **Settlement.** Each participant chooses _Pay to Host_, _Pay Directly to Restaurant_, or _Pay to Host Later_. Payment state is tracked independently.
 
 ### 3.2 Independent per-participant states
 
@@ -76,8 +76,8 @@ Item selection, payment preference and payment status are **three independent di
 | Dimension          | Values                                   | Stored as                                                   | Who writes                                                |
 | ------------------ | ---------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------- |
 | Item selection     | Not started / In progress / Completed    | `selection_completed_at` (null or time) and claim existence | `complete_my_selection` RPC (Direct); host lock (Backend) |
-| Payment preference | `undecided` / `self_pay` / `host_pays`   | `participant_settlements.pay_preference`                    | Backend only                                              |
-| Payment status     | `unpaid` / `pending` / `paid` / `waived` | `participant_settlements.pay_status`                        | Backend only                                              |
+| Payment preference | `undecided` / `pay_to_host` / `pay_restaurant` / `pay_later` | `participant_settlements.pay_preference`                    | Backend only                                              |
+| Payment status     | `unpaid` / `pending` / `paid`                                | `participant_settlements.pay_status`                        | Backend only                                              |
 
 **In progress is derived, not stored.** A participant is _In progress_ when `selection_completed_at IS NULL` and they hold at least one claim. Storing it would force a write on first claim, and concurrent claim inserts would then contend on one participant row.
 
@@ -125,16 +125,16 @@ Participants cannot delete `host_assigned` claims. Finalisation fails with `409 
 - The host's own row is set to `paid` at finalisation. The host already paid the restaurant, and the row is excluded from "outstanding" totals.
 - `pay_status` transitions:
 
-| From      | To        | Actor                                                              |
-| --------- | --------- | ------------------------------------------------------------------ |
-| `unpaid`  | `pending` | Participant ("I have paid"), only with `pay_preference = self_pay` |
-| `pending` | `paid`    | Host confirms                                                      |
-| `pending` | `unpaid`  | Host rejects                                                       |
-| `unpaid`  | `waived`  | Host confirms a `host_pays` request                                |
+| From      | To        | Actor                                                                               |
+| --------- | --------- | ----------------------------------------------------------------------------------- |
+| `unpaid`  | `pending` | Participant ("I have paid"), only with `pay_preference` in `pay_to_host`, `pay_restaurant` |
+| `pending` | `paid`    | Host confirms                                                                       |
+| `pending` | `unpaid`  | Host rejects                                                                        |
+| `unpaid`  | `paid`    | Host confirms direct/offline payment                                                |
 
-- A participant MUST NOT be able to set `paid` or `waived`. Only the host can.
-- A participant who chooses `host_pays` stays `unpaid` until the host confirms. Until then the UI says "Waiting for host to confirm."
-- "Settled" for a session is **computed** (every row is `paid` or `waived`), never stored.
+- A participant MUST NOT be able to set `paid`. Only the host can.
+- A participant who chooses `pay_later` stays `unpaid` until they return to pay the host. It is indexed for future Activity / Pending Payments views.
+- "Settled" for a session is **computed** (every row is `paid`), never stored.
 
 ---
 
@@ -244,7 +244,7 @@ Authorization is **per-session membership + object-level ownership**. There is n
 | Complete own selection            | No         | Yes, once                        | Yes, once           |
 | Write `host_assigned` claims      | No         | No                               | Yes, in `reviewing` |
 | Finalise / reopen / lock / cancel | No         | No                               | Yes                 |
-| Set `paid` / `waived`             | No         | **Never**                        | Yes                 |
+| Set `paid`                        | No         | **Never**                        | Yes                 |
 
 ### 6.3 Rules
 
@@ -316,8 +316,8 @@ Verify size, extension **and** content type by magic bytes. Generate server-side
 CREATE TYPE public.session_status AS ENUM ('draft','active','reviewing','finalized','cancelled');
 CREATE TYPE public.participant_role AS ENUM ('host','participant');
 CREATE TYPE public.claim_source AS ENUM ('self','host_assigned');
-CREATE TYPE public.pay_preference AS ENUM ('undecided','self_pay','host_pays');
-CREATE TYPE public.pay_status AS ENUM ('unpaid','pending','paid','waived');
+CREATE TYPE public.pay_preference AS ENUM ('undecided','pay_to_host','pay_restaurant','pay_later');
+CREATE TYPE public.pay_status AS ENUM ('unpaid','pending','paid');
 
 CREATE TABLE public.sessions (
   id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -531,15 +531,17 @@ Settlement and lifecycle actions write to an **append-only** audit table. Mandat
 ## 11. Payments and Settlement Standards
 
 1. **Spliqo never holds, receives or moves funds.** Payment is a hand-off to the participant's own UPI app. No card data, no bank account numbers, no payment gateway. _(When built)_: adding a gateway requires server-authoritative amounts, signed webhook verification, idempotency, reconciliation, and a threat-model review before launch.
-2. **Server builds the payment intent.** `GET /v1/sessions/{id}/payment-intent` returns the `upi://pay` URI. The client launches it and never assembles it.
-   - Allowed only when the session is `finalized`, the caller is a non-host participant, `pay_preference = self_pay`, and `pay_status = unpaid`.
-   - The amount is the stored `final_amount_paise`, formatted from integer paise (`f"{p // 100}.{p % 100:02d}"`).
-   - `pa` is the host's validated VPA, `pn` is percent-encoded, `cu=INR`, and `tn` is a short fixed note. Every parameter is encoded. Nothing client-supplied is interpolated.
-3. The host's VPA is returned **only** inside a payment intent to eligible participants of that finalised session. It is never exposed in a readable table, a list endpoint, a log or a notification.
-4. **Spliqo cannot confirm a UPI payment happened.** `pending` means "participant says they paid." Only the host's confirmation produces `paid`. The UI wording MUST reflect this ("Mark as paid", "Waiting for host to confirm"), never "Payment successful."
-5. If no UPI app can handle the intent, the UI shows the amount and the host's identity with a copy action. No silent failure.
-6. `host_pays` requests and all confirmations are audited (8.8). Reversing a confirmed `paid` or `waived` is a separate, audited host action with step-up auth. It is not an ordinary state edit.
-7. Payment reminders and notifications contain no amounts or item names. They carry a pointer, and the app fetches details after authentication.
+2. **Server supplies payout hand-off details.** Because NPCI blocks unverified P2P `upi://pay` deep-link intents, the client copies the host's UPI ID or mobile number (or exact amount for direct restaurant payment) to the clipboard and opens the chosen UPI app's **home screen** — never a `upi://pay` URI. `GET /v1/sessions/{id}/payment-intent` returns the decrypted payout details:
+   - Allowed only when the session is `finalized`, the caller is a non-host participant, `pay_preference = pay_to_host`, and `pay_status = unpaid`.
+   - Returns the **single** payout method chosen by the host at finalisation (`payout_method_type`: `upi_id` or `upi_phone`, `payout_method_value`: single VPA or 10-digit Indian mobile stored FLE-encrypted in `session_payout_methods`), `amount_paise` (stored `final_amount_paise`), `formatted_amount` (formatted from integer paise `f"{p // 100}.{p % 100:02d}"`), `payee_name`, and `reference_code` (`SPL-XXXXXX`). Custom values entered at finalisation are auto-saved to the host's Profile for future splits.
+   - Direct restaurant payments (`pay_restaurant`) never call `/payment-intent` and never read host payout details.
+3. The host's VPA and UPI mobile number are returned **only** inside `/payment-intent` to eligible participants of that finalised session. They are never exposed in a readable table, a list endpoint, a log or a notification.
+4. **Spliqo cannot confirm a UPI payment happened.** `pending` means "participant says they paid." Only the host's confirmation produces `paid`. The UI wording MUST reflect this ("I've Paid Host · Notify Host", "I've Paid the Restaurant · Notify Host", "Waiting for host to confirm"), never "Payment successful."
+5. If no UPI app can be detected on the device, the UI shows the exact amount, reference code, and copy actions with clear instructions to open a banking/UPI app manually. No silent failure.
+6. Payment preference changes and all confirmations/rejections are audited (8.8).
+7. **Notifications:**
+   - **On-device local payment-assist notifications** (Android custom `RemoteViews` / iOS `.timeSensitive` local notification) MAY display the exact **large bold amount** and short **reference code** (`SPL-XXXXXX`) pinned (`ongoing: true`) while unpaid/pending to help users enter the exact amount inside their UPI app. They MUST set `VISIBILITY_PRIVATE` (with a redacted lock-screen public version) and MUST **never** contain a raw UPI ID or phone number. They auto-cancel when the host confirms `paid` (via Realtime, app resume, and persisted-session reconciliation on startup).
+   - **Remote push notifications** _(when built)_ remain pointer-only and carry no amounts, item names, UPI IDs or phone numbers; the app fetches details after authentication.
 
 ---
 

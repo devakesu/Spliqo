@@ -37,8 +37,9 @@ class JoinRoomSheet extends ConsumerStatefulWidget {
   final JoinQrScannerBuilder? scannerBuilder;
 
   /// Presents the sheet above the shell bottom navigation bar using the root navigator.
-  static Future<void> show(BuildContext context, {String? initialToken}) {
-    return showModalBottomSheet<void>(
+  /// Returns the joined `sessionId` when the user joins successfully.
+  static Future<String?> show(BuildContext context, {String? initialToken}) {
+    return showModalBottomSheet<String>(
       context: context,
       useRootNavigator: true,
       useSafeArea: true,
@@ -192,10 +193,10 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
 
   void _onCodeChanged() {
     final text = _codeController.text;
-    // Allow pasting a full devakesu-spliqo://join/<code> link directly into the field.
+    // Allow pasting a full share message or devakesu-spliqo://join/<token> link.
     if (text.contains('://')) {
-      final extracted = SpliqoInviteLink.extractCodeFromQr(text);
-      if (extracted != null) {
+      final extracted = SpliqoInviteLink.extractCodeFromText(text);
+      if (extracted != null && extracted != text) {
         _codeController.value = TextEditingValue(
           text: extracted,
           selection: TextSelection.collapsed(offset: extracted.length),
@@ -273,13 +274,21 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
   }
 
   Future<void> _join() async {
-    final normalizedCode = SpliqoInviteLink.normalizeForSubmit(
-      _codeController.text,
-    );
+    if (_isLoading) {
+      return;
+    }
+
+    final rawInput = _codeController.text;
+    final extracted = rawInput.contains('://')
+        ? SpliqoInviteLink.extractCodeFromText(rawInput)
+        : rawInput;
+    final normalizedCode = extracted != null
+        ? SpliqoInviteLink.normalizeForSubmit(extracted)
+        : null;
     if (normalizedCode == null) {
       setState(
         () => _errorMessage =
-            'Enter a valid invite code or scan a Spliqo QR code.',
+            'Scan a Spliqo QR code or paste a valid invite link.',
       );
       return;
     }
@@ -289,6 +298,13 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
       setState(
         () => _errorMessage =
             'Set your username in Profile before joining a split.',
+      );
+      return;
+    }
+
+    if (normalizedCode.length < SpliqoInviteLink.minTokenLength) {
+      setState(
+        () => _errorMessage = 'Invalid invite link. Scan the Spliqo QR code or paste the full invite link.',
       );
       return;
     }
@@ -309,13 +325,17 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
         return;
       }
 
-      if (Navigator.of(context).canPop()) {
-        Navigator.of(context).pop();
+      // Return the joined sessionId to modal callers (e.g. HomeScreen) so
+      // navigation runs on the caller's live BuildContext after closing.
+      final nav = Navigator.of(context);
+      if (nav.canPop()) {
+        nav.pop(sessionId);
+        return;
       }
       if (GoRouter.maybeOf(context) != null) {
         unawaited(context.push(AppRoutes.room(sessionId)));
       } else {
-        await Navigator.of(context).push(
+        await nav.push(
           MaterialPageRoute<void>(
             builder: (_) => ActiveRoomScreen(sessionId: sessionId),
           ),
@@ -335,8 +355,7 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
       }
       setState(() {
         _isLoading = false;
-        _errorMessage =
-            'Could not join this split. Please check the code and try again.';
+        _errorMessage = 'Could not join this split. Please check the invite link and try again.';
       });
     }
   }
@@ -352,110 +371,113 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
         ? 0.0
         : (screenHeight * 0.28).clamp(180.0, 240.0);
 
-    return AnimatedSize(
-      duration: disableAnimations
-          ? Duration.zero
-          : const Duration(milliseconds: 200),
-      curve: Curves.easeOutCubic,
-      child: SizedBox(
-        height: targetHeight,
-        width: double.infinity,
-        child: targetHeight == 0
-            ? const SizedBox.shrink()
-            : ClipRRect(
-                borderRadius: AppRadius.roundedLg,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: AppColors.previewBackdropDark,
-                    borderRadius: AppRadius.roundedLg,
-                    border: Border.all(
-                      color: _hasScannedCode
-                          ? AppColors.brandPrimaryLight
-                          : colors.borderStrong,
-                      width: _hasScannedCode ? 2 : 1,
-                    ),
-                  ),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (!_hasScannedCode)
-                        _buildLiveCameraView(context)
-                      else
-                        _buildScannedSuccessPanel(),
-
-                      if (!_hasScannedCode)
-                        IgnorePointer(
-                          child: CustomPaint(
-                            painter: _ScannerReticlePainter(
-                              color: _showInvalidQrHint
-                                  ? AppColors.amberLight
-                                  : AppColors.brandPrimaryLight,
-                            ),
-                          ),
-                        ),
-
-                      if (!_hasScannedCode && _scannerController != null)
-                        Positioned(
-                          top: AppSpacing.xs,
-                          right: AppSpacing.xs,
-                          child: _TorchToggleButton(
-                            controller: _scannerController!,
-                          ),
-                        ),
-
-                      if (!_hasScannedCode)
-                        Positioned(
-                          left: AppSpacing.sm,
-                          right: AppSpacing.sm,
-                          bottom: AppSpacing.sm,
-                          child: Center(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.sm + 4,
-                                vertical: AppSpacing.xs + 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _showInvalidQrHint
-                                    ? AppColors.amberDeep.withValues(
-                                        alpha: 0.92,
-                                      )
-                                    : AppColors.scrimDark,
-                                borderRadius: AppRadius.roundedFull,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    _showInvalidQrHint
-                                        ? Icons.info_outline_rounded
-                                        : Icons.qr_code_scanner_rounded,
-                                    size: 14,
-                                    color: AppColors.white,
-                                  ),
-                                  const SizedBox(width: AppSpacing.xs + 2),
-                                  Flexible(
-                                    child: Text(
-                                      _showInvalidQrHint
-                                          ? AppStrings.joinInvalidQrHint
-                                          : AppStrings.joinScannerHint,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        color: AppColors.white,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
+    final scannerBox = SizedBox(
+      height: targetHeight,
+      width: double.infinity,
+      child: targetHeight == 0
+          ? const SizedBox.shrink()
+          : ClipRRect(
+              borderRadius: AppRadius.roundedLg,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppColors.previewBackdropDark,
+                  borderRadius: AppRadius.roundedLg,
+                  border: Border.all(
+                    color: _hasScannedCode
+                        ? AppColors.brandPrimaryLight
+                        : colors.borderStrong,
+                    width: _hasScannedCode ? 2 : 1,
                   ),
                 ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (!_hasScannedCode)
+                      _buildLiveCameraView(context)
+                    else
+                      _buildScannedSuccessPanel(),
+
+                    if (!_hasScannedCode)
+                      IgnorePointer(
+                        child: CustomPaint(
+                          painter: _ScannerReticlePainter(
+                            color: _showInvalidQrHint
+                                ? AppColors.amberLight
+                                : AppColors.brandPrimaryLight,
+                          ),
+                        ),
+                      ),
+
+                    if (!_hasScannedCode && _scannerController != null)
+                      Positioned(
+                        top: AppSpacing.xs,
+                        right: AppSpacing.xs,
+                        child: _TorchToggleButton(
+                          controller: _scannerController!,
+                        ),
+                      ),
+
+                    if (!_hasScannedCode)
+                      Positioned(
+                        left: AppSpacing.sm,
+                        right: AppSpacing.sm,
+                        bottom: AppSpacing.sm,
+                        child: Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm + 4,
+                              vertical: AppSpacing.xs + 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _showInvalidQrHint
+                                  ? AppColors.amberDeep.withValues(alpha: 0.92)
+                                  : AppColors.scrimDark,
+                              borderRadius: AppRadius.roundedFull,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _showInvalidQrHint
+                                      ? Icons.info_outline_rounded
+                                      : Icons.qr_code_scanner_rounded,
+                                  size: 14,
+                                  color: AppColors.white,
+                                ),
+                                const SizedBox(width: AppSpacing.xs + 2),
+                                Flexible(
+                                  child: Text(
+                                    _showInvalidQrHint
+                                        ? AppStrings.joinInvalidQrHint
+                                        : AppStrings.joinScannerHint,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: AppColors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
-      ),
+            ),
+    );
+
+    // Avoid AnimatedSize(duration: Duration.zero) assertion when reduce-motion is on.
+    if (disableAnimations) {
+      return scannerBox;
+    }
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+      child: scannerBox,
     );
   }
 
@@ -509,7 +531,7 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   const Text(
-                    'Enter the invite code below.',
+                    'Paste the invite link below.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: AppColors.previewHintFg,
@@ -709,7 +731,7 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
                           ),
                           const SizedBox(width: AppSpacing.xs),
                           Text(
-                            'or enter code',
+                            'or paste link',
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: colors.textMuted,
                               fontWeight: FontWeight.w600,
@@ -746,11 +768,6 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
                 enableSuggestions: false,
                 textInputAction: TextInputAction.go,
                 onSubmitted: (_) => unawaited(_join()),
-                inputFormatters: [
-                  LengthLimitingTextInputFormatter(
-                    SpliqoInviteLink.maxCodeLength,
-                  ),
-                ],
                 decoration: InputDecoration(
                   hintText: AppStrings.joinCodeHint,
                   prefixIcon: const Icon(Icons.tag_rounded),

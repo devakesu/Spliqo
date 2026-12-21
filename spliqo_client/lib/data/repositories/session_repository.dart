@@ -2,6 +2,7 @@ import 'package:spliqo/core/errors/failures.dart';
 import 'package:spliqo/core/utils/receipt_image_service.dart';
 import 'package:spliqo/data/datasources/api_client.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
+import 'package:spliqo/domain/models/payment_intent.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -203,9 +204,19 @@ class SessionRepository {
     );
   }
 
-  /// Host authoritatively finalizes session and settles shares (Screen 3 CTA).
-  Future<Map<String, dynamic>> finalizeSession(String sessionId) async {
-    return await _apiClient.post('/sessions/$sessionId/finalize');
+  /// Host authoritatively finalizes session with one chosen payout method (Screen 3 CTA).
+  Future<Map<String, dynamic>> finalizeSession(
+    String sessionId, {
+    required PayoutMethodType payoutMethodType,
+    required String payoutMethodValue,
+  }) async {
+    return await _apiClient.post(
+      '/sessions/$sessionId/finalize',
+      body: {
+        'payout_method_type': payoutMethodType.toApiString(),
+        'payout_method_value': payoutMethodValue,
+      },
+    );
   }
 
   /// Host permanently deletes a draft or active session.
@@ -243,25 +254,77 @@ class SessionRepository {
     }
   }
 
-  /// Fetch active/reviewing sessions the signed-in user belongs to (strictly 2 queries, zero N+1).
+  /// Determines whether a session belongs in Home's Active Splits section.
+  ///
+  /// - `active` and `reviewing` sessions always stay in Active Splits.
+  /// - `finalized` sessions stay in Active Splits until:
+  ///   - Non-host participant: their payment is confirmed `paid` by host OR
+  ///     they selected `pay_later`.
+  ///   - Host: every non-host participant is either confirmed `paid` OR
+  ///     selected `pay_later`.
+  static bool shouldShowInActiveSplits({
+    required SessionStatus status,
+    required bool isHost,
+    required PayPreference myPayPreference,
+    required PayStatus myPayStatus,
+    required int unsettledCount,
+  }) {
+    if (status == SessionStatus.active || status == SessionStatus.reviewing) {
+      return true;
+    }
+    if (status != SessionStatus.finalized) {
+      return false;
+    }
+    if (isHost) {
+      return unsettledCount > 0;
+    }
+    return myPayStatus != PayStatus.paid &&
+        myPayPreference != PayPreference.payLater;
+  }
+
+  /// Fetch active, reviewing, and unsettled finalized sessions the signed-in
+  /// user belongs to.
+  ///
+  /// Queries `active`/`reviewing` separately from `finalized` (in parallel) so
+  /// long historical finalized lists can never push live or recently unsettled
+  /// sessions past the row limit.
   Future<List<ActiveSessionSummary>> fetchActiveSessions({
     int limit = 25,
   }) async {
+    const finalizedLimit = 50;
     final userId = _supabaseClient.auth.currentUser?.id;
     if (userId == null || userId.isEmpty) {
       return const [];
     }
     try {
-      final sessionRows = await _supabaseClient
-          .from('sessions')
-          .select(_sessionColumns)
-          .inFilter('status', const ['active', 'reviewing'])
-          .order('updated_at', ascending: false)
-          .limit(limit);
+      final results = await Future.wait<dynamic>([
+        _supabaseClient
+            .from('sessions')
+            .select(_sessionColumns)
+            .inFilter('status', const ['active', 'reviewing'])
+            .order('updated_at', ascending: false)
+            .limit(limit),
+        _supabaseClient
+            .from('sessions')
+            .select(_sessionColumns)
+            .eq('status', 'finalized')
+            .order('updated_at', ascending: false)
+            .limit(finalizedLimit),
+      ]);
 
-      final sessions = (sessionRows as List<dynamic>)
-          .map((r) => SessionModel.fromJson(r as Map<String, dynamic>))
-          .toList();
+      final byId = <String, SessionModel>{};
+      for (final batch in results) {
+        for (final raw in batch as List<dynamic>) {
+          final model = SessionModel.fromJson(raw as Map<String, dynamic>);
+          byId[model.id] = model;
+        }
+      }
+      final sessions = byId.values.toList()
+        ..sort((a, b) {
+          final bTime = b.updatedAt ?? b.createdAt ?? DateTime(1970);
+          final aTime = a.updatedAt ?? a.createdAt ?? DateTime(1970);
+          return bTime.compareTo(aTime);
+        });
       if (sessions.isEmpty) {
         return const [];
       }
@@ -276,38 +339,118 @@ class SessionRepository {
       final completedBySession = <String, int>{};
       final myRoleBySession = <String, ParticipantRole>{};
       final myDoneBySession = <String, bool>{};
+      final myParticipantIdBySession = <String, String>{};
+      final nonHostParticipantIdsBySession = <String, List<String>>{};
 
       for (final raw in participantRows as List<dynamic>) {
         final row = raw as Map<String, dynamic>;
         final sid = row['session_id'] as String;
+        final pid = row['id'] as String;
+        final role = ParticipantRole.fromString(
+          row['role'] as String? ?? 'participant',
+        );
         totalBySession[sid] = (totalBySession[sid] ?? 0) + 1;
         final done = row['selection_completed_at'] != null;
         if (done) {
           completedBySession[sid] = (completedBySession[sid] ?? 0) + 1;
         }
+        if (role != ParticipantRole.host) {
+          (nonHostParticipantIdsBySession[sid] ??= <String>[]).add(pid);
+        }
         if (row['user_id'] == userId) {
-          myRoleBySession[sid] = ParticipantRole.fromString(
-            row['role'] as String? ?? 'participant',
-          );
+          myRoleBySession[sid] = role;
           myDoneBySession[sid] = done;
+          myParticipantIdBySession[sid] = pid;
         }
       }
 
-      return sessions
-          .map(
-            (s) => ActiveSessionSummary(
-              session: s,
-              myRole:
-                  myRoleBySession[s.id] ??
-                  (s.hostId == userId
-                      ? ParticipantRole.host
-                      : ParticipantRole.participant),
-              participantCount: totalBySession[s.id] ?? 1,
-              completedCount: completedBySession[s.id] ?? 0,
-              mySelectionCompleted: myDoneBySession[s.id] ?? false,
-            ),
-          )
+      // Query settlements only when finalized sessions exist (RLS returns own
+      // row for guests and all rows for the host).
+      final finalizedIds = sessions
+          .where((s) => s.status == SessionStatus.finalized)
+          .map((s) => s.id)
           .toList();
+      final settlementByParticipantId =
+          <String, ({PayPreference pref, PayStatus status})>{};
+      if (finalizedIds.isNotEmpty) {
+        final settlementRows = await _supabaseClient
+            .from('participant_settlements')
+            .select('participant_id, session_id, pay_preference, pay_status')
+            .inFilter('session_id', finalizedIds);
+
+        for (final raw in settlementRows as List<dynamic>) {
+          final row = raw as Map<String, dynamic>;
+          final pid = row['participant_id'] as String;
+          settlementByParticipantId[pid] = (
+            pref: PayPreference.fromString(
+              row['pay_preference'] as String? ?? 'undecided',
+            ),
+            status: PayStatus.fromString(
+              row['pay_status'] as String? ?? 'unpaid',
+            ),
+          );
+        }
+      }
+
+      final summaries = <ActiveSessionSummary>[];
+      for (final s in sessions) {
+        final myRole =
+            myRoleBySession[s.id] ??
+            (s.hostId == userId
+                ? ParticipantRole.host
+                : ParticipantRole.participant);
+        final isHost = myRole == ParticipantRole.host;
+        final myPid = myParticipantIdBySession[s.id];
+        final mySettlement = myPid != null
+            ? settlementByParticipantId[myPid]
+            : null;
+        final myPref = mySettlement?.pref ?? PayPreference.undecided;
+        final myStatus = mySettlement?.status ?? PayStatus.unpaid;
+
+        var unsettledCount = 0;
+        var pendingConfirmationCount = 0;
+        if (s.status == SessionStatus.finalized && isHost) {
+          final guestPids =
+              nonHostParticipantIdsBySession[s.id] ?? const <String>[];
+          for (final pid in guestPids) {
+            final st = settlementByParticipantId[pid];
+            final pref = st?.pref ?? PayPreference.undecided;
+            final status = st?.status ?? PayStatus.unpaid;
+            if (status == PayStatus.pending) {
+              pendingConfirmationCount++;
+            }
+            if (status != PayStatus.paid && pref != PayPreference.payLater) {
+              unsettledCount++;
+            }
+          }
+        }
+
+        if (!shouldShowInActiveSplits(
+          status: s.status,
+          isHost: isHost,
+          myPayPreference: myPref,
+          myPayStatus: myStatus,
+          unsettledCount: unsettledCount,
+        )) {
+          continue;
+        }
+
+        summaries.add(
+          ActiveSessionSummary(
+            session: s,
+            myRole: myRole,
+            participantCount: totalBySession[s.id] ?? 1,
+            completedCount: completedBySession[s.id] ?? 0,
+            mySelectionCompleted: myDoneBySession[s.id] ?? false,
+            myPayPreference: myPref,
+            myPayStatus: myStatus,
+            unsettledCount: unsettledCount,
+            pendingConfirmationCount: pendingConfirmationCount,
+          ),
+        );
+      }
+
+      return summaries;
     } catch (e) {
       throw Failure(
         code: 'active_sessions_fetch_failed',

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spliqo/core/errors/failures.dart';
 import 'package:spliqo/core/storage/secure_storage_service.dart';
+import 'package:spliqo/core/utils/payment_assist_service.dart';
 import 'package:spliqo/data/datasources/api_client.dart';
 import 'package:spliqo/data/datasources/supabase_client_provider.dart';
 import 'package:spliqo/data/repositories/payment_repository.dart';
@@ -383,6 +384,7 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
         isLoading: false,
         errorMessage: null,
       );
+      _cancelNotificationIfConfirmedPaid();
     } on Object catch (e) {
       if (_isDisposed) {
         return;
@@ -528,6 +530,7 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
         isRemovedFromSession: removed,
         connectionStatus: RealtimeConnectionStatus.live,
       );
+      _cancelNotificationIfConfirmedPaid();
     } on Failure {
       if (_isDisposed) {
         return;
@@ -545,6 +548,14 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
       }
       state = state.copyWith(
         connectionStatus: RealtimeConnectionStatus.offline,
+      );
+    }
+  }
+
+  void _cancelNotificationIfConfirmedPaid() {
+    if (!state.isHost && state.currentSettlement?.payStatus == PayStatus.paid) {
+      unawaited(
+        ref.read(paymentAssistServiceProvider).cancelForSession(sessionId),
       );
     }
   }

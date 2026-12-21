@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/theme/app_theme.dart';
+import 'package:spliqo/data/repositories/session_repository.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/home_screen.dart';
 import 'package:spliqo/state/session_providers.dart';
@@ -109,6 +110,83 @@ void main() {
           .getTopLeft(find.text(AppStrings.activeSessionsTitle))
           .dy;
       expect(draftY, lessThan(activeY));
+    },
+  );
+
+  testWidgets(
+    'Host sees unsettled finalized splits in Active Splits with Confirm/Settling pills',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const finalizedUnsettled = SessionModel(
+        id: 'fin-1',
+        hostId: 'u-host',
+        title: 'Blueleaf Bistro',
+        currency: 'INR',
+        subtotalPaise: 100000,
+        taxPaise: 5000,
+        serviceChargePaise: 0,
+        discountPaise: 0,
+        roundOffPaise: 0,
+        totalPaise: 105000,
+        status: SessionStatus.finalized,
+        revision: 4,
+      );
+
+      final fakeRepo = FakeSessionRepository()
+        ..activeSessionSummaries = const [
+          ActiveSessionSummary(
+            session: finalizedUnsettled,
+            myRole: ParticipantRole.host,
+            participantCount: 3,
+            completedCount: 3,
+            mySelectionCompleted: true,
+            myPayStatus: PayStatus.paid,
+            unsettledCount: 2,
+            pendingConfirmationCount: 1,
+          ),
+        ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sessionRepositoryProvider.overrideWithValue(fakeRepo)],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const HomeScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Blueleaf Bistro'), findsOneWidget);
+      expect(find.text(AppStrings.activeSplitConfirmPill), findsOneWidget);
+      expect(find.text('1 awaiting confirmation'), findsOneWidget);
+
+      // Verify visibility rules: host sees finalized split while unsettledCount > 0,
+      // and hides it once every guest is confirmed paid or marked pay_later (unsettledCount == 0).
+      expect(
+        SessionRepository.shouldShowInActiveSplits(
+          status: SessionStatus.finalized,
+          isHost: true,
+          myPayPreference: PayPreference.undecided,
+          myPayStatus: PayStatus.paid,
+          unsettledCount: 1,
+        ),
+        isTrue,
+      );
+      expect(
+        SessionRepository.shouldShowInActiveSplits(
+          status: SessionStatus.finalized,
+          isHost: true,
+          myPayPreference: PayPreference.undecided,
+          myPayStatus: PayStatus.paid,
+          unsettledCount: 0,
+        ),
+        isFalse,
+      );
     },
   );
 }

@@ -20,7 +20,47 @@ void main() {
     totalPaise: 90000,
     status: SessionStatus.finalized,
     revision: 1,
+    items: [
+      BillItemModel(
+        id: 'i-1',
+        sessionId: 's-1',
+        position: 0,
+        name: 'Masala Dosa',
+        pricePaise: 30000,
+      ),
+      BillItemModel(
+        id: 'i-2',
+        sessionId: 's-1',
+        position: 1,
+        name: 'Shared Pizza',
+        pricePaise: 60000,
+      ),
+    ],
   );
+
+  const claims = [
+    ClaimModel(
+      id: 'c-1',
+      sessionId: 's-1',
+      itemId: 'i-1',
+      participantId: 'p-1',
+      source: ClaimSource.self,
+    ),
+    ClaimModel(
+      id: 'c-2',
+      sessionId: 's-1',
+      itemId: 'i-2',
+      participantId: 'p-1',
+      source: ClaimSource.self,
+    ),
+    ClaimModel(
+      id: 'c-3',
+      sessionId: 's-1',
+      itemId: 'i-2',
+      participantId: 'p-2',
+      source: ClaimSource.self,
+    ),
+  ];
 
   const participants = [
     ParticipantModel(
@@ -44,21 +84,22 @@ void main() {
       participantId: 'p-1',
       sessionId: 's-1',
       finalAmountPaise: 45000,
-      payPreference: PayPreference.selfPay,
+      payPreference: PayPreference.payToHost,
       payStatus: PayStatus.paid,
     ),
     SettlementModel(
       participantId: 'p-2',
       sessionId: 's-1',
       finalAmountPaise: 45000,
-      payPreference: PayPreference.selfPay,
+      payPreference: PayPreference.payToHost,
       payStatus: PayStatus.paid,
     ),
   ];
 
   group('SettlementShareSheet Widget Tests', () {
-    testWidgets('renders formatted breakdown and copies summary text',
-        (tester) async {
+    testWidgets('renders formatted breakdown and copies summary text', (
+      tester,
+    ) async {
       String? copiedString;
 
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -80,6 +121,7 @@ void main() {
               session: session,
               participants: participants,
               settlements: settlements,
+              claims: claims,
             ),
           ),
         ),
@@ -103,6 +145,8 @@ void main() {
       expect(copiedString, contains('Spliqo Bill Settlement'));
       expect(copiedString, contains('Dinner at Paragon'));
       expect(copiedString, contains('Alice Host: ₹450.00'));
+      expect(copiedString, contains('- Masala Dosa (₹300.00)'));
+      expect(copiedString, contains('- Shared Pizza (₹300.00 · split by 2)'));
       expect(copiedString, contains('Bob Diner: ₹450.00 [Paid ✓]'));
     });
   });

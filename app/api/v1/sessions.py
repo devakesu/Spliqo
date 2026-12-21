@@ -11,6 +11,7 @@ from app.core.security.auth import get_current_user_id
 from app.integrations.gemini import ReceiptUploadPart
 from app.schemas.sessions import (
     CreateDraftSessionRequest,
+    FinalizeSessionRequest,
     FinalizeSessionResponse,
     ParseReceiptResponse,
     PatchDraftSessionRequest,
@@ -153,11 +154,12 @@ async def resolve_unclaimed(
 @router.post("/{session_id}/finalize", response_model=FinalizeSessionResponse)
 async def finalize_session(
     session_id: str,
+    data: FinalizeSessionRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> FinalizeSessionResponse:
-    """Host action to authoritatively finalize a session and compute final shares."""
+    """Host action to authoritatively finalize a session with one payout method."""
     return await sessions_service.finalize_session(
-        user_id=user_id, session_id=session_id,
+        user_id=user_id, session_id=session_id, data=data,
     )
 
 

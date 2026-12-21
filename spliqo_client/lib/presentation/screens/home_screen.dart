@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
+import 'package:spliqo/core/router/session_navigation.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
@@ -15,6 +16,8 @@ import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
+import 'package:spliqo/presentation/screens/host_review_screen.dart';
+import 'package:spliqo/presentation/screens/settlement_screen.dart';
 import 'package:spliqo/presentation/widgets/food_bill_entry_dialog.dart';
 import 'package:spliqo/presentation/widgets/join_room_sheet.dart';
 import 'package:spliqo/presentation/widgets/split_category_grid.dart';
@@ -33,14 +36,61 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with RouteAware, WidgetsBindingObserver {
   String? _resumingDraftId;
   String? _lastHandledJoinParam;
+  ModalRoute<void>? _subscribedRoute;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _maybeOpenJoinSheetFromDeepLink(widget.initialJoinCode);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is ModalRoute<void> && route != _subscribedRoute) {
+      if (_subscribedRoute != null) {
+        appRouteObserver.unsubscribe(this);
+      }
+      _subscribedRoute = route;
+      appRouteObserver.subscribe(this, route);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_subscribedRoute != null) {
+      appRouteObserver.unsubscribe(this);
+      _subscribedRoute = null;
+    }
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didPopNext() {
+    _refreshHomeLists();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshHomeLists();
+    }
+  }
+
+  void _refreshHomeLists() {
+    if (!mounted) {
+      return;
+    }
+    ref
+      ..invalidate(hostDraftSessionsProvider)
+      ..invalidate(activeSessionsProvider);
   }
 
   @override
@@ -68,8 +118,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       if (GoRouter.maybeOf(context) != null) {
         context.go(AppRoutes.home);
       }
-      unawaited(JoinRoomSheet.show(context, initialToken: token));
+      unawaited(_openJoinSheet(initialToken: token));
     });
+  }
+
+  Future<void> _openJoinSheet({String? initialToken}) async {
+    final sessionId = await JoinRoomSheet.show(
+      context,
+      initialToken: initialToken,
+    );
+    if (sessionId != null && mounted) {
+      await _pushActiveRoom(sessionId);
+    }
   }
 
   Future<void> _pushFoodBill(FoodBillRouteArgs args) async {
@@ -102,6 +162,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ..invalidate(hostDraftSessionsProvider)
         ..invalidate(activeSessionsProvider);
     }
+  }
+
+  Future<void> _pushHostReview(String sessionId) async {
+    if (GoRouter.maybeOf(context) != null) {
+      await context.push(AppRoutes.review(sessionId));
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => HostReviewScreen(sessionId: sessionId),
+        ),
+      );
+    }
+    _refreshHomeLists();
+  }
+
+  Future<void> _pushSettlement(String sessionId) async {
+    if (GoRouter.maybeOf(context) != null) {
+      await context.push(AppRoutes.settle(sessionId));
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SettlementScreen(sessionId: sessionId),
+        ),
+      );
+    }
+    _refreshHomeLists();
   }
 
   Future<void> _handleFoodTap() async {
@@ -388,7 +474,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 _buildJoinCodeCard(
                   theme: theme,
                   colors: colors,
-                  onTap: () => JoinRoomSheet.show(context),
+                  onTap: () => unawaited(_openJoinSheet()),
                 ),
 
                 // Draft Splits Section (visible only when host has >= 1 draft)
@@ -456,7 +542,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
                 const SizedBox(height: AppSpacing.sm + 2),
 
-                if (activeSplits.isEmpty)
+                if (activeSplits.isEmpty && activeAsync.hasError)
+                  _buildActiveErrorCard(theme, colors)
+                else if (activeSplits.isEmpty)
                   _buildEmptyStateCard(theme, colors)
                 else
                   for (var i = 0; i < activeSplits.length; i++) ...[
@@ -467,9 +555,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                       summary: activeSplits[i],
                       colors: colors,
-                      onTap: () => unawaited(
-                        _pushActiveRoom(activeSplits[i].session.id),
-                      ),
+                      onTap: () {
+                        final item = activeSplits[i];
+                        if (item.isFinalized) {
+                          unawaited(_pushSettlement(item.session.id));
+                        } else if (item.session.status ==
+                                SessionStatus.reviewing &&
+                            item.isHost) {
+                          unawaited(_pushHostReview(item.session.id));
+                        } else {
+                          unawaited(_pushActiveRoom(item.session.id));
+                        }
+                      },
                     ),
                   ],
               ],
@@ -646,6 +743,45 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
+  Widget _buildActiveErrorCard(ThemeData theme, AppSemanticColors colors) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.md + 4),
+      decoration: BoxDecoration(
+        color: colors.errorSoftBg,
+        borderRadius: AppRadius.roundedLg,
+        border: Border.all(color: colors.errorBorder),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off_rounded, color: colors.errorFg, size: 22),
+          const SizedBox(width: AppSpacing.sm + 4),
+          Expanded(
+            child: Text(
+              'Could not load active splits. Pull down or tap Retry.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          TextButton(
+            onPressed: _refreshHomeLists,
+            style: TextButton.styleFrom(
+              foregroundColor: colors.errorFg,
+              minimumSize: const Size(48, 48),
+            ),
+            child: const Text(
+              'Retry',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildEmptyStateCard(ThemeData theme, AppSemanticColors colors) {
     return Container(
       width: double.infinity,
@@ -734,13 +870,82 @@ class _ActiveSplitCard extends StatelessWidget {
     final theme = Theme.of(context);
     final session = summary.session;
     final isReviewing = session.status == SessionStatus.reviewing;
-    final statusBg = isReviewing
-        ? colors.warningBadgeBg
-        : colors.successBadgeBg;
-    final statusFg = isReviewing ? colors.warningFg : colors.successFg;
-    final statusLabel = isReviewing
-        ? AppStrings.activeSplitReviewingPill
-        : AppStrings.activeSplitLivePill;
+    final isFinalized = summary.isFinalized;
+    final needsAttention = isFinalized
+        ? (summary.isHost
+              ? summary.pendingConfirmationCount > 0
+              : summary.myPayStatus == PayStatus.pending)
+        : isReviewing;
+
+    final Color statusBg;
+    final Color statusFg;
+    final Color iconBg;
+    final Color borderColor;
+    final IconData leadingIcon;
+    final String statusLabel;
+    final String progressCopy;
+
+    if (isFinalized) {
+      if (summary.isHost) {
+        if (summary.pendingConfirmationCount > 0) {
+          statusBg = colors.warningBadgeBg;
+          statusFg = colors.warningFg;
+          iconBg = colors.warningSoftBg;
+          borderColor = colors.warningBorder;
+          leadingIcon = Icons.mark_chat_unread_outlined;
+          statusLabel = AppStrings.activeSplitConfirmPill;
+          progressCopy =
+              '${summary.pendingConfirmationCount} awaiting confirmation';
+        } else {
+          statusBg = colors.infoSoftBg;
+          statusFg = colors.infoFg;
+          iconBg = colors.infoSoftBg;
+          borderColor = colors.infoBorder;
+          leadingIcon = Icons.payments_outlined;
+          statusLabel = AppStrings.activeSplitSettlingPill;
+          progressCopy = '${summary.unsettledCount} remaining to settle';
+        }
+      } else if (summary.myPayStatus == PayStatus.pending) {
+        statusBg = colors.warningBadgeBg;
+        statusFg = colors.warningFg;
+        iconBg = colors.warningSoftBg;
+        borderColor = colors.warningBorder;
+        leadingIcon = Icons.hourglass_top_rounded;
+        statusLabel = AppStrings.activeSplitPendingPill;
+        progressCopy = 'Waiting for host to confirm';
+      } else {
+        statusBg = colors.infoSoftBg;
+        statusFg = colors.infoFg;
+        iconBg = colors.infoSoftBg;
+        borderColor = colors.infoBorder;
+        leadingIcon = Icons.payments_outlined;
+        statusLabel = AppStrings.activeSplitSettlingPill;
+        progressCopy = 'Payment pending';
+      }
+    } else if (isReviewing) {
+      statusBg = colors.warningBadgeBg;
+      statusFg = colors.warningFg;
+      iconBg = colors.warningSoftBg;
+      borderColor = colors.warningBorder;
+      leadingIcon = Icons.rate_review_outlined;
+      statusLabel = AppStrings.activeSplitReviewingPill;
+      progressCopy =
+          '${summary.participantCount} joined · '
+          '${summary.completedCount}/${summary.participantCount} done';
+    } else {
+      statusBg = colors.successBadgeBg;
+      statusFg = colors.successFg;
+      iconBg = colors.primarySoftBg;
+      borderColor = needsAttention
+          ? colors.warningBorder
+          : colors.primaryBorder;
+      leadingIcon = Icons.bolt_rounded;
+      statusLabel = AppStrings.activeSplitLivePill;
+      progressCopy =
+          '${summary.participantCount} joined · '
+          '${summary.completedCount}/${summary.participantCount} done';
+    }
+
     final roleLabel = summary.isHost
         ? AppStrings.activeSplitHostBadge
         : AppStrings.activeSplitJoinedBadge;
@@ -749,9 +954,7 @@ class _ActiveSplitCard extends StatelessWidget {
       color: colors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: AppRadius.roundedLg,
-        side: BorderSide(
-          color: isReviewing ? colors.warningBorder : colors.primaryBorder,
-        ),
+        side: BorderSide(color: borderColor),
       ),
       child: InkWell(
         onTap: onTap,
@@ -769,18 +972,10 @@ class _ActiveSplitCard extends StatelessWidget {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: isReviewing
-                        ? colors.warningSoftBg
-                        : colors.primarySoftBg,
+                    color: iconBg,
                     borderRadius: AppRadius.roundedSm,
                   ),
-                  child: Icon(
-                    isReviewing
-                        ? Icons.rate_review_outlined
-                        : Icons.bolt_rounded,
-                    size: 20,
-                    color: statusFg,
-                  ),
+                  child: Icon(leadingIcon, size: 20, color: statusFg),
                 ),
                 const SizedBox(width: AppSpacing.sm + 4),
                 Expanded(
@@ -838,8 +1033,7 @@ class _ActiveSplitCard extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            '${summary.participantCount} joined · '
-                            '${summary.completedCount}/${summary.participantCount} done',
+                            progressCopy,
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: colors.textMuted,
                               fontFeatures: const [

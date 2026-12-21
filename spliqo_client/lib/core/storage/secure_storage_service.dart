@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:spliqo/core/errors/failures.dart';
@@ -22,6 +24,8 @@ abstract final class SecureStorageKeys {
   static const String pendingProfileSetupUserId =
       'spliqo_sec_pending_profile_user_id';
   static const String profileConfirmedPrefix = 'spliqo_sec_profile_confirmed_';
+  static const String activePaymentNotifSessions =
+      'active_payment_notification_sessions';
 }
 
 /// Enterprise-grade secure storage service enforcing hardware-backed encryption.
@@ -164,6 +168,35 @@ class SecureStorageService {
       key: '${SecureStorageKeys.profileConfirmedPrefix}$userId',
     );
     return val == 'true';
+  }
+
+  /// Stores only session UUIDs with active pinned payment-assist notifications
+  /// (zero PII, zero amounts) so app startup/resume can cancel confirmed ones.
+  Future<Set<String>> getActivePaymentNotificationSessionIds() async {
+    try {
+      final raw = await read(key: SecureStorageKeys.activePaymentNotifSessions);
+      if (raw == null || raw.isEmpty) {
+        return const <String>{};
+      }
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) {
+        return const <String>{};
+      }
+      return decoded.whereType<String>().toSet();
+    } on Object {
+      return const <String>{};
+    }
+  }
+
+  Future<void> saveActivePaymentNotificationSessionIds(Set<String> ids) async {
+    if (ids.isEmpty) {
+      await delete(key: SecureStorageKeys.activePaymentNotifSessions);
+      return;
+    }
+    await write(
+      key: SecureStorageKeys.activePaymentNotifSessions,
+      value: jsonEncode(ids.toList(growable: false)),
+    );
   }
 }
 

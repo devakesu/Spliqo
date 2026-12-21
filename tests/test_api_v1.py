@@ -221,9 +221,13 @@ async def test_full_session_lifecycle(
             session_id,
         )
 
-    # 8. Host Finalizes session
+    # 8. Host Finalizes session with single chosen payout method
     finalize_resp = await async_client.post(
         f"/api/v1/sessions/{session_id}/finalize",
+        json={
+            "payout_method_type": "upi_id",
+            "payout_method_value": "host@okhdfcbank",
+        },
         headers=host_auth,
     )
     assert finalize_resp.status_code == 200
@@ -233,26 +237,26 @@ async def test_full_session_lifecycle(
     # Total must equal exactly updated_draft total paise
     assert sum(amounts.values()) == updated_draft["total_paise"]
 
-    # 9. Guest selects payment preference 'self_pay'
+    # 9. Guest selects payment preference 'pay_to_host'
     pref_resp = await async_client.patch(
         f"/api/v1/sessions/{session_id}/payment-preference",
-        json={"preference": "self_pay"},
+        json={"preference": "pay_to_host"},
         headers=guest_auth,
     )
     assert pref_resp.status_code == 200
-    assert pref_resp.json()["pay_preference"] == "self_pay"
+    assert pref_resp.json()["pay_preference"] == "pay_to_host"
 
-    # 10. Guest fetches payment intent (server-assembled upi://pay URI)
+    # 10. Guest fetches host payout hand-off details (no upi://pay deep link)
     intent_resp = await async_client.get(
         f"/api/v1/sessions/{session_id}/payment-intent",
         headers=guest_auth,
     )
     assert intent_resp.status_code == 200
     intent_data = intent_resp.json()
-    assert "upi://pay?" in intent_data["upi_uri"]
-    assert "pa=host%40okhdfcbank" in intent_data["upi_uri"]
-    assert intent_data["host_vpa"] == "host@okhdfcbank"
+    assert intent_data["payout_method_type"] == "upi_id"
+    assert intent_data["payout_method_value"] == "host@okhdfcbank"
     assert intent_data["amount_paise"] == amounts[guest_participant_id]
+    assert intent_data["reference_code"].startswith("SPL-")
 
     # 11. Guest marks payment as pending
     pending_resp = await async_client.post(
@@ -273,12 +277,12 @@ async def test_full_session_lifecycle(
 
 
 @pytest.mark.asyncio
-async def test_unclaimed_items_resolution_and_host_waive(
+async def test_unclaimed_items_resolution_and_restaurant_pay_later(
     async_client: AsyncClient,
     host_user_id: str,
     guest_user_id: str,
 ) -> None:
-    """Test resolution of unclaimed items in reviewing phase and host_pays waive flow."""
+    """Test resolution of unclaimed items, pay_later, pay_restaurant, reject and confirm."""
     host_auth = make_auth_header(host_user_id)
     guest_auth = make_auth_header(guest_user_id)
 
@@ -336,6 +340,10 @@ async def test_unclaimed_items_resolution_and_host_waive(
     # 4. Finalize fails with unresolved_items
     fin_fail = await async_client.post(
         f"/api/v1/sessions/{session_id}/finalize",
+        json={
+            "payout_method_type": "upi_id",
+            "payout_method_value": "host@okhdfcbank",
+        },
         headers=host_auth,
     )
     assert fin_fail.status_code == 409
@@ -353,28 +361,61 @@ async def test_unclaimed_items_resolution_and_host_waive(
     # 6. Now finalization succeeds
     fin_success = await async_client.post(
         f"/api/v1/sessions/{session_id}/finalize",
+        json={
+            "payout_method_type": "upi_id",
+            "payout_method_value": "host@okhdfcbank",
+        },
         headers=host_auth,
     )
     assert fin_success.status_code == 200
     assert fin_success.json()["status"] == "finalized"
 
-    # 7. Guest requests host to cover share ('host_pays')
-    pref_resp = await async_client.patch(
+    # 7. Guest saves 'pay_later' for future pending payments view
+    later_resp = await async_client.patch(
         f"/api/v1/sessions/{session_id}/payment-preference",
-        json={"preference": "host_pays"},
+        json={"preference": "pay_later"},
         headers=guest_auth,
     )
-    assert pref_resp.status_code == 200
-    assert pref_resp.json()["pay_preference"] == "host_pays"
+    assert later_resp.status_code == 200
+    assert later_resp.json()["pay_preference"] == "pay_later"
 
-    # 8. Host confirms waived
-    waive_resp = await async_client.post(
+    # 8. Guest switches to 'pay_restaurant', marks pending, host rejects then confirms paid
+    rest_resp = await async_client.patch(
+        f"/api/v1/sessions/{session_id}/payment-preference",
+        json={"preference": "pay_restaurant"},
+        headers=guest_auth,
+    )
+    assert rest_resp.status_code == 200
+    assert rest_resp.json()["pay_preference"] == "pay_restaurant"
+
+    pending_resp = await async_client.post(
+        f"/api/v1/sessions/{session_id}/payment-pending",
+        headers=guest_auth,
+    )
+    assert pending_resp.status_code == 200
+    assert pending_resp.json()["pay_status"] == "pending"
+
+    reject_resp = await async_client.post(
         f"/api/v1/sessions/{session_id}/payment-confirm",
-        json={"action": "confirm_waived", "target_participant_id": guest_pid},
+        json={"action": "reject_unpaid", "target_participant_id": guest_pid},
         headers=host_auth,
     )
-    assert waive_resp.status_code == 200
-    assert waive_resp.json()["pay_status"] == "waived"
+    assert reject_resp.status_code == 200
+    assert reject_resp.json()["pay_status"] == "unpaid"
+
+    pending_again = await async_client.post(
+        f"/api/v1/sessions/{session_id}/payment-pending",
+        headers=guest_auth,
+    )
+    assert pending_again.status_code == 200
+
+    confirm_resp = await async_client.post(
+        f"/api/v1/sessions/{session_id}/payment-confirm",
+        json={"action": "confirm_paid", "target_participant_id": guest_pid},
+        headers=host_auth,
+    )
+    assert confirm_resp.status_code == 200
+    assert confirm_resp.json()["pay_status"] == "paid"
 
 
 @pytest.mark.asyncio

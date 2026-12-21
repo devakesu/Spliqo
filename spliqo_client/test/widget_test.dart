@@ -183,7 +183,7 @@ void main() {
         participantId: 'p-1',
         sessionId: 'sess-1',
         finalAmountPaise: 35000,
-        payPreference: PayPreference.selfPay,
+        payPreference: PayPreference.payToHost,
         payStatus: PayStatus.pending,
       );
 

@@ -13,7 +13,7 @@ from app.core.config import settings
 from app.core.infra.limiter import limiter
 from app.core.security.fle import get_envelope_encryptor
 from app.main import app
-from app.schemas.payments import PayoutProfileUpsertRequest, SetPayoutProfileRequest
+from app.schemas.payments import PayoutProfileUpsertRequest
 from app.services.payments_service import mask_upi_id
 from tests.conftest import TEST_EC_PRIVATE_KEY
 
@@ -79,9 +79,6 @@ def test_payout_profile_request_validation() -> None:
                 "is_admin": True,
             },
         )
-
-    with pytest.raises(ValueError):
-        SetPayoutProfileRequest(upi_id="invalid")
 
 
 def test_mask_upi_id() -> None:

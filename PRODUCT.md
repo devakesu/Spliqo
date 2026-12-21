@@ -9,7 +9,7 @@ adaptive
 ## Users
 
 - **Host**: The person who pays the restaurant bill and coordinates the split—photographs the receipt, verifies parsed line items and adjustments, invites the table, resolves any unclaimed items, finalises the bill, and confirms or waives participant settlements.
-- **Participants (Guests)**: Diners at the table (up to 30 per session, authenticated users) who join via a 6-character room code or deep link, claim the items they consumed, monitor their live **Estimated** share, and either pay their **Final** share directly via UPI or ask the host to cover it.
+- **Participants (Guests)**: Diners at the table (up to 30 per session, authenticated users) who join via a 6-character room code or deep link, claim the items they consumed, monitor their live **Estimated** share, and choose **Pay to Host**, **Pay directly to Restaurant**, or **Pay to Host Later**.
 
 ## Product Purpose
 
@@ -17,7 +17,7 @@ Fair restaurant bill coordination without the math. Spliqo turns a receipt photo
 
 ## Positioning
 
-- **Zero-custody, UPI-native settlement**: Spliqo never holds or moves funds; it generates server-assembled `upi://pay` intents (with a 1-tap clipboard fallback) so participants pay the host directly.
+- **Zero-custody, UPI-native settlement**: Spliqo never holds or moves funds; it securely reveals the host's UPI IDs / mobile number (or final amount for direct restaurant payments), copies to clipboard, pins an on-device private amount reminder notification, and opens the user's installed UPI app home screen (avoiding NPCI's blocked P2P intent links).
 - **Nobody pays for food they did not claim**: Unclaimed items are never auto-distributed; only an explicit, audited host action allocates them before finalisation.
 - **Strict Estimate vs. Final separation**: Client-side calculations before finalisation are always labelled **Estimated** and never create payment obligations; exact liabilities are computed once on the server in integer paise using Largest Remainder allocation.
 
@@ -29,7 +29,7 @@ Fair restaurant bill coordination without the math. Spliqo turns a receipt photo
   2. **Active**: Participants join via 6-character room code or deep link, claim items, see live **Estimated** shares, and tap *Done Selecting*.
   3. **Reviewing**: Triggered automatically when all participants complete or manually when the host locks the room; host resolves any unclaimed items (assign to participant, split equally, or host absorbs).
   4. **Finalised**: Server computes immutable final shares in one transaction.
-  5. **Settlement**: Participants choose *Pay my share* (`self_pay` via UPI intent / clipboard fallback) or *Let host cover* (`host_pays`); host confirms, rejects, or waives each share.
+  5. **Settlement**: Participants choose *Pay to Host* (`pay_to_host`), *Pay directly to Restaurant* (`pay_restaurant`), or *Pay to Host Later* (`pay_later`); host confirms or rejects each share.
 - **Tenancy**: Session-isolated—there is no organization tenant, and hosting is per-session.
 
 ## Capabilities and Constraints

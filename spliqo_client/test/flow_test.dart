@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:spliqo/core/storage/secure_storage_service.dart';
+import 'package:spliqo/core/utils/payment_assist_service.dart';
 import 'package:spliqo/core/utils/receipt_image_service.dart';
 import 'package:spliqo/data/repositories/payment_repository.dart';
 import 'package:spliqo/data/repositories/session_repository.dart';
@@ -176,7 +178,11 @@ class FakeSessionRepository implements SessionRepository {
   }
 
   @override
-  Future<Map<String, dynamic>> finalizeSession(String sessionId) async {
+  Future<Map<String, dynamic>> finalizeSession(
+    String sessionId, {
+    required PayoutMethodType payoutMethodType,
+    required String payoutMethodValue,
+  }) async {
     finalized = true;
     session = session?.copyWith(status: SessionStatus.finalized);
     return {'status': 'finalized'};
@@ -350,9 +356,19 @@ class FakeSessionRepository implements SessionRepository {
   }
 }
 
+class _FakeFlowPaymentAssistService extends PaymentAssistService {
+  new() : super(secureStorage: SecureStorageService());
+
+  @override
+  Future<List<InstalledUpiApp>> getInstalledUpiApps() async => const [
+    InstalledUpiApp(id: 'com.google.android.apps.nbu.paisa.user', name: 'GPay'),
+  ];
+
+  @override
+  Future<void> cancelForSession(String sessionId) async {}
+}
+
 class FakePaymentRepository implements PaymentRepository {
-  String upiUri =
-      'upi://pay?pa=host%40okhdfcbank&pn=Host+Alice&am=350.00&cu=INR';
   PayPreference? lastUpdatedPreference;
   bool pendingMarked = false;
   String? confirmedParticipantId;
@@ -360,12 +376,13 @@ class FakePaymentRepository implements PaymentRepository {
 
   @override
   Future<PaymentIntentModel> getPaymentIntent(String sessionId) async {
-    return PaymentIntentModel(
-      upiUri: upiUri,
-      hostVpa: 'host@okhdfcbank',
+    return const PaymentIntentModel(
+      payoutMethodType: PayoutMethodType.upiId,
+      payoutMethodValue: 'host@okhdfcbank',
       amountPaise: 35000,
       formattedAmount: '350.00',
       payeeName: 'Host Alice',
+      referenceCode: 'SPL-SESS1',
     );
   }
 
@@ -391,7 +408,7 @@ class FakePaymentRepository implements PaymentRepository {
       participantId: 'part-guest',
       sessionId: 'sess-1',
       finalAmountPaise: 35000,
-      payPreference: PayPreference.selfPay,
+      payPreference: PayPreference.payToHost,
       payStatus: PayStatus.pending,
     );
   }
@@ -408,16 +425,17 @@ class FakePaymentRepository implements PaymentRepository {
       participantId: targetParticipantId,
       sessionId: sessionId,
       finalAmountPaise: 35000,
-      payPreference: action == 'confirm_waived'
-          ? PayPreference.hostPays
-          : PayPreference.selfPay,
-      payStatus: action == 'confirm_waived' ? PayStatus.waived : PayStatus.paid,
+      payPreference: PayPreference.payToHost,
+      payStatus: action == 'confirm_paid' ? PayStatus.paid : PayStatus.unpaid,
     );
   }
 
   @override
   Future<PayoutProfileModel> getPayoutProfile() async =>
-      const PayoutProfileModel(upiIds: []);
+      const PayoutProfileModel(
+        phoneNumber: '+919876543210',
+        upiIds: ['host@okhdfcbank'],
+      );
 
   @override
   Future<PayoutProfileModel> savePayoutProfile({
@@ -425,9 +443,6 @@ class FakePaymentRepository implements PaymentRepository {
     required List<String> upiIds,
     String? idempotencyKey,
   }) async => PayoutProfileModel(phoneNumber: phoneNumber, upiIds: upiIds);
-
-  @override
-  Future<void> setPayoutProfile(String upiId) async {}
 }
 
 class TestSessionRoomNotifier extends SessionRoomNotifier {
@@ -770,7 +785,9 @@ void main() {
           ),
         );
 
-        expect(find.text('Reviewing Phase'), findsOneWidget);
+        expect(find.text('Reviewing Phase'), findsNothing);
+        // Header review button removed; bottom banner CTA remains.
+        expect(find.byTooltip('Review & Finalise'), findsNothing);
         expect(
           find.text(
             'All participants finished! Proceed to resolve unallocated costs.',
@@ -884,14 +901,14 @@ void main() {
             participantId: 'part-host',
             sessionId: sessionId,
             finalAmountPaise: 42000,
-            payPreference: PayPreference.selfPay,
+            payPreference: PayPreference.payToHost,
             payStatus: PayStatus.paid,
           ),
           SettlementModel(
             participantId: 'part-guest',
             sessionId: sessionId,
             finalAmountPaise: 26250,
-            payPreference: PayPreference.selfPay,
+            payPreference: PayPreference.payToHost,
             payStatus: PayStatus.unpaid,
           ),
         ],
@@ -926,14 +943,120 @@ void main() {
       await tester.tap(finalizeBtn);
       await tester.pumpAndSettle();
 
+      // Intermediate single payout method picker sheet opens before finalising.
+      expect(
+        find.text('Where do you want to receive Payments?'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('host@okhdfcbank'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('confirm_finalize_with_payout_btn')),
+      );
+      await tester.pumpAndSettle();
+
       expect(fakeRepo.finalized, isTrue);
       expect(find.byType(SettlementScreen), findsOneWidget);
     });
+
+    testWidgets(
+      'opens participant items breakdown sheet and lays out cleanly at 360px',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        const claims = [
+          ClaimModel(
+            id: 'c-1',
+            sessionId: sessionId,
+            itemId: 'item-1', // ₹400 shared by host & guest -> ₹200 each
+            participantId: 'part-host',
+            source: ClaimSource.self,
+          ),
+          ClaimModel(
+            id: 'c-2',
+            sessionId: sessionId,
+            itemId: 'item-1',
+            participantId: 'part-guest',
+            source: ClaimSource.hostAssigned,
+          ),
+          ClaimModel(
+            id: 'c-3',
+            sessionId: sessionId,
+            itemId: 'item-2', // ₹100 solo for guest
+            participantId: 'part-guest',
+            source: ClaimSource.self,
+          ),
+        ];
+
+        final fakeRepo = FakeSessionRepository(
+          session: sampleReviewingSession,
+          participants: const [hostParticipant, guestParticipant],
+          claims: claims,
+        );
+
+        final state = SessionRoomState(
+          session: sampleReviewingSession,
+          participants: const [hostParticipant, guestParticipant],
+          claims: claims,
+          currentParticipantId: hostParticipant.id,
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRepositoryProvider.overrideWithValue(fakeRepo),
+              sessionRoomProvider(
+                sessionId,
+              ).overrideWith(() => TestSessionRoomNotifier(sessionId, state)),
+            ],
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: const HostReviewScreen(sessionId: sessionId),
+            ),
+          ),
+        );
+
+        // Total bill moved to right side with REVIEWING badge without overflow
+        expect(find.text('REVIEWING'), findsOneWidget);
+        expect(find.text('Total Bill ₹682.50'), findsOneWidget);
+        expect(find.text('(You)'), findsOneWidget);
+
+        // Scroll down to Guest Bob card and tap to inspect claimed items
+        await tester.scrollUntilVisible(
+          find.text('Guest Bob'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(find.text('Guest Bob'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('2 items claimed'), findsOneWidget);
+        expect(find.text('Paneer Butter Masala'), findsOneWidget);
+        expect(find.text('Shared by 2'), findsOneWidget);
+        expect(find.text('Host assigned'), findsOneWidget);
+        expect(find.text('₹200.00'), findsOneWidget);
+        expect(find.text('of ₹400.00'), findsOneWidget);
+        expect(find.text('Garlic Naan'), findsOneWidget);
+        expect(find.text('Solo'), findsOneWidget);
+        expect(find.text('₹100.00'), findsOneWidget);
+        expect(find.text('Estimated Share'), findsOneWidget);
+        expect(find.text('ESTIMATED'), findsNothing);
+        // Items subtotal ₹300.00 -> Est. share = 30000 * 68250 / 65000 = 31500 = ₹315.00
+        expect(find.text('₹300.00'), findsOneWidget);
+        expect(find.text('₹315.00'), findsOneWidget);
+      },
+    );
   });
 
-  group('Screen 4: SettlementScreen & Payment Intent Tests', () {
+  group('Screen 4: SettlementScreen & Payment Hand-off Tests', () {
     testWidgets(
-      'renders immutable final shares, handles participant payment preference and upi intent',
+      'renders immutable final shares and opens Pay to Host sheet to notify host',
       (tester) async {
         tester.view.physicalSize = const Size(800, 1600);
         tester.view.devicePixelRatio = 1.0;
@@ -947,17 +1070,10 @@ void main() {
           participants: const [hostParticipant, guestParticipant],
           settlements: const [
             SettlementModel(
-              participantId: 'part-host',
-              sessionId: sessionId,
-              finalAmountPaise: 42000,
-              payPreference: PayPreference.selfPay,
-              payStatus: PayStatus.paid,
-            ),
-            SettlementModel(
               participantId: 'part-guest',
               sessionId: sessionId,
               finalAmountPaise: 26250,
-              payPreference: PayPreference.selfPay,
+              payPreference: PayPreference.payToHost,
               payStatus: PayStatus.unpaid,
             ),
           ],
@@ -968,52 +1084,52 @@ void main() {
           ProviderScope(
             overrides: [
               paymentRepositoryProvider.overrideWithValue(fakePaymentRepo),
+              paymentAssistServiceProvider.overrideWithValue(
+                _FakeFlowPaymentAssistService(),
+              ),
               sessionRoomProvider(sessionId).overrideWith(
                 () => TestSessionRoomNotifier(sessionId, settledState),
               ),
             ],
-            child: const MaterialApp(
-              home: SettlementScreen(sessionId: sessionId),
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: const SettlementScreen(sessionId: sessionId),
             ),
           ),
         );
+        await tester.pumpAndSettle();
 
         expect(find.text('Final Settlement'), findsOneWidget);
         expect(find.text('Bill Finalised'), findsOneWidget);
         expect(find.text('YOUR FINAL SHARE'), findsOneWidget);
         expect(find.text('Final'), findsOneWidget);
-        expect(
-          find.text('₹262.50'),
-          findsNWidgets(2),
-        ); // Header share & list share
+        expect(find.text('₹262.50'), findsOneWidget);
 
-        // Preference choice chips
-        expect(find.text('Pay my share'), findsOneWidget);
-        expect(find.text('Let host cover'), findsOneWidget);
+        // 3 payment choices
+        expect(find.text('Pay to Host'), findsOneWidget);
+        expect(find.text('Pay Directly to Restaurant'), findsOneWidget);
+        expect(find.text('Pay to Host Later'), findsOneWidget);
 
-        // Actions for self_pay + unpaid
-        expect(find.text('Pay with UPI App'), findsOneWidget);
-        expect(find.text('Mark as Paid (Notify Host)'), findsOneWidget);
+        // Host explicitly badged Paid Restaurant even without host settlement row
+        expect(find.text('Paid Restaurant'), findsOneWidget);
 
-        // Test "Mark as Paid"
-        await tester.tap(find.text('Mark as Paid (Notify Host)'));
-        await tester.pump();
+        // Open Pay to Host sheet and notify host
+        await tester.tap(find.text('Pay to Host'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('host@okhdfcbank'), findsOneWidget);
+        await tester.tap(find.text("I've Paid Host · Notify Host"));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Notify Host'));
+        await tester.pumpAndSettle();
         expect(fakePaymentRepo.pendingMarked, isTrue);
-
-        // Test "Pay with UPI App"
-        fakeUrlLauncher.canLaunchResult = false;
-        await tester.tap(find.text('Pay with UPI App'));
-        await tester.pumpAndSettle();
-
-        // Since canLaunch is false, fallback dialog opens
-        expect(find.text('UPI App Not Available'), findsOneWidget);
-        expect(find.text('Copy Intent'), findsOneWidget);
-        await tester.tap(find.text('Close'));
-        await tester.pumpAndSettle();
       },
     );
 
-    testWidgets('host views participant payments and confirms or waives', (
+    testWidgets('host views participant payments and confirms paid', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(800, 1600);
@@ -1031,14 +1147,14 @@ void main() {
             participantId: 'part-host',
             sessionId: sessionId,
             finalAmountPaise: 42000,
-            payPreference: PayPreference.selfPay,
+            payPreference: PayPreference.payToHost,
             payStatus: PayStatus.paid,
           ),
           SettlementModel(
             participantId: 'part-guest',
             sessionId: sessionId,
             finalAmountPaise: 26250,
-            payPreference: PayPreference.selfPay,
+            payPreference: PayPreference.payToHost,
             payStatus: PayStatus.pending,
           ),
         ],
@@ -1053,21 +1169,32 @@ void main() {
               () => TestSessionRoomNotifier(sessionId, hostSettledState),
             ),
           ],
-          child: const MaterialApp(
-            home: SettlementScreen(sessionId: sessionId),
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: const SettlementScreen(sessionId: sessionId),
           ),
         ),
       );
+      await tester.pumpAndSettle();
 
       expect(find.text('Participant Settlements & Actions'), findsOneWidget);
-      expect(find.text('PENDING'), findsOneWidget);
+      expect(find.text('Pending Confirmation'), findsOneWidget);
+      // Share button removed from header
+      expect(find.byTooltip('Share Breakdown'), findsNothing);
 
-      // Host sees "Confirm Paid" button for pending guest
       final confirmBtn = find.text('Confirm Paid');
       expect(confirmBtn, findsOneWidget);
 
       await tester.tap(confirmBtn);
-      await tester.pump();
+      await tester.pumpAndSettle();
+
+      // Confirmation dialog shown before confirming payment
+      expect(find.text('Confirm Payment?'), findsOneWidget);
+      await tester.tap(find.text('Confirm Payment'));
+      await tester.pumpAndSettle();
 
       expect(fakePaymentRepo.confirmedParticipantId, equals('part-guest'));
       expect(fakePaymentRepo.confirmedAction, equals('confirm_paid'));

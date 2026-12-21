@@ -7,6 +7,7 @@ import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
+import 'package:spliqo/domain/allocation/allocation.dart';
 import 'package:spliqo/domain/models/session.dart';
 
 /// Modal bottom sheet for sharing and exporting the final settlement breakdown.
@@ -15,36 +16,78 @@ import 'package:spliqo/domain/models/session.dart';
 /// - Formatted summary for WhatsApp and messaging apps.
 /// - Native OS share sheet integration via SharePlus.
 /// - One-tap copy to clipboard.
-class SettlementShareSheet extends StatelessWidget {
+class SettlementShareSheet extends StatefulWidget {
   const new({
     required this.session,
     required this.participants,
     required this.settlements,
+    this.claims = const <ClaimModel>[],
     super.key,
   });
 
   final SessionModel session;
   final List<ParticipantModel> participants;
   final List<SettlementModel> settlements;
+  final List<ClaimModel> claims;
 
   static Future<void> show(
     BuildContext context, {
     required SessionModel session,
     required List<ParticipantModel> participants,
     required List<SettlementModel> settlements,
+    List<ClaimModel> claims = const <ClaimModel>[],
   }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (_) => SettlementShareSheet(
         session: session,
         participants: participants,
         settlements: settlements,
+        claims: claims,
       ),
     );
+  }
+
+  @override
+  State<SettlementShareSheet> createState() => _SettlementShareSheetState();
+}
+
+class _SettlementShareSheetState extends State<SettlementShareSheet> {
+  final ScrollController _scrollController = ScrollController();
+  bool _isScrollable = false;
+
+  SessionModel get session => widget.session;
+  List<ParticipantModel> get participants => widget.participants;
+  List<SettlementModel> get settlements => widget.settlements;
+  List<ClaimModel> get claims => widget.claims;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _updateScrollable());
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _updateScrollable([ScrollMetrics? metrics]) {
+    if (!mounted) {
+      return;
+    }
+    final maxExtent =
+        metrics?.maxScrollExtent ??
+        (_scrollController.hasClients
+            ? _scrollController.position.maxScrollExtent
+            : 0.0);
+    final canScroll = maxExtent > 1.0;
+    if (canScroll != _isScrollable) {
+      setState(() => _isScrollable = canScroll);
+    }
   }
 
   String _generateSummaryText() {
@@ -87,10 +130,7 @@ class SettlementShareSheet extends StatelessWidget {
                 ))
           : (s?.finalAmountPaise ?? 0);
 
-      final isSettled =
-          isHost ||
-          s?.payStatus == PayStatus.paid ||
-          s?.payStatus == PayStatus.waived;
+      final isSettled = isHost || s?.payStatus == PayStatus.paid;
 
       if (isSettled) {
         settledCount++;
@@ -99,15 +139,15 @@ class SettlementShareSheet extends StatelessWidget {
 
       final String statusTag;
       if (isHost) {
-        statusTag = '[Host · Paid Bill]';
+        statusTag = '[Host · Paid Restaurant]';
       } else if (s?.payStatus == PayStatus.paid) {
         statusTag = '[Paid ✓]';
-      } else if (s?.payStatus == PayStatus.waived) {
-        statusTag = '[Covered by Host]';
       } else if (s?.payStatus == PayStatus.pending) {
-        statusTag = '[Pending Host Confirmation]';
-      } else if (s?.payPreference == PayPreference.hostPays) {
-        statusTag = '[Host Cover Requested]';
+        statusTag = s?.payPreference == PayPreference.payRestaurant
+            ? '[Pending · Paid Restaurant]'
+            : '[Pending Host Confirmation]';
+      } else if (s?.payPreference == PayPreference.payLater) {
+        statusTag = '[Pay Later]';
       } else {
         statusTag = '[Unpaid]';
       }
@@ -115,6 +155,27 @@ class SettlementShareSheet extends StatelessWidget {
       buffer.writeln(
         '• ${p.displayName}: ${CurrencyFormatter.formatPaise(amountPaise)} $statusTag',
       );
+
+      // Include each participant's claimed items using exact integer-paise split.
+      for (final item in session.items) {
+        final claimantIds = claims
+            .where((c) => c.itemId == item.id)
+            .map((c) => c.participantId)
+            .toSet();
+        if (!claimantIds.contains(p.id)) {
+          continue;
+        }
+        final shares = splitExact(item.pricePaise, {
+          for (final id in claimantIds) id: 1,
+        });
+        final sharePaise = shares[p.id] ?? 0;
+        final splitNote = claimantIds.length > 1
+            ? ' · split by ${claimantIds.length}'
+            : '';
+        buffer.writeln(
+          '  - ${item.name} (${CurrencyFormatter.formatPaise(sharePaise)}$splitNote)',
+        );
+      }
     }
 
     buffer
@@ -122,7 +183,7 @@ class SettlementShareSheet extends StatelessWidget {
       ..writeln(
         '📊 *Progress:* $settledCount of ${participants.length} settled (${CurrencyFormatter.formatPaise(collectedPaise)} / ${CurrencyFormatter.formatPaise(session.totalPaise)})',
       )
-      ..writeln('Coordinated with Spliqo');
+      ..writeln('Coordinated with Spliqo (https://spliqo.devakesu.com)');
 
     return buffer.toString();
   }
@@ -153,106 +214,131 @@ class SettlementShareSheet extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final summaryText = _generateSummaryText();
+    final sheetHeight = MediaQuery.sizeOf(context).height * 0.75;
 
-    return Material(
-      color: theme.colorScheme.surface,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Grab handle
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.outlineVariant,
-                    borderRadius: BorderRadius.circular(2),
+    return SizedBox(
+      height: sheetHeight,
+      child: Material(
+        color: colors.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Grab handle
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: colors.dragHandle,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.receipt_long_rounded, color: colors.primaryFg),
-                      const SizedBox(width: 8),
-                      Text(
+                Row(
+                  children: [
+                    Icon(Icons.receipt_long_rounded, color: colors.primaryFg),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
                         'Share Settlement Breakdown',
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w800,
+                          color: colors.textPrimary,
                         ),
                       ),
-                    ],
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              // Visual preview card
-              Container(
-                constraints: const BoxConstraints(maxHeight: 280),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest.withValues(
-                    alpha: 0.3,
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: theme.colorScheme.outlineVariant.withValues(
-                      alpha: 0.5,
                     ),
-                  ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
                 ),
-                child: SingleChildScrollView(
-                  child: SelectableText(
-                    summaryText,
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 12,
-                      height: 1.4,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
+                const SizedBox(height: 12),
 
-              // Share & Copy Action Buttons
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => _copyToClipboard(context),
-                      icon: const Icon(Icons.copy_rounded, size: 16),
-                      label: const Text('Copy Text'),
+                // Expanded scrollable preview card filling the 3/4-height sheet
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(14, 14, 6, 14),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceVariant,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: colors.border),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 2,
-                    child: ElevatedButton.icon(
-                      onPressed: () => _shareViaApp(context),
-                      icon: const Icon(Icons.share_rounded, size: 18),
-                      label: const Text('Share to WhatsApp / Apps'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.brandPrimary,
-                        foregroundColor: AppColors.white,
+                    child: NotificationListener<ScrollMetricsNotification>(
+                      onNotification: (notification) {
+                        final maxExtent = notification.metrics.maxScrollExtent;
+                        if ((maxExtent > 1.0) != _isScrollable) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            _updateScrollable(notification.metrics);
+                          });
+                        }
+                        return false;
+                      },
+                      child: RawScrollbar(
+                        controller: _scrollController,
+                        thumbVisibility: _isScrollable,
+                        thickness: 4,
+                        radius: const Radius.circular(999),
+                        minThumbLength: 36,
+                        thumbColor: colors.borderStrong.withValues(alpha: 0.7),
+                        child: SingleChildScrollView(
+                          controller: _scrollController,
+                          padding: EdgeInsets.only(
+                            right: _isScrollable ? 12 : 8,
+                          ),
+                          child: SelectableText(
+                            summaryText,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                              height: 1.45,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ],
-              ),
-            ],
+                ),
+                const SizedBox(height: 16),
+
+                // Share & Copy Action Buttons
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _copyToClipboard(context),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                        ),
+                        icon: const Icon(Icons.copy_rounded, size: 16),
+                        label: const Text('Copy Text'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton.icon(
+                        onPressed: () => _shareViaApp(context),
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                          backgroundColor: AppColors.brandPrimary,
+                          foregroundColor: AppColors.white,
+                        ),
+                        icon: const Icon(Icons.share_rounded, size: 18),
+                        label: const Text('Share to WhatsApp / Apps'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

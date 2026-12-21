@@ -168,6 +168,9 @@ abstract final class AppStrings {
   static const String activeSplitJoinedBadge = 'Joined';
   static const String activeSplitLivePill = 'Live';
   static const String activeSplitReviewingPill = 'Reviewing';
+  static const String activeSplitSettlingPill = 'Settling';
+  static const String activeSplitPendingPill = 'Pending Confirmation';
+  static const String activeSplitConfirmPill = 'Confirm Payments';
   static const String estimatedShareTitle = 'YOUR CURRENT ESTIMATED SHARE';
   static const String estimatedTag = 'Estimated';
   static const String doneSelectingCTA = 'Done Selecting';

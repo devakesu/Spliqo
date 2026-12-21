@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
+import 'package:spliqo/core/errors/failures.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
@@ -53,11 +54,20 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
   }
 
   Future<void> _handleJoin() async {
-    final code = SpliqoInviteLink.normalizeForSubmit(_codeController.text);
+    if (_isLoading) {
+      return;
+    }
+    final raw = _codeController.text;
+    final extracted = raw.contains('://')
+        ? SpliqoInviteLink.extractCodeFromText(raw)
+        : raw;
+    final code = extracted != null
+        ? SpliqoInviteLink.normalizeForSubmit(extracted)
+        : null;
     final name = _nameController.text.trim();
 
     if (code == null) {
-      setState(() => _errorMessage = 'Please enter a valid invite code.');
+      setState(() => _errorMessage = 'Please enter a valid invite link.');
       return;
     }
     if (name.isEmpty) {
@@ -85,17 +95,28 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
         if (GoRouter.maybeOf(context) != null) {
           unawaited(context.push(AppRoutes.room(sessionId)));
         } else {
-          Navigator.of(context).push(
+          await Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => ActiveRoomScreen(sessionId: sessionId),
             ),
           );
         }
       }
-    } on Exception catch (e) {
+    } on Failure catch (e) {
+      if (!mounted) {
+        return;
+      }
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Could not join session: $e';
+        _errorMessage = e.message;
+      });
+    } on Exception {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'Could not join this split. Please check the invite link and try again.';
       });
     }
   }

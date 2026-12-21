@@ -12,7 +12,6 @@ from app.schemas.payments import (
     PaymentIntentResponse,
     PayoutProfileResponse,
     PayoutProfileUpsertRequest,
-    SetPayoutProfileRequest,
     SettlementResponse,
     UpdatePayPreferenceRequest,
 )
@@ -57,29 +56,12 @@ async def upsert_payout_profile(
     )
 
 
-@router.post("/payout-profile", status_code=status.HTTP_200_OK)
-@limiter.limit(settings.rate_limit_profile)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
-async def set_payout_profile(
-    request: Request,
-    data: SetPayoutProfileRequest,
-    user_id: Annotated[str, Depends(get_current_user_id)],
-) -> dict[str, str]:
-    """Host sets their primary payout UPI ID (encrypted at rest via FLE in Backend-only table)."""
-    await payments_service.save_host_payout_upi(
-        user_id=user_id,
-        upi_id=data.upi_id,
-        ip_address=_client_ip(request),
-        trace_id=_trace_id(request),
-    )
-    return {"message": "Payout UPI profile saved securely."}
-
-
 @router.get("/sessions/{session_id}/payment-intent", response_model=PaymentIntentResponse)
 async def get_payment_intent(
     session_id: str,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> PaymentIntentResponse:
-    """Fetch server-assembled upi://pay intent for a finalized session."""
+    """Fetch host's decrypted payout UPI IDs & mobile number for a finalized session."""
     return await payments_service.get_payment_intent(user_id=user_id, session_id=session_id)
 
 
@@ -89,7 +71,7 @@ async def update_payment_preference(
     data: UpdatePayPreferenceRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> SettlementResponse:
-    """Participant sets their payment preference (self_pay or host_pays)."""
+    """Participant sets their payment preference (pay_to_host, pay_restaurant, pay_later)."""
     return await payments_service.update_payment_preference(
         user_id=user_id,
         session_id=session_id,
@@ -112,7 +94,7 @@ async def confirm_payment(
     data: ConfirmPaymentRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> SettlementResponse:
-    """Host confirms receipt or waives share."""
+    """Host confirms or rejects participant payment."""
     return await payments_service.confirm_payment(
         user_id=user_id,
         session_id=session_id,

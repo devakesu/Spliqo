@@ -7,8 +7,10 @@ import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
+import 'package:spliqo/core/utils/payment_assist_service.dart';
 import 'package:spliqo/presentation/widgets/crystal_navbar.dart';
 import 'package:spliqo/state/payout_profile_provider.dart';
+import 'package:spliqo/state/session_providers.dart';
 
 /// Enterprise shell layout holding the persistent floating chromatic-glass navbar across root tabs.
 class MainShellScaffold extends ConsumerStatefulWidget {
@@ -20,9 +22,42 @@ class MainShellScaffold extends ConsumerStatefulWidget {
   ConsumerState<MainShellScaffold> createState() => _MainShellScaffoldState();
 }
 
-class _MainShellScaffoldState extends ConsumerState<MainShellScaffold> {
+class _MainShellScaffoldState extends ConsumerState<MainShellScaffold>
+    with WidgetsBindingObserver {
   static const int _profileTabIndex = 2;
   bool _handlingGuard = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _reconcilePaymentNotifications();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _reconcilePaymentNotifications();
+    }
+  }
+
+  void _reconcilePaymentNotifications() {
+    unawaited(
+      ref
+          .read(paymentAssistServiceProvider)
+          .reconcileActiveNotifications(ref.read(sessionRepositoryProvider)),
+    );
+  }
 
   Future<void> _handleTabTap(int index) async {
     final currentIndex = widget.navigationShell.currentIndex;
