@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/domain/allocation/allocation.dart';
 import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 
 /// Modal bottom sheet for sharing and exporting the final settlement breakdown.
 ///
@@ -57,6 +59,8 @@ class SettlementShareSheet extends StatefulWidget {
 class _SettlementShareSheetState extends State<SettlementShareSheet> {
   final ScrollController _scrollController = ScrollController();
   bool _isScrollable = false;
+  bool _copied = false;
+  Timer? _copiedResetTimer;
 
   SessionModel get session => widget.session;
   List<ParticipantModel> get participants => widget.participants;
@@ -71,6 +75,7 @@ class _SettlementShareSheetState extends State<SettlementShareSheet> {
 
   @override
   void dispose() {
+    _copiedResetTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
   }
@@ -200,19 +205,21 @@ class _SettlementShareSheetState extends State<SettlementShareSheet> {
     unawaited(HapticFeedbackService.lightImpact());
     final text = _generateSummaryText();
     unawaited(Clipboard.setData(ClipboardData(text: text)));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Settlement breakdown copied to clipboard'),
-        duration: Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    _copiedResetTimer?.cancel();
+    setState(() => _copied = true);
+    _copiedResetTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) {
+        setState(() => _copied = false);
+      }
+    });
+    SpliqoToast.success(context, 'Settlement breakdown copied to clipboard');
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final summaryText = _generateSummaryText();
     final sheetHeight = MediaQuery.sizeOf(context).height * 0.75;
 
@@ -220,11 +227,16 @@ class _SettlementShareSheetState extends State<SettlementShareSheet> {
       height: sheetHeight,
       child: Material(
         color: colors.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.lg),
+        ),
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md + 4,
+              vertical: AppSpacing.md,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -233,17 +245,32 @@ class _SettlementShareSheetState extends State<SettlementShareSheet> {
                   child: Container(
                     width: 40,
                     height: 4,
-                    margin: const EdgeInsets.only(bottom: 12),
+                    margin: const EdgeInsets.only(bottom: AppSpacing.sm + 4),
                     decoration: BoxDecoration(
                       color: colors.dragHandle,
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: AppRadius.roundedFull,
                     ),
                   ),
                 ),
                 Row(
                   children: [
-                    Icon(Icons.receipt_long_rounded, color: colors.primaryFg),
-                    const SizedBox(width: 8),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.primarySoftBg,
+                        borderRadius: AppRadius.roundedSm,
+                        border: Border.all(color: colors.primaryBorder),
+                      ),
+                      child: SizedBox(
+                        width: 38,
+                        height: 38,
+                        child: Icon(
+                          Icons.receipt_long_rounded,
+                          color: colors.primaryFg,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm + 4),
                     Expanded(
                       child: Text(
                         'Share Settlement Breakdown',
@@ -254,12 +281,16 @@ class _SettlementShareSheetState extends State<SettlementShareSheet> {
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close),
+                      tooltip: 'Close',
+                      icon: Icon(
+                        Icons.close_rounded,
+                        color: colors.textSecondary,
+                      ),
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.sm + 4),
 
                 // Expanded scrollable preview card filling the 3/4-height sheet
                 Expanded(
@@ -267,7 +298,7 @@ class _SettlementShareSheetState extends State<SettlementShareSheet> {
                     padding: const EdgeInsets.fromLTRB(14, 14, 6, 14),
                     decoration: BoxDecoration(
                       color: colors.surfaceVariant,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: AppRadius.roundedMd,
                       border: Border.all(color: colors.border),
                     ),
                     child: NotificationListener<ScrollMetricsNotification>(
@@ -284,7 +315,7 @@ class _SettlementShareSheetState extends State<SettlementShareSheet> {
                         controller: _scrollController,
                         thumbVisibility: _isScrollable,
                         thickness: 4,
-                        radius: const Radius.circular(999),
+                        radius: const Radius.circular(AppRadius.full),
                         minThumbLength: 36,
                         thumbColor: colors.borderStrong.withValues(alpha: 0.7),
                         child: SingleChildScrollView(
@@ -306,7 +337,7 @@ class _SettlementShareSheetState extends State<SettlementShareSheet> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.md),
 
                 // Share & Copy Action Buttons
                 Row(
@@ -316,12 +347,28 @@ class _SettlementShareSheetState extends State<SettlementShareSheet> {
                         onPressed: () => _copyToClipboard(context),
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size.fromHeight(48),
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: AppRadius.roundedLg,
+                          ),
                         ),
-                        icon: const Icon(Icons.copy_rounded, size: 16),
+                        icon: AnimatedSwitcher(
+                          duration: disableAnimations
+                              ? Duration.zero
+                              : const Duration(milliseconds: 180),
+                          transitionBuilder: (child, anim) => ScaleTransition(
+                            scale: anim,
+                            child: FadeTransition(opacity: anim, child: child),
+                          ),
+                          child: Icon(
+                            _copied ? Icons.check_rounded : Icons.copy_rounded,
+                            key: ValueKey(_copied),
+                            size: 16,
+                          ),
+                        ),
                         label: const Text('Copy Text'),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: AppSpacing.sm + 2),
                     Expanded(
                       flex: 2,
                       child: ElevatedButton.icon(
@@ -330,6 +377,9 @@ class _SettlementShareSheetState extends State<SettlementShareSheet> {
                           minimumSize: const Size.fromHeight(48),
                           backgroundColor: AppColors.brandPrimary,
                           foregroundColor: AppColors.white,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: AppRadius.roundedLg,
+                          ),
                         ),
                         icon: const Icon(Icons.share_rounded, size: 18),
                         label: const Text('Share to WhatsApp / Apps'),

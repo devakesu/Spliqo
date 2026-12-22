@@ -184,142 +184,229 @@ class _LineItemEditSheetState extends State<LineItemEditSheet> {
     final colors = AppSemanticColors.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.lg + bottomInset,
-      ),
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: theme.scaffoldBackgroundColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        color: colors.surface,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.xl),
+        ),
+        border: Border(top: BorderSide(color: colors.border)),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Drag handle
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: colors.dragHandle,
-                borderRadius: AppRadius.roundedFull,
-              ),
-            ),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.sm + 4,
+            AppSpacing.lg,
+            AppSpacing.lg + bottomInset,
           ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                _isEditing ? 'Edit Line Item' : 'Add Line Item',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              if (_isEditing)
-                IconButton(
-                  icon: Icon(
-                    Icons.delete_outline_rounded,
-                    color: colors.errorFg,
+              // Drag handle
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: colors.dragHandle,
+                    borderRadius: AppRadius.roundedFull,
                   ),
-                  tooltip: 'Delete Item',
-                  onPressed: _handleDelete,
                 ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Item Name Field
-          TextField(
-            controller: _nameController,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Item Name',
-              hintText: 'e.g. Garlic Naan',
-              prefixIcon: Icon(Icons.restaurant_menu_rounded),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Price Field
-          TextField(
-            controller: _priceController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
-            ],
-            decoration: const InputDecoration(
-              labelText: 'Price (₹)',
-              hintText: 'e.g. 150.00',
-              prefixText: '₹ ',
-            ),
-          ),
-
-          if (_error != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              _error!,
-              style: TextStyle(color: colors.errorFg, fontSize: 13),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.lg),
-
-          // Split Controls (if editing)
-          if (_isEditing) ...[
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
-                color: colors.primarySoftBg,
-                borderRadius: AppRadius.roundedMd,
               ),
-              child: Row(
+              const SizedBox(height: AppSpacing.md),
+
+              // Header with semantic icon medallion
+              Row(
                 children: [
-                  Icon(
-                    Icons.call_split_rounded,
-                    color: colors.primaryFg,
-                    size: 20,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      'Split item into $_splitCount parts',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.primarySoftBg,
+                      borderRadius: AppRadius.roundedSm,
+                      border: Border.all(color: colors.primaryBorder),
+                    ),
+                    child: SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: Icon(
+                        _isEditing
+                            ? Icons.edit_rounded
+                            : Icons.restaurant_menu_rounded,
+                        color: colors.primaryFg,
+                        size: 20,
+                      ),
                     ),
                   ),
-                  SegmentedButton<int>(
-                    segments: const [
-                      ButtonSegment(value: 2, label: Text('2x')),
-                      ButtonSegment(value: 3, label: Text('3x')),
-                      ButtonSegment(value: 4, label: Text('4x')),
-                    ],
-                    selected: {_splitCount},
-                    onSelectionChanged: (set) {
-                      setState(() => _splitCount = set.first);
-                    },
+                  const SizedBox(width: AppSpacing.sm + 4),
+                  Expanded(
+                    child: Text(
+                      _isEditing ? 'Edit Line Item' : 'Add Line Item',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: colors.textPrimary,
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: AppSpacing.sm),
-                  OutlinedButton(
-                    onPressed: _handleSplit,
-                    child: const Text('Split'),
-                  ),
+                  if (_isEditing)
+                    IconButton(
+                      icon: Icon(
+                        Icons.delete_outline_rounded,
+                        color: colors.errorFg,
+                      ),
+                      tooltip: 'Delete Item',
+                      onPressed: _handleDelete,
+                    ),
                 ],
               ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-          ],
+              const SizedBox(height: AppSpacing.md),
 
-          // Save / Add CTA
-          ElevatedButton(
-            onPressed: _handleSave,
-            child: Text(_isEditing ? 'Save Changes' : 'Add Item'),
+              // Item Name Field
+              TextField(
+                controller: _nameController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Item Name',
+                  hintText: 'e.g. Garlic Naan',
+                  prefixIcon: Icon(Icons.restaurant_menu_rounded),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+
+              // Price Field
+              TextField(
+                controller: _priceController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'Price (₹)',
+                  hintText: 'e.g. 150.00',
+                  prefixText: '₹ ',
+                ),
+              ),
+
+              if (_error != null) ...[
+                const SizedBox(height: AppSpacing.sm + 2),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm + 4,
+                    vertical: AppSpacing.sm,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.errorSoftBg,
+                    borderRadius: AppRadius.roundedSm,
+                    border: Border.all(color: colors.errorBorder),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.error_outline_rounded,
+                        color: colors.errorFg,
+                        size: 16,
+                      ),
+                      const SizedBox(width: AppSpacing.xs + 4),
+                      Expanded(
+                        child: Text(
+                          _error!,
+                          style: TextStyle(
+                            color: colors.errorFg,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.lg),
+
+              // Split Controls (if editing)
+              if (_isEditing) ...[
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: colors.primarySoftBg,
+                    borderRadius: AppRadius.roundedLg,
+                    border: Border.all(color: colors.primaryBorder),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.call_split_rounded,
+                            color: colors.primaryFg,
+                            size: 20,
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              'Split item into $_splitCount parts',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: colors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.sm + 2),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SegmentedButton<int>(
+                              segments: const [
+                                ButtonSegment(value: 2, label: Text('2x')),
+                                ButtonSegment(value: 3, label: Text('3x')),
+                                ButtonSegment(value: 4, label: Text('4x')),
+                              ],
+                              selected: {_splitCount},
+                              onSelectionChanged: (set) {
+                                setState(() => _splitCount = set.first);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          OutlinedButton(
+                            onPressed: _handleSplit,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(64, 44),
+                            ),
+                            child: const Text('Split'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+              ],
+
+              // Save / Add CTA
+              ElevatedButton.icon(
+                onPressed: _handleSave,
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(50),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: AppRadius.roundedLg,
+                  ),
+                ),
+                icon: Icon(
+                  _isEditing ? Icons.check_rounded : Icons.add_rounded,
+                  size: 20,
+                ),
+                label: Text(_isEditing ? 'Save Changes' : 'Add Item'),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

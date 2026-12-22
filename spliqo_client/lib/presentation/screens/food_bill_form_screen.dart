@@ -22,7 +22,9 @@ import 'package:spliqo/presentation/widgets/animated_paise_counter.dart';
 import 'package:spliqo/presentation/widgets/food_bill_item_card.dart';
 import 'package:spliqo/presentation/widgets/receipt_preview_dialog.dart';
 import 'package:spliqo/presentation/widgets/receipt_scanning_view.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_tab_header.dart';
+import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 import 'package:spliqo/state/auth_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
 import 'package:uuid/uuid.dart';
@@ -544,38 +546,30 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
 
     unawaited(HapticFeedbackService.lightImpact());
     _scheduleAutoSave(immediate: false);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text(AppStrings.foodBillDishRemoved),
-          behavior: SnackBarBehavior.floating,
-          persist: false,
-          duration: const Duration(seconds: 3),
-          action: SnackBarAction(
-            label: AppStrings.foodBillUndo,
-            onPressed: () {
-              if (!mounted) {
-                return;
-              }
-              setState(() {
-                final restoreAt = index.clamp(0, _items.length);
-                _items.insert(restoreAt, removed);
-                _nameControllers[removed.localId] = TextEditingController(
-                  text: removedName,
-                );
-                _priceControllers[removed.localId] = TextEditingController(
-                  text: removedPrice,
-                );
-                _nameFocusNodes[removed.localId] = _createBlurFocusNode();
-                _priceFocusNodes[removed.localId] = _createBlurFocusNode();
-                _hasUnsavedChanges = true;
-              });
-              _scheduleAutoSave(immediate: false);
-            },
-          ),
-        ),
-      );
+    SpliqoToast.info(
+      context,
+      AppStrings.foodBillDishRemoved,
+      actionLabel: AppStrings.foodBillUndo,
+      onAction: () {
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          final restoreAt = index.clamp(0, _items.length);
+          _items.insert(restoreAt, removed);
+          _nameControllers[removed.localId] = TextEditingController(
+            text: removedName,
+          );
+          _priceControllers[removed.localId] = TextEditingController(
+            text: removedPrice,
+          );
+          _nameFocusNodes[removed.localId] = _createBlurFocusNode();
+          _priceFocusNodes[removed.localId] = _createBlurFocusNode();
+          _hasUnsavedChanges = true;
+        });
+        _scheduleAutoSave(immediate: false);
+      },
+    );
   }
 
   void _applySession({
@@ -737,11 +731,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
       });
 
       unawaited(HapticFeedbackService.impact());
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text(AppStrings.foodBillSavedSnackbar)),
-        );
+      SpliqoToast.success(context, AppStrings.foodBillSavedSnackbar);
     } on Failure catch (f) {
       if (!mounted) {
         return;
@@ -1452,16 +1442,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
         _isDeleting = false;
       });
       unawaited(HapticFeedbackService.impact());
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text(AppStrings.foodBillDeletedSnackbar),
-            behavior: SnackBarBehavior.floating,
-            persist: false,
-            duration: Duration(seconds: 2),
-          ),
-        );
+      SpliqoToast.info(context, AppStrings.foodBillDeletedSnackbar);
       Navigator.of(context).pop();
     } on Failure catch (f) {
       if (!mounted || _isDisposing) {
@@ -1669,12 +1650,11 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
           height: 3,
           width: double.infinity,
           child: _isSyncInFlight
-              ? LinearProgressIndicator(
+              ? SpliqoLinearProgress(
                   key: const ValueKey('food_bill_saving_bar'),
-                  minHeight: 3,
-                  value: disableAnimations ? 0.65 : null,
-                  backgroundColor: colors.primarySoftBg,
-                  valueColor: AlwaysStoppedAnimation<Color>(colors.primaryFg),
+                  height: 3,
+                  color: colors.primaryFg,
+                  trackColor: colors.primarySoftBg,
                 )
               : const SizedBox.shrink(),
         ),
@@ -3281,13 +3261,9 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                     ),
                   ),
                   child: _isContinuing
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.2,
-                            color: AppColors.white,
-                          ),
+                      ? const SpliqoProgressIndicator.compact(
+                          size: 20,
+                          color: AppColors.white,
                         )
                       : const Text(
                           AppStrings.foodBillContinueToSplitCTA,
@@ -3316,13 +3292,9 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                         height: 50,
                         child: Center(
                           child: _isDeleting
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.2,
-                                    color: AppColors.white,
-                                  ),
+                              ? const SpliqoProgressIndicator.compact(
+                                  size: 18,
+                                  color: AppColors.white,
                                 )
                               : const Icon(
                                   Icons.delete_outline_rounded,

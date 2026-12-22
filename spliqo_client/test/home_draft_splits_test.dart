@@ -11,6 +11,7 @@ import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
 import 'package:spliqo/presentation/screens/home_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/state/session_providers.dart';
 
 import 'flow_test.dart';
@@ -270,7 +271,7 @@ void main() {
         expect(
           find.descendant(
             of: sheetCard,
-            matching: find.byType(CircularProgressIndicator),
+            matching: find.byType(SpliqoProgressIndicator),
           ),
           findsOneWidget,
         );

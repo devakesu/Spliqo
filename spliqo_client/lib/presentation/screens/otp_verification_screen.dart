@@ -12,6 +12,7 @@ import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/theme/app_typography.dart';
 import 'package:spliqo/core/validation/auth_validators.dart';
 import 'package:spliqo/presentation/widgets/auth_widgets.dart';
+import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 import 'package:spliqo/state/auth_provider.dart';
 
 /// Animated 6-digit Email OTP verification screen with an aesthetic on-screen
@@ -132,9 +133,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
 
     if (digits.length < AuthValidators.otpLength) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text(AppStrings.noOtpInClipboard)),
-        );
+        SpliqoToast.warning(context, AppStrings.noOtpInClipboard);
       }
       return;
     }
@@ -171,9 +170,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
     final ok = await ref.read(authNotifierProvider.notifier).resendPendingOtp();
     if (ok && mounted) {
       _startCooldown();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('A fresh 6-digit code was sent.')),
-      );
+      SpliqoToast.success(context, 'A fresh 6-digit code was sent.');
     }
   }
 

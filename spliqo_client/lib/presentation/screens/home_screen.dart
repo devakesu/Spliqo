@@ -20,6 +20,8 @@ import 'package:spliqo/presentation/screens/host_review_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
 import 'package:spliqo/presentation/widgets/food_bill_entry_dialog.dart';
 import 'package:spliqo/presentation/widgets/join_room_sheet.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
+import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 import 'package:spliqo/presentation/widgets/split_category_grid.dart';
 import 'package:spliqo/state/session_providers.dart';
 
@@ -222,16 +224,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         return;
       }
       setState(() => _resumingDraftId = null);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text(AppStrings.draftSplitsResumeError),
-            behavior: SnackBarBehavior.floating,
-            persist: false,
-            duration: Duration(seconds: 3),
-          ),
-        );
+      SpliqoToast.error(context, AppStrings.draftSplitsResumeError);
     }
   }
 
@@ -411,6 +404,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
+          color: colors.primaryFg,
+          backgroundColor: colors.surface,
           onRefresh: () async {
             ref
               ..invalidate(hostDraftSessionsProvider)
@@ -1183,13 +1178,9 @@ class _DraftSplitCard extends StatelessWidget {
                 ),
                 SizedBox(width: isLoading ? AppSpacing.sm + 4 : AppSpacing.xs),
                 if (isLoading)
-                  SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: colors.primaryFg,
-                    ),
+                  SpliqoProgressIndicator.compact(
+                    size: 18,
+                    color: colors.primaryFg,
                   )
                 else
                   Icon(

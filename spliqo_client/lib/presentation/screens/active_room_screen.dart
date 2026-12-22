@@ -22,8 +22,11 @@ import 'package:spliqo/presentation/widgets/estimated_share_footer.dart';
 import 'package:spliqo/presentation/widgets/invite_share_sheet.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
 import 'package:spliqo/presentation/widgets/participant_status_row.dart';
+import 'package:spliqo/presentation/widgets/spliqo_dialog.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_qr_code.dart';
 import 'package:spliqo/presentation/widgets/spliqo_tab_header.dart';
+import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 import 'package:spliqo/state/session_providers.dart';
 
 /// Optional route arguments passed when entering [ActiveRoomScreen].
@@ -263,7 +266,7 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
     if (state.isLoading && state.session == null) {
       return Scaffold(
         backgroundColor: colors.canvas,
-        body: const Center(child: CircularProgressIndicator()),
+        body: const SpliqoLoadingState(label: 'Loading split room…'),
       );
     }
 
@@ -590,17 +593,16 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
               if (items.isEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.xl),
-                    child: Center(
-                      child: Text(
-                        _selectedFilter == _ItemFilter.mine
-                            ? AppStrings.emptyFilterMine
-                            : AppStrings.emptyFilterUnclaimed,
-                        style: TextStyle(
-                          color: colors.textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      AppSpacing.md,
+                      AppSpacing.md,
+                      AppSpacing.xl,
+                    ),
+                    child: _EmptyFilterState(
+                      filter: _selectedFilter,
+                      onBrowseAll: () =>
+                          setState(() => _selectedFilter = _ItemFilter.all),
                     ),
                   ),
                 )
@@ -847,32 +849,30 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
   ) {
     final colors = AppSemanticColors.of(context);
     unawaited(
-      showDialog<void>(
+      showSpliqoDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: colors.surface,
-          surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: AppRadius.roundedXl,
-            side: BorderSide(color: colors.border),
-          ),
-          title: Row(
-            children: [
-              Icon(Icons.lock_outline, color: colors.warningFg),
-              const SizedBox(width: 8),
-              const Expanded(child: Text('Force Lock Room?')),
-            ],
-          ),
+        builder: (ctx) => SpliqoDialog(
+          title: 'Force Lock Room?',
+          icon: Icons.lock_outline_rounded,
+          iconColor: colors.warningFg,
+          iconBgColor: colors.warningSoftBg,
+          iconBorderColor: colors.warningBorder,
           content: const Text(
-            'Any participants who have not tapped "Done Selecting" will be marked complete with their currently claimed items. The room will transition to the Reviewing phase (STANDARDS.md §3.3).',
+            'Any participants who have not tapped "Done Selecting" will also be marked complete with their currently claimed items. The room will transition to the Reviewing phase.',
           ),
           actions: [
-            TextButton(
+            OutlinedButton(
               onPressed: () => Navigator.of(ctx).pop(),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(46),
+                foregroundColor: colors.textPrimary,
+                side: BorderSide(color: colors.borderStrong),
+              ),
               child: const Text('Cancel'),
             ),
-            ElevatedButton(
+            ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
+                minimumSize: const Size.fromHeight(46),
                 backgroundColor: AppColors.amberWarm,
                 foregroundColor: AppColors.white,
               ),
@@ -880,7 +880,8 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
                 Navigator.of(ctx).pop();
                 unawaited(notifier.lockRoom());
               },
-              child: const Text('Lock Room'),
+              icon: const Icon(Icons.lock_rounded, size: 18),
+              label: const Text('Lock Room'),
             ),
           ],
         ),
@@ -947,16 +948,7 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
     if (!mounted || !ok) {
       return;
     }
-    ScaffoldMessenger.of(this.context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text(AppStrings.leftSplitSnackbar),
-          behavior: SnackBarBehavior.floating,
-          persist: false,
-          duration: Duration(seconds: 2),
-        ),
-      );
+    SpliqoToast.info(this.context, AppStrings.leftSplitSnackbar);
     _goToHome();
   }
 
@@ -1019,16 +1011,7 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
     if (!mounted || !ok) {
       return;
     }
-    ScaffoldMessenger.of(this.context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text(AppStrings.cancelledSplitSnackbar),
-          behavior: SnackBarBehavior.floating,
-          persist: false,
-          duration: Duration(seconds: 2),
-        ),
-      );
+    SpliqoToast.info(this.context, AppStrings.cancelledSplitSnackbar);
     _goToHome();
   }
 
@@ -1081,16 +1064,7 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
     if (!mounted || !ok) {
       return;
     }
-    ScaffoldMessenger.of(this.context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text(AppStrings.participantRemovedSnackbar),
-          behavior: SnackBarBehavior.floating,
-          persist: false,
-          duration: Duration(seconds: 2),
-        ),
-      );
+    SpliqoToast.info(this.context, AppStrings.participantRemovedSnackbar);
   }
 }
 
@@ -1297,23 +1271,10 @@ class _RoomPulseCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: AppRadius.roundedFull,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween<double>(end: progress),
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
-                builder: (_, value, _) => LinearProgressIndicator(
-                  value: value,
-                  minHeight: 7,
-                  backgroundColor: colors.surfaceVariant,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    allClaimed ? colors.successFg : colors.primaryFg,
-                  ),
-                ),
-              ),
+            SpliqoLinearProgress(
+              value: progress,
+              height: 7,
+              color: allClaimed ? colors.successFg : colors.primaryFg,
             ),
           ],
         ],
@@ -1621,16 +1582,10 @@ class _WideRoomSideRail extends StatelessWidget {
                                   ClipboardData(text: inviteUrl),
                                 ),
                               );
-                              ScaffoldMessenger.of(context)
-                                ..hideCurrentSnackBar()
-                                ..showSnackBar(
-                                  const SnackBar(
-                                    content: Text(AppStrings.inviteLinkCopied),
-                                    behavior: SnackBarBehavior.floating,
-                                    persist: false,
-                                    duration: Duration(seconds: 2),
-                                  ),
-                                );
+                              SpliqoToast.success(
+                                context,
+                                AppStrings.inviteLinkCopied,
+                              );
                             },
                             icon: const Icon(Icons.link_rounded, size: 16),
                             label: const Text('Copy'),
@@ -1642,8 +1597,13 @@ class _WideRoomSideRail extends StatelessWidget {
                             onPressed: () => unawaited(
                               SharePlus.instance.share(
                                 ShareParams(
-                                  text:
-                                      'Join our split "${session?.title ?? "Split"}" on Spliqo!\nLink: $inviteUrl',
+                                  text: SpliqoInviteLink.buildShareMessage(
+                                    hostName: state.hostDisplayName,
+                                    sessionTitle: session?.title ?? 'Split',
+                                    inviteUrl: inviteUrl,
+                                  ),
+                                  subject:
+                                      'Spliqo Split Invite: ${session?.title ?? "Split"}',
                                 ),
                               ),
                             ),
@@ -2009,6 +1969,122 @@ class _TerminalStateScaffold extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _EmptyFilterState extends StatelessWidget {
+  const new({required this.filter, required this.onBrowseAll});
+
+  final _ItemFilter filter;
+  final VoidCallback onBrowseAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
+    final isMine = filter == _ItemFilter.mine;
+
+    final accentFg = isMine ? colors.primaryFg : colors.successFg;
+    final accentBg = isMine ? colors.primarySoftBg : colors.successSoftBg;
+    final accentBorder = isMine ? colors.primaryBorder : colors.successBorder;
+    final title = isMine
+        ? 'No dishes claimed yet'
+        : AppStrings.emptyFilterUnclaimed;
+    final subtitle = isMine
+        ? AppStrings.emptyFilterMine
+        : 'Nothing left unallocated on this bill.';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.xl,
+      ),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: AppRadius.roundedXl,
+        border: Border.all(color: accentBorder),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  color: accentBg,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: accentBorder),
+                ),
+                child: Icon(
+                  isMine
+                      ? Icons.restaurant_menu_rounded
+                      : Icons.dinner_dining_rounded,
+                  size: 28,
+                  color: accentFg,
+                ),
+              ),
+              if (!isMine)
+                Positioned(
+                  right: -2,
+                  bottom: -2,
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      Icons.check_circle_rounded,
+                      size: 20,
+                      color: colors.successFg,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: colors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.textSecondary,
+              height: 1.4,
+            ),
+          ),
+          if (isMine) ...[
+            const SizedBox(height: AppSpacing.md),
+            TextButton.icon(
+              onPressed: onBrowseAll,
+              style: TextButton.styleFrom(
+                foregroundColor: colors.primaryFg,
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              ),
+              icon: const Icon(Icons.list_alt_rounded, size: 18),
+              label: const Text(
+                'Browse all dishes',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

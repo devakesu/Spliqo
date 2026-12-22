@@ -16,7 +16,11 @@ void main() {
     if (!file.existsSync()) {
       file = File('../../shared/allocation_vectors.json');
     }
-    expect(file.existsSync(), isTrue, reason: 'shared/allocation_vectors.json must exist');
+    expect(
+      file.existsSync(),
+      isTrue,
+      reason: 'shared/allocation_vectors.json must exist',
+    );
     vectorsData = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
   });
 
@@ -30,14 +34,21 @@ void main() {
 
         final claimsRaw = vec['claims'] as Map<String, dynamic>;
         final claims = claimsRaw.map(
-          (k, v) => MapEntry(k, (v as List<dynamic>).map((e) => e as String).toList()),
+          (k, v) => MapEntry(
+            k,
+            (v as List<dynamic>).map((e) => e as String).toList(),
+          ),
         );
 
-        final participants = (vec['participants'] as List<dynamic>).map((e) => e as String).toList();
+        final participants = (vec['participants'] as List<dynamic>)
+            .map((e) => e as String)
+            .toList();
         final subtotalPaise = vec['subtotal_paise'] as int;
         final totalPaise = vec['total_paise'] as int;
         final expectedFinalRaw = vec['expected_final'] as Map<String, dynamic>;
-        final expectedFinal = expectedFinalRaw.map((k, v) => MapEntry(k, v as int));
+        final expectedFinal = expectedFinalRaw.map(
+          (k, v) => MapEntry(k, v as int),
+        );
 
         final result = calculateSplit(
           items: items,
@@ -47,7 +58,11 @@ void main() {
           totalPaise: totalPaise,
         );
 
-        expect(result, equals(expectedFinal), reason: 'Mismatch in vector: ${vec['name']}');
+        expect(
+          result,
+          equals(expectedFinal),
+          reason: 'Mismatch in vector: ${vec['name']}',
+        );
 
         // Sum invariant
         var sumResult = 0;
@@ -73,17 +88,29 @@ void main() {
           totalPaise: totalPaise,
         );
 
-        expect(result, equals(expectedEstimate), reason: 'Mismatch in estimate: ${est['name']}');
+        expect(
+          result,
+          equals(expectedEstimate),
+          reason: 'Mismatch in estimate: ${est['name']}',
+        );
       }
     });
 
     test('estimateSharePaise throws on invalid inputs', () {
       expect(
-        () => estimateSharePaise(itemsPaise: 10, subtotalPaise: 0, totalPaise: 100),
+        () => estimateSharePaise(
+          itemsPaise: 10,
+          subtotalPaise: 0,
+          totalPaise: 100,
+        ),
         throwsArgumentError,
       );
       expect(
-        () => estimateSharePaise(itemsPaise: -1, subtotalPaise: 100, totalPaise: 100),
+        () => estimateSharePaise(
+          itemsPaise: -1,
+          subtotalPaise: 100,
+          totalPaise: 100,
+        ),
         throwsArgumentError,
       );
     });
@@ -123,7 +150,9 @@ void main() {
       expect(
         () => calculateSplit(
           items: {'i1': 5000, 'i2': 3000},
-          claims: {'i1': ['a']}, // i2 unclaimed
+          claims: {
+            'i1': ['a'],
+          }, // i2 unclaimed
           participants: ['a', 'b'],
           subtotalPaise: 8000,
           totalPaise: 8000,
@@ -136,7 +165,9 @@ void main() {
       expect(
         () => calculateSplit(
           items: {'i1': 5000},
-          claims: {'i1': ['a']},
+          claims: {
+            'i1': ['a'],
+          },
           participants: ['a'],
           subtotalPaise: 6000,
           totalPaise: 6000,
@@ -149,7 +180,9 @@ void main() {
       expect(
         () => calculateSplit(
           items: {'i1': 100},
-          claims: {'i1': ['a']},
+          claims: {
+            'i1': ['a'],
+          },
           participants: ['a'],
           subtotalPaise: 100,
           totalPaise: 0,
@@ -160,7 +193,9 @@ void main() {
       expect(
         () => calculateSplit(
           items: {'i1': 100},
-          claims: {'i1': ['a']},
+          claims: {
+            'i1': ['a'],
+          },
           participants: ['a'],
           subtotalPaise: 100,
           totalPaise: maxReceiptTotalPaise + 1,

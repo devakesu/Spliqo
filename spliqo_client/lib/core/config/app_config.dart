@@ -87,10 +87,10 @@ class AppConfig {
 
   /// Resolved backend base URL for the current platform and build mode.
   String get backendUrl => resolveBackendUrl(
-        configuredUrl: _configuredBackendUrl,
-        isAndroid: Platform.isAndroid,
-        isLinux: Platform.isLinux,
-      );
+    configuredUrl: _configuredBackendUrl,
+    isAndroid: Platform.isAndroid,
+    isLinux: Platform.isLinux,
+  );
 
   // ---------------------------------------------------------------------------
   // Compile-time environment defines (--dart-define=KEY=VALUE)
@@ -115,9 +115,7 @@ class AppConfig {
     defaultValue: 'http://localhost:8000',
   );
 
-  static const String _supabaseUrl = String.fromEnvironment(
-    'SUPABASE_URL',
-  );
+  static const String _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 
   static const String _supabasePublishableKey = String.fromEnvironment(
     'SUPABASE_PUBLISHABLE_KEY',
@@ -131,9 +129,7 @@ class AppConfig {
     'GOOGLE_IOS_CLIENT_ID',
   );
 
-  static const String _sentryDsn = String.fromEnvironment(
-    'SENTRY_DSN',
-  );
+  static const String _sentryDsn = String.fromEnvironment('SENTRY_DSN');
 
   static const String _environment = String.fromEnvironment(
     'ENVIRONMENT',

@@ -17,6 +17,9 @@ import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/widgets/invite_share_sheet.dart';
 import 'package:spliqo/presentation/widgets/line_item_edit_sheet.dart';
 import 'package:spliqo/presentation/widgets/receipt_preview_dialog.dart';
+import 'package:spliqo/presentation/widgets/spliqo_dialog.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
+import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 import 'package:spliqo/state/auth_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
 
@@ -232,10 +235,11 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
       text: (currentValuePaise / 100).toStringAsFixed(2),
     );
 
-    final updatedPaise = await showDialog<int>(
+    final updatedPaise = await showSpliqoDialog<int>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: Text(title),
+      builder: (dialogCtx) => SpliqoDialog(
+        title: title,
+        icon: Icons.tune_rounded,
         content: TextField(
           controller: controller,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -246,11 +250,14 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
           ),
         ),
         actions: [
-          TextButton(
+          OutlinedButton(
             onPressed: () => Navigator.of(dialogCtx).pop(),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(46),
+            ),
             child: const Text('Cancel'),
           ),
-          ElevatedButton(
+          ElevatedButton.icon(
             onPressed: () {
               final raw = controller.text.trim().replaceAll(',', '');
               final parts = raw.split('.');
@@ -263,7 +270,11 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
               final total = (rupees * 100) + paise;
               Navigator.of(dialogCtx).pop(total);
             },
-            child: const Text('Save'),
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size.fromHeight(46),
+            ),
+            icon: const Icon(Icons.check_rounded, size: 18),
+            label: const Text('Save'),
           ),
         ],
       ),
@@ -276,12 +287,9 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
 
   Future<void> _activateSession() async {
     if (!_isReconciled) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Please balance the receipt before activating. Sum of items and adjustments must equal Total.',
-          ),
-        ),
+      SpliqoToast.warning(
+        context,
+        'Please balance the receipt before activating. Sum of items and adjustments must equal Total.',
       );
       return;
     }
@@ -414,21 +422,7 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
         ],
       ),
       body: _isLoading
-          ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const CircularProgressIndicator(),
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    _loadingMessage,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            )
+          ? SpliqoLoadingState(label: _loadingMessage)
           : (_session == null && _items.isEmpty)
           ? _buildEmptyState(theme, isDark)
           : _buildReviewContent(theme, isDark),
@@ -631,44 +625,82 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
           ..._items.asMap().entries.map((entry) {
             final idx = entry.key;
             final item = entry.value;
-            return Card(
-              margin: const EdgeInsets.symmetric(vertical: 4),
-              child: ListTile(
-                leading: CircleAvatar(
-                  radius: 14,
-                  backgroundColor: colors.primarySoftBg,
-                  child: Text(
-                    '${idx + 1}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: colors.primaryFg,
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+              child: Material(
+                color: colors.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: AppRadius.roundedLg,
+                  side: BorderSide(color: colors.border),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => _editLineItem(item),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 56),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.sm + 4,
+                      ),
+                      child: Row(
+                        children: [
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colors.primarySoftBg,
+                              borderRadius: AppRadius.roundedSm,
+                              border: Border.all(color: colors.primaryBorder),
+                            ),
+                            child: SizedBox(
+                              width: 30,
+                              height: 30,
+                              child: Center(
+                                child: Text(
+                                  '${idx + 1}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: colors.primaryFg,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm + 4),
+                          Expanded(
+                            child: Text(
+                              item.name,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: colors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Text(
+                            CurrencyFormatter.formatPaise(item.pricePaise),
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: colors.textPrimary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Icon(
+                            Icons.edit_rounded,
+                            size: 16,
+                            color: colors.textMuted,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-                title: Text(
-                  item.name,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      CurrencyFormatter.formatPaise(item.pricePaise),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 20,
-                      color: colors.textMuted,
-                    ),
-                  ],
-                ),
-                onTap: () => _editLineItem(item),
               ),
             );
           }),

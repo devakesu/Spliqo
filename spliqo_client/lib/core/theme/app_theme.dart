@@ -153,6 +153,64 @@ abstract final class AppTheme {
           vertical: AppSpacing.xs + 2,
         ),
       ),
+      dialogTheme: const DialogThemeData(
+        backgroundColor: AppColors.surfaceLight,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.roundedXl,
+          side: BorderSide(color: AppColors.borderLight),
+        ),
+        titleTextStyle: TextStyle(
+          fontFamily: AppTypography.fontFamily,
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+          color: AppColors.textPrimaryLight,
+        ),
+        contentTextStyle: TextStyle(
+          fontFamily: AppTypography.fontFamily,
+          fontSize: 14,
+          height: 1.45,
+          color: AppColors.textSecondaryLight,
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return AppColors.white;
+          }
+          return AppColors.textMutedLight;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return AppColors.brandPrimary;
+          }
+          return AppColors.surfaceVariantLight;
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.transparent;
+          }
+          return AppColors.borderStrongLight;
+        }),
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: AppColors.brandPrimary,
+        linearTrackColor: AppColors.surfaceVariantLight,
+        circularTrackColor: AppColors.brandPrimaryBadgeBg,
+      ),
+      snackBarTheme: const SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        elevation: 0,
+        backgroundColor: AppColors.textPrimaryLight,
+        contentTextStyle: TextStyle(
+          fontFamily: AppTypography.fontFamily,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+          color: AppColors.white,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.roundedLg),
+      ),
     );
   }
 
@@ -306,6 +364,64 @@ abstract final class AppTheme {
           horizontal: AppSpacing.sm + 2,
           vertical: AppSpacing.xs + 2,
         ),
+      ),
+      dialogTheme: const DialogThemeData(
+        backgroundColor: AppColors.surfaceDark,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.roundedXl,
+          side: BorderSide(color: AppColors.borderDark),
+        ),
+        titleTextStyle: TextStyle(
+          fontFamily: AppTypography.fontFamily,
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+          color: AppColors.textPrimaryDark,
+        ),
+        contentTextStyle: TextStyle(
+          fontFamily: AppTypography.fontFamily,
+          fontSize: 14,
+          height: 1.45,
+          color: AppColors.textSecondaryDark,
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return AppColors.onPrimaryDark;
+          }
+          return AppColors.textMutedDark;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return AppColors.brandPrimaryLight;
+          }
+          return AppColors.surfaceVariantDark;
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.transparent;
+          }
+          return AppColors.borderStrongDark;
+        }),
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: AppColors.brandPrimaryLight,
+        linearTrackColor: AppColors.surfaceVariantDark,
+        circularTrackColor: AppColors.brandPrimaryDeep,
+      ),
+      snackBarTheme: const SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        elevation: 0,
+        backgroundColor: AppColors.surfaceVariantDark,
+        contentTextStyle: TextStyle(
+          fontFamily: AppTypography.fontFamily,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimaryDark,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.roundedLg),
       ),
     );
   }

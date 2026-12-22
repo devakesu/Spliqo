@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/resolve_unclaimed_sheet.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 
 void main() {
   const items = [
@@ -197,7 +198,7 @@ void main() {
         await tester.pump();
 
         expect(find.text('Assigning…'), findsOneWidget);
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.byType(SpliqoProgressIndicator), findsOneWidget);
 
         completer.complete();
         await tester.pumpAndSettle();

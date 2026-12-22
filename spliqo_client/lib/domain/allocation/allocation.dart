@@ -79,9 +79,7 @@ Map<String, int> calculateSplit({
     throw ArgumentError('total_out_of_range');
   }
 
-  final itemsTotal = <String, int>{
-    for (final p in participants) p: 0,
-  };
+  final itemsTotal = <String, int>{for (final p in participants) p: 0};
 
   for (final entry in items.entries) {
     final itemId = entry.key;
@@ -90,9 +88,7 @@ Map<String, int> calculateSplit({
     if (claimants == null || claimants.isEmpty) {
       throw ArgumentError('unclaimed_item');
     }
-    final claimantWeights = <String, int>{
-      for (final c in claimants) c: 1,
-    };
+    final claimantWeights = <String, int>{for (final c in claimants) c: 1};
     final shares = splitExact(price, claimantWeights);
     for (final shareEntry in shares.entries) {
       final p = shareEntry.key;

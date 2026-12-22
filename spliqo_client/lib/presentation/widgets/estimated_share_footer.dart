@@ -8,6 +8,7 @@ import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/presentation/widgets/animated_paise_counter.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 
 /// Sticky bottom dock displaying the running provisional share adhering to Section 15.3:
 /// - Rounded top dock with soft surface separation
@@ -112,7 +113,7 @@ class EstimatedShareFooter extends StatelessWidget {
         content: Text(
           isZeroItems
               ? AppStrings.zeroItemsDoneMessage
-              : 'Your picked items will be locked at an estimated share of $formattedEstimate. Your amount may update slightly as others finish.',
+              : 'Your picked items will be locked at an estimated share of $formattedEstimate. Your amount may update as others finish.',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: colors.textSecondary,
             height: 1.4,
@@ -219,7 +220,7 @@ class EstimatedShareFooter extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          isCompleted ? AppStrings.selectionLockedNotice : 'Subject to change as other participants complete their selections.',
+                          isCompleted ? AppStrings.selectionLockedNotice : 'This amount will change as others select items.',
                           style: theme.textTheme.bodySmall?.copyWith(
                             fontSize: 11.5,
                             color: colors.textMuted,
@@ -269,60 +270,77 @@ class EstimatedShareFooter extends StatelessWidget {
               const SizedBox(height: AppSpacing.sm + 4),
 
               // Full-width tactile CTA / locked confirmation strip
-              if (!isCompleted)
-                ElevatedButton.icon(
-                  onPressed: isLoading
-                      ? null
-                      : () => unawaited(_handleDoneSelecting(context)),
-                  icon: isLoading
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            value: disableAnimations ? 0.65 : null,
-                            color: AppColors.white,
-                          ),
-                        )
-                      : const Icon(Icons.check_circle_rounded, size: 20),
-                  label: const Text(
-                    AppStrings.doneSelectingCTA,
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(50),
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: AppRadius.roundedLg,
-                    ),
-                  ),
-                )
-              else
-                Container(
-                  height: 50,
-                  decoration: BoxDecoration(
-                    color: colors.successSoftBg,
-                    borderRadius: AppRadius.roundedLg,
-                    border: Border.all(color: colors.successBorder),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.lock_rounded,
-                        size: 18,
-                        color: colors.successFg,
-                      ),
-                      const SizedBox(width: AppSpacing.xs + 4),
-                      Text(
-                        AppStrings.selectionCompleted,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: colors.successFg,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
+              AnimatedSwitcher(
+                duration: disableAnimations
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 0.97, end: 1).animate(anim),
+                    child: child,
                   ),
                 ),
+                child: !isCompleted
+                    ? SizedBox(
+                        key: const ValueKey('done_selecting_cta'),
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: isLoading
+                              ? null
+                              : () => unawaited(_handleDoneSelecting(context)),
+                          icon: isLoading
+                              ? const SpliqoProgressIndicator.compact(
+                                  size: 18,
+                                  color: AppColors.white,
+                                )
+                              : const Icon(
+                                  Icons.check_circle_rounded,
+                                  size: 20,
+                                ),
+                          label: const Text(
+                            AppStrings.doneSelectingCTA,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(50),
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: AppRadius.roundedLg,
+                            ),
+                          ),
+                        ),
+                      )
+                    : Container(
+                        key: const ValueKey('selection_completed_banner'),
+                        height: 50,
+                        decoration: BoxDecoration(
+                          color: colors.successSoftBg,
+                          borderRadius: AppRadius.roundedLg,
+                          border: Border.all(color: colors.successBorder),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.lock_rounded,
+                              size: 18,
+                              color: colors.successFg,
+                            ),
+                            const SizedBox(width: AppSpacing.xs + 4),
+                            Text(
+                              AppStrings.selectionCompleted,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: colors.successFg,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+              ),
             ],
           ),
         ),

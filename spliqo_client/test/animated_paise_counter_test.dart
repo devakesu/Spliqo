@@ -7,9 +7,7 @@ void main() {
     testWidgets('renders formatted paise amount accurately', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
-          home: Scaffold(
-            body: AnimatedPaiseCounter(amountPaise: 125050),
-          ),
+          home: Scaffold(body: AnimatedPaiseCounter(amountPaise: 125050)),
         ),
       );
 
@@ -17,8 +15,9 @@ void main() {
       expect(find.text('₹1,250.50'), findsOneWidget);
     });
 
-    testWidgets('animates smoothly from initial value to new amount',
-        (tester) async {
+    testWidgets('animates smoothly from initial value to new amount', (
+      tester,
+    ) async {
       var currentAmount = 10000;
 
       await tester.pumpWidget(
@@ -28,9 +27,7 @@ void main() {
               home: Scaffold(
                 body: Column(
                   children: [
-                    AnimatedPaiseCounter(
-                      amountPaise: currentAmount,
-                    ),
+                    AnimatedPaiseCounter(amountPaise: currentAmount),
                     ElevatedButton(
                       onPressed: () {
                         setState(() {
@@ -59,15 +56,14 @@ void main() {
       expect(find.text('₹250.00'), findsOneWidget);
     });
 
-    testWidgets('snaps immediately when disableAnimations is enabled',
-        (tester) async {
+    testWidgets('snaps immediately when disableAnimations is enabled', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         const MediaQuery(
           data: MediaQueryData(disableAnimations: true),
           child: MaterialApp(
-            home: Scaffold(
-              body: AnimatedPaiseCounter(amountPaise: 45000),
-            ),
+            home: Scaffold(body: AnimatedPaiseCounter(amountPaise: 45000)),
           ),
         ),
       );

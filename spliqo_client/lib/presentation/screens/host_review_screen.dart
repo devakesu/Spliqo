@@ -16,7 +16,9 @@ import 'package:spliqo/presentation/widgets/participant_avatar.dart';
 import 'package:spliqo/presentation/widgets/participant_items_sheet.dart';
 import 'package:spliqo/presentation/widgets/resolve_unclaimed_sheet.dart';
 import 'package:spliqo/presentation/widgets/select_payout_method_sheet.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_tab_header.dart';
+import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 import 'package:spliqo/state/payout_profile_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
 
@@ -222,16 +224,7 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
     );
 
     if (result == true && mounted && resolutionMessage != null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(resolutionMessage!),
-            behavior: SnackBarBehavior.floating,
-            persist: false,
-            duration: const Duration(seconds: 2),
-          ),
-        );
+      SpliqoToast.success(context, resolutionMessage!);
     }
   }
 
@@ -313,12 +306,11 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
     if (state.isLoading && state.session == null) {
       return Scaffold(
         backgroundColor: colors.canvas,
-        body: const Center(child: CircularProgressIndicator()),
+        body: const SpliqoLoadingState(label: 'Loading bill review…'),
       );
     }
 
@@ -535,25 +527,12 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                         ],
                       ),
                       const SizedBox(height: 6),
-                      ClipRRect(
-                        borderRadius: AppRadius.roundedFull,
-                        child: TweenAnimationBuilder<double>(
-                          tween: Tween<double>(end: progress),
-                          duration: disableAnimations
-                              ? Duration.zero
-                              : const Duration(milliseconds: 260),
-                          curve: Curves.easeOutCubic,
-                          builder: (_, value, _) => LinearProgressIndicator(
-                            value: value,
-                            minHeight: 7,
-                            backgroundColor: colors.surfaceVariant,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              hasUnclaimed
-                                  ? colors.warningFg
-                                  : colors.successFg,
-                            ),
-                          ),
-                        ),
+                      SpliqoLinearProgress(
+                        value: progress,
+                        height: 7,
+                        color: hasUnclaimed
+                            ? colors.warningFg
+                            : colors.successFg,
                       ),
                       const SizedBox(height: AppSpacing.sm + 4),
                       // Separated Allocated / Unallocated / Adjustments metrics (STANDARDS.md §15.3.4)

@@ -8,6 +8,7 @@ import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 
 /// Modal bottom sheet for host resolution of unclaimed items (STANDARDS.md §3.5).
 ///
@@ -715,19 +716,9 @@ class _ResolveUnclaimedSheetState extends State<ResolveUnclaimedSheet> {
                                             icon:
                                                 _activeAction ==
                                                     'assign_to_participant'
-                                                ? SizedBox(
-                                                    width: 18,
-                                                    height: 18,
-                                                    child:
-                                                        CircularProgressIndicator(
-                                                          strokeWidth: 2,
-                                                          value:
-                                                              disableAnimations
-                                                              ? 0.65
-                                                              : null,
-                                                          color:
-                                                              AppColors.white,
-                                                        ),
+                                                ? const SpliqoProgressIndicator.compact(
+                                                    size: 18,
+                                                    color: AppColors.white,
                                                   )
                                                 : const Icon(
                                                     Icons
@@ -1101,7 +1092,6 @@ class _ActionOptionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
     return Opacity(
       opacity: isDimmed ? 0.55 : 1,
       child: Material(
@@ -1154,15 +1144,7 @@ class _ActionOptionCard extends StatelessWidget {
                   ),
                 ),
                 if (isLoading)
-                  SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      value: disableAnimations ? 0.65 : null,
-                      color: accentColor,
-                    ),
-                  )
+                  SpliqoProgressIndicator.compact(size: 20, color: accentColor)
                 else if (showChevron)
                   Icon(
                     Icons.chevron_right_rounded,

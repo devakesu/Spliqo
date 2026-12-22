@@ -10,6 +10,7 @@ import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/domain/allocation/allocation.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 
 /// Sleek, tap-to-claim bill item card for the live claiming room.
 ///
@@ -313,11 +314,9 @@ class _DishStatusBadge extends StatelessWidget {
       return SizedBox(
         width: 32,
         height: 32,
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            value: disableAnimations ? 0.65 : null,
+        child: Center(
+          child: SpliqoProgressIndicator.compact(
+            size: 20,
             color: colors.primaryFg,
           ),
         ),
@@ -352,7 +351,16 @@ class _DishStatusBadge extends StatelessWidget {
       width: 32,
       height: 32,
       decoration: BoxDecoration(color: bgColor, shape: BoxShape.circle),
-      child: Icon(icon, size: 17, color: iconColor),
+      child: AnimatedSwitcher(
+        duration: disableAnimations
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
+        transitionBuilder: (child, anim) => ScaleTransition(
+          scale: anim,
+          child: FadeTransition(opacity: anim, child: child),
+        ),
+        child: Icon(icon, key: ValueKey(icon), size: 17, color: iconColor),
+      ),
     );
   }
 }

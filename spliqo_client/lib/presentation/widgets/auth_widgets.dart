@@ -5,6 +5,7 @@ import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/theme/app_typography.dart';
 import 'package:spliqo/core/validation/auth_validators.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 
 /// Shared responsive scaffold for Spliqo authentication screens.
 class AuthScaffold extends StatelessWidget {
@@ -138,13 +139,9 @@ class _AuthPrimaryButtonState extends State<AuthPrimaryButton> {
                   ),
                   child: Center(
                     child: widget.isLoading
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: AppColors.white,
-                            ),
+                        ? const SpliqoProgressIndicator.compact(
+                            size: 22,
+                            color: AppColors.white,
                           )
                         : Row(
                             mainAxisSize: MainAxisSize.min,
@@ -246,13 +243,9 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
                   ),
                   child: Center(
                     child: widget.isLoading
-                        ? SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.2,
-                              color: colors.primaryFg,
-                            ),
+                        ? SpliqoProgressIndicator.compact(
+                            size: 20,
+                            color: colors.primaryFg,
                           )
                         : Row(
                             mainAxisSize: MainAxisSize.min,

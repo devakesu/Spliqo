@@ -10,6 +10,8 @@ import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/core/utils/payment_assist_service.dart';
 import 'package:spliqo/domain/models/payment_intent.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
+import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 
 enum UpiPaymentSheetMode { payToHost, payRestaurant }
 
@@ -120,20 +122,14 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
     });
   }
 
-  void _showToast(String message) {
+  void _showToast(
+    String message, {
+    SpliqoToastType type = SpliqoToastType.info,
+  }) {
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          behavior: SnackBarBehavior.floating,
-          persist: false,
-          duration: const Duration(seconds: 2),
-        ),
-      );
+    SpliqoToast.show(context, message: message, type: type);
   }
 
   Future<void> _postPinnedNotification({required String subtitle}) async {
@@ -162,7 +158,10 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
           ? 'Amount copied — open your UPI app to pay ${widget.payeeName}'
           : 'Amount copied — enter exact amount in your UPI app at restaurant',
     );
-    _showToast('Amount copied · pinned reminder active');
+    _showToast(
+      'Amount copied · pinned reminder active',
+      type: SpliqoToastType.success,
+    );
   }
 
   Future<void> _copyUpiId(String vpa) async {
@@ -172,7 +171,10 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
     await _postPinnedNotification(
       subtitle: 'UPI ID copied — paste in your UPI app & enter exact amount',
     );
-    _showToast('UPI ID copied · pinned amount alert active');
+    _showToast(
+      'UPI ID copied · pinned amount alert active',
+      type: SpliqoToastType.success,
+    );
   }
 
   Future<void> _copyPhone(String phone) async {
@@ -183,7 +185,10 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
       subtitle:
           'UPI number copied — paste in your UPI app & enter exact amount',
     );
-    _showToast('UPI number copied · pinned amount alert active');
+    _showToast(
+      'UPI number copied · pinned amount alert active',
+      type: SpliqoToastType.success,
+    );
   }
 
   Future<void> _onTapUpiApp(InstalledUpiApp app) async {
@@ -273,7 +278,7 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                 border: Border.all(color: colors.primaryBorder),
               ),
               child: Icon(
-                Icons.notifications_active_outlined,
+                Icons.notifications_active_rounded,
                 color: colors.primaryFg,
                 size: 20,
               ),
@@ -317,7 +322,7 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                   const SizedBox(height: 4),
                   Text.rich(
                     TextSpan(
-                      text: _isPayToHost ? 'to ' : 'restaurant · notify ',
+                      text: _isPayToHost ? 'to ' : 'Restaurant · Notify ',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: colors.textSecondary,
                       ),
@@ -362,7 +367,7 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                     borderRadius: AppRadius.roundedLg,
                   ),
                 ),
-                icon: const Icon(Icons.notifications_active_outlined, size: 18),
+                icon: const Icon(Icons.notifications_active_rounded, size: 18),
                 label: const Text(
                   'Notify Host',
                   maxLines: 1,
@@ -404,7 +409,7 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
     } on Object catch (e) {
       if (mounted) {
         setState(() => _isSubmitting = false);
-        _showToast('Could not notify host: $e');
+        _showToast('Could not notify host: $e', type: SpliqoToastType.error);
       }
     }
   }
@@ -622,11 +627,25 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                                       side: BorderSide(color: accentBorder),
                                     ),
                                   ),
-                                  icon: Icon(
-                                    _copiedKey == 'amount'
-                                        ? Icons.check_rounded
-                                        : Icons.copy_rounded,
-                                    size: 16,
+                                  icon: AnimatedSwitcher(
+                                    duration: disableAnimations
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 180),
+                                    transitionBuilder: (child, anim) =>
+                                        ScaleTransition(
+                                          scale: anim,
+                                          child: FadeTransition(
+                                            opacity: anim,
+                                            child: child,
+                                          ),
+                                        ),
+                                    child: Icon(
+                                      _copiedKey == 'amount'
+                                          ? Icons.check_rounded
+                                          : Icons.copy_rounded,
+                                      key: ValueKey(_copiedKey == 'amount'),
+                                      size: 16,
+                                    ),
                                   ),
                                   label: Text(
                                     _copiedKey == 'amount'
@@ -754,12 +773,8 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                                 vertical: AppSpacing.md,
                               ),
                               child: Center(
-                                child: SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
+                                child: SpliqoProgressIndicator.compact(
+                                  size: 24,
                                 ),
                               ),
                             )
@@ -804,7 +819,7 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                             child: Row(
                               children: [
                                 Icon(
-                                  Icons.notifications_active_outlined,
+                                  Icons.notifications_active_rounded,
                                   size: 16,
                                   color: colors.textSecondary,
                                 ),
@@ -842,14 +857,9 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                       ),
                     ),
                     icon: _isSubmitting
-                        ? SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              value: disableAnimations ? 0.65 : null,
-                              color: AppColors.white,
-                            ),
+                        ? const SpliqoProgressIndicator.compact(
+                            size: 18,
+                            color: AppColors.white,
                           )
                         : const Icon(Icons.check_circle_outline_rounded),
                     label: Text(

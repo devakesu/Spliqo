@@ -12,7 +12,9 @@ import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_qr_code.dart';
+import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 import 'package:spliqo/state/session_providers.dart';
 
 /// Live modal bottom sheet presenting the branded Spliqo QR code backed by a
@@ -98,16 +100,7 @@ class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
     });
     if (revokePrevious && invite != null) {
       unawaited(HapticFeedbackService.impact());
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text(AppStrings.inviteResetSuccess),
-            behavior: SnackBarBehavior.floating,
-            persist: false,
-            duration: Duration(seconds: 2),
-          ),
-        );
+      SpliqoToast.success(context, AppStrings.inviteResetSuccess);
     }
   }
 
@@ -118,22 +111,15 @@ class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
   void _copyLink(String url) {
     unawaited(Clipboard.setData(ClipboardData(text: url)));
     unawaited(HapticFeedback.lightImpact());
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text(AppStrings.inviteLinkCopied),
-          behavior: SnackBarBehavior.floating,
-          persist: false,
-          duration: Duration(seconds: 2),
-        ),
-      );
+    SpliqoToast.success(context, AppStrings.inviteLinkCopied);
   }
 
-  Future<void> _shareInvite(String url) async {
-    final text =
-        'Join our split "${widget.sessionTitle}" on Spliqo!\n'
-        'Link: $url';
+  Future<void> _shareInvite(String url, {required String hostName}) async {
+    final text = SpliqoInviteLink.buildShareMessage(
+      hostName: hostName,
+      sessionTitle: widget.sessionTitle,
+      inviteUrl: url,
+    );
     await SharePlus.instance.share(
       ShareParams(
         text: text,
@@ -367,8 +353,8 @@ class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
                         width: 204,
                         height: 204,
                         child: Center(
-                          child: CircularProgressIndicator(
-                            value: disableAnimations ? 0.65 : null,
+                          child: SpliqoProgressIndicator(
+                            size: 38,
                             color: colors.primaryFg,
                           ),
                         ),
@@ -480,7 +466,12 @@ class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
                     key: const ValueKey('invite_share_btn'),
                     onPressed: inviteUrl == null
                         ? null
-                        : () => unawaited(_shareInvite(inviteUrl)),
+                        : () => unawaited(
+                            _shareInvite(
+                              inviteUrl,
+                              hostName: roomState.hostDisplayName,
+                            ),
+                          ),
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(48),
                       backgroundColor: colors.secondarySoftBg,

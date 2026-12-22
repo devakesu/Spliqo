@@ -10,6 +10,7 @@ import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/core/validation/auth_validators.dart';
 import 'package:spliqo/domain/models/payment_intent.dart';
 import 'package:spliqo/domain/models/payout_profile.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/state/payout_profile_provider.dart';
 
 class _SavedPayoutOption {
@@ -199,7 +200,6 @@ class _SelectPayoutMethodSheetState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final payoutState = ref.watch(payoutProfileProvider);
     final savedOptions = _buildSavedOptions(payoutState.profile);
 
@@ -338,9 +338,7 @@ class _SelectPayoutMethodSheetState
                                 vertical: AppSpacing.xl,
                               ),
                               child: Center(
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.2,
-                                ),
+                                child: SpliqoProgressIndicator(size: 32),
                               ),
                             )
                           else ...[
@@ -683,14 +681,9 @@ class _SelectPayoutMethodSheetState
                       ),
                     ),
                     icon: _isSubmitting
-                        ? SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              value: disableAnimations ? 0.65 : null,
-                              color: AppColors.white,
-                            ),
+                        ? const SpliqoProgressIndicator.compact(
+                            size: 18,
+                            color: AppColors.white,
                           )
                         : const Icon(Icons.verified_rounded, size: 19),
                     label: Text(

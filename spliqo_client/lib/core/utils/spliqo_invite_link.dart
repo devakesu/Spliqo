@@ -33,6 +33,21 @@ abstract final class SpliqoInviteLink {
     ).toString();
   }
 
+  /// Builds the human-readable share message for a Spliqo split invite.
+  static String buildShareMessage({
+    required String hostName,
+    required String sessionTitle,
+    required String inviteUrl,
+  }) {
+    final cleanHost = hostName.trim().isEmpty ? 'Host' : hostName.trim();
+    final cleanTitle = sessionTitle.trim().isEmpty
+        ? 'Split'
+        : sessionTitle.trim();
+    return '$cleanHost invites you to join the split "$cleanTitle" on Spliqo!\n'
+        'Pick what you had and see your share live — no math needed.\n\n'
+        'Join here: $inviteUrl';
+  }
+
   /// Returns true when [uri] targets Spliqo's join entry point (with or without a code).
   static bool isJoinDeepLink(Uri uri) {
     final normalizedScheme = uri.scheme.toLowerCase();

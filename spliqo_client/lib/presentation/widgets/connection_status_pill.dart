@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 
 /// Connection states for real-time room synchronization.
 enum RealtimeConnectionStatus { live, reconnecting, offline }
@@ -19,64 +21,103 @@ class ConnectionStatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
-    final Color dotColor;
+    final Color fgColor;
     final Color bgColor;
     final Color borderColor;
-    final Color textColor;
     final String label;
+    final Widget leading;
     final IconData? actionIcon;
 
     switch (status) {
       case RealtimeConnectionStatus.live:
-        dotColor = colors.successFg;
+        fgColor = colors.successFg;
         bgColor = colors.successSoftBg;
         borderColor = colors.successBorder;
-        textColor = colors.successFg;
         label = 'Live Sync';
         actionIcon = null;
+        leading = SizedBox(
+          key: const ValueKey('conn_live'),
+          width: 12,
+          height: 12,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: fgColor.withValues(alpha: 0.22),
+                  shape: BoxShape.circle,
+                ),
+                child: const SizedBox(width: 12, height: 12),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: fgColor,
+                  shape: BoxShape.circle,
+                ),
+                child: const SizedBox(width: 6, height: 6),
+              ),
+            ],
+          ),
+        );
       case RealtimeConnectionStatus.reconnecting:
-        dotColor = colors.warningFg;
+        fgColor = colors.warningFg;
         bgColor = colors.warningSoftBg;
         borderColor = colors.warningBorder;
-        textColor = colors.warningFg;
         label = 'Reconnecting...';
         actionIcon = null;
+        leading = SpliqoProgressIndicator.compact(
+          key: const ValueKey('conn_reconnecting'),
+          size: 12,
+          strokeWidth: 1.8,
+          color: fgColor,
+        );
       case RealtimeConnectionStatus.offline:
-        dotColor = colors.errorFg;
+        fgColor = colors.errorFg;
         bgColor = colors.errorSoftBg;
         borderColor = colors.errorBorder;
-        textColor = colors.errorFg;
         label = 'Offline';
         actionIcon = Icons.refresh_rounded;
+        leading = Icon(
+          Icons.cloud_off_rounded,
+          key: const ValueKey('conn_offline'),
+          size: 12,
+          color: fgColor,
+        );
     }
 
-    final content = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    final animDuration = disableAnimations
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+
+    final content = AnimatedContainer(
+      duration: animDuration,
+      curve: Curves.easeOutCubic,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm + 2,
+        vertical: AppSpacing.xs,
+      ),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: AppRadius.roundedFull,
         border: Border.all(color: borderColor),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
-          ),
+          AnimatedSwitcher(duration: animDuration, child: leading),
           const SizedBox(width: 6),
           Text(
             label,
             style: theme.textTheme.labelSmall?.copyWith(
-              color: textColor,
-              fontWeight: FontWeight.w600,
+              color: fgColor,
+              fontWeight: FontWeight.w700,
             ),
           ),
           if (actionIcon != null) ...[
-            const SizedBox(width: 4),
-            Icon(actionIcon, size: 12, color: textColor),
+            const SizedBox(width: AppSpacing.xs),
+            Icon(actionIcon, size: 12, color: fgColor),
           ],
         ],
       ),
@@ -85,7 +126,7 @@ class ConnectionStatusPill extends StatelessWidget {
     if (status == RealtimeConnectionStatus.offline && onRetry != null) {
       return InkWell(
         onTap: onRetry,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: AppRadius.roundedFull,
         child: content,
       );
     }

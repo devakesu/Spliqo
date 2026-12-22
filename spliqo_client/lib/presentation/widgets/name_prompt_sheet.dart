@@ -63,83 +63,102 @@ class _NamePromptSheetState extends ConsumerState<NamePromptSheet> {
     final colors = AppSemanticColors.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.lg,
-        AppSpacing.lg + bottomInset,
-      ),
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: theme.scaffoldBackgroundColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        color: colors.surface,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.xl),
+        ),
+        border: Border(top: BorderSide(color: colors.border)),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: colors.dragHandle,
-                borderRadius: AppRadius.roundedFull,
-              ),
-            ),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.sm + 4,
+            AppSpacing.lg,
+            AppSpacing.lg + bottomInset,
           ),
-          const SizedBox(height: AppSpacing.md),
-          Center(
-            child: Container(
-              width: 56,
-              height: 56,
-              decoration: const BoxDecoration(
-                gradient: AppGradients.primaryAction,
-                shape: BoxShape.circle,
-              ),
-              child: const Center(
-                child: Icon(
-                  Icons.person_outline_rounded,
-                  color: AppColors.white,
-                  size: 28,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: colors.dragHandle,
+                    borderRadius: AppRadius.roundedFull,
+                  ),
                 ),
               ),
-            ),
+              const SizedBox(height: AppSpacing.md),
+              Center(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: AppGradients.primaryAction,
+                    borderRadius: AppRadius.roundedLg,
+                    boxShadow: Theme.of(context).brightness == Brightness.dark
+                        ? null
+                        : AppShadows.softCard,
+                  ),
+                  child: const SizedBox(
+                    width: 58,
+                    height: 58,
+                    child: Icon(
+                      Icons.badge_rounded,
+                      color: AppColors.white,
+                      size: 28,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'What should we call you?',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: colors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'This name appears on the live room and item claims.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              TextField(
+                controller: _controller,
+                autofocus: true,
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(
+                  hintText: 'e.g. Alex, Sam, Pri',
+                  prefixIcon: const Icon(Icons.person_outline_rounded),
+                  errorText: _error,
+                ),
+                onSubmitted: (_) => _save(),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              ElevatedButton.icon(
+                onPressed: _save,
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(50),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: AppRadius.roundedLg,
+                  ),
+                ),
+                icon: const Icon(Icons.arrow_forward_rounded, size: 19),
+                label: const Text('Continue to Table'),
+              ),
+            ],
           ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'What should we call you?',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'This name appears on the live room and item claims.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          TextField(
-            controller: _controller,
-            autofocus: true,
-            textCapitalization: TextCapitalization.words,
-            decoration: InputDecoration(
-              hintText: 'e.g. Alex, Sam, Pri',
-              prefixIcon: const Icon(Icons.badge_outlined),
-              errorText: _error,
-            ),
-            onSubmitted: (_) => _save(),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          ElevatedButton(
-            onPressed: _save,
-            child: const Text('Continue to Table'),
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -6,6 +6,7 @@ import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 
 /// Playful, truthful AI receipt scanning view displayed while Gemini Vision
 /// extracts dishes/GST and FastAPI persists the draft session.
@@ -318,31 +319,45 @@ class _StageRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final fg = isDone
         ? colors.successFg
         : isActive
         ? colors.textPrimary
         : colors.textMuted;
 
-    return Row(
-      children: [
-        if (isDone)
-          Icon(Icons.check_circle_rounded, size: 20, color: colors.successFg)
-        else if (isActive)
-          SizedBox(
-            width: 20,
-            height: 20,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.2,
-              color: colors.primaryFg,
-            ),
+    final statusIcon = isDone
+        ? Icon(
+            Icons.check_circle_rounded,
+            key: const ValueKey('stage_done'),
+            size: 20,
+            color: colors.successFg,
           )
-        else
-          Icon(
+        : isActive
+        ? SpliqoProgressIndicator.compact(
+            key: const ValueKey('stage_active'),
+            size: 20,
+            color: colors.primaryFg,
+          )
+        : Icon(
             Icons.radio_button_unchecked_rounded,
+            key: const ValueKey('stage_pending'),
             size: 20,
             color: colors.textMuted,
+          );
+
+    return Row(
+      children: [
+        AnimatedSwitcher(
+          duration: disableAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 200),
+          transitionBuilder: (child, anim) => ScaleTransition(
+            scale: anim,
+            child: FadeTransition(opacity: anim, child: child),
           ),
+          child: statusIcon,
+        ),
         const SizedBox(width: AppSpacing.sm + 4),
         Expanded(
           child: Text(

@@ -22,9 +22,7 @@ void main() {
 
     test('keeps localhost on iOS and Linux in debug mode', () {
       expect(
-        AppConfig.resolveBackendUrl(
-          configuredUrl: 'http://localhost:8000',
-        ),
+        AppConfig.resolveBackendUrl(configuredUrl: 'http://localhost:8000'),
         equals('http://localhost:8000'),
       );
       expect(

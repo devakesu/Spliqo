@@ -14,7 +14,9 @@ import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
 import 'package:spliqo/presentation/widgets/participant_items_sheet.dart';
 import 'package:spliqo/presentation/widgets/settlement_share_sheet.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_tab_header.dart';
+import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 import 'package:spliqo/presentation/widgets/upi_payment_sheet.dart';
 import 'package:spliqo/state/payout_profile_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
@@ -42,6 +44,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     with WidgetsBindingObserver {
   bool _isLoading = false;
   bool _checkedHostPayout = false;
+  bool _hasRedirectedHome = false;
   String? _errorMessage;
 
   @override
@@ -170,6 +173,48 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     }
   }
 
+  bool _areAllNonHostSettledOrPayLater(SessionRoomState state) {
+    final guests = state.participants
+        .where((p) => p.role != ParticipantRole.host)
+        .toList();
+    if (guests.isEmpty) {
+      return false;
+    }
+    return guests.every((p) {
+      final s = _settlementFor(state.settlements, p.id);
+      if (s == null) {
+        return false;
+      }
+      return s.payStatus == PayStatus.paid ||
+          s.payPreference == PayPreference.payLater;
+    });
+  }
+
+  void _redirectHome({String? message}) {
+    if (!mounted || _hasRedirectedHome) {
+      return;
+    }
+    _hasRedirectedHome = true;
+    ref
+      ..invalidate(activeSessionsProvider)
+      ..invalidate(hostDraftSessionsProvider);
+
+    if (message != null) {
+      SpliqoToast.success(context, message);
+    }
+
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      Navigator.of(context).popUntil((route) => route is! PopupRoute);
+      router.go(AppRoutes.home);
+    } else {
+      final nav = Navigator.of(context);
+      if (nav.canPop()) {
+        nav.popUntil((route) => route.isFirst);
+      }
+    }
+  }
+
   Future<void> _confirmPayLater(String hostName) async {
     if (_isLoading) {
       return;
@@ -200,9 +245,9 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
         preference: PayPreference.payLater,
       );
       await ref.read(sessionRoomProvider(widget.sessionId).notifier).refresh();
-      ref.invalidate(activeSessionsProvider);
       if (mounted) {
         setState(() => _isLoading = false);
+        _redirectHome(message: 'Saved as Pay Later.');
       }
     } on Object catch (e) {
       if (mounted) {
@@ -240,6 +285,11 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
       ref.invalidate(activeSessionsProvider);
       if (mounted) {
         setState(() => _isLoading = false);
+        final updatedState = ref.read(sessionRoomProvider(widget.sessionId));
+        if (action == 'confirm_paid' &&
+            _areAllNonHostSettledOrPayLater(updatedState)) {
+          _redirectHome(message: 'All payments settled!');
+        }
       }
     } on Object catch (e) {
       if (mounted) {
@@ -505,10 +555,37 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     final state = ref.watch(sessionRoomProvider(widget.sessionId));
     final colors = AppSemanticColors.of(context);
 
+    // Redirect the host back to Home if the last remaining unsettled guest
+    // becomes settled (confirmed paid or pay later) via Realtime or host action.
+    ref.listen<SessionRoomState>(sessionRoomProvider(widget.sessionId), (
+      prev,
+      next,
+    ) {
+      if (_hasRedirectedHome ||
+          prev == null ||
+          prev.settlements.isEmpty ||
+          !next.isHost) {
+        return;
+      }
+      if (!_areAllNonHostSettledOrPayLater(prev) &&
+          _areAllNonHostSettledOrPayLater(next)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _hasRedirectedHome) {
+            return;
+          }
+          final route = ModalRoute.of(context);
+          if (route != null && !route.isActive) {
+            return;
+          }
+          _redirectHome(message: 'All payments settled!');
+        });
+      }
+    });
+
     if (state.isLoading && state.session == null) {
       return Scaffold(
         backgroundColor: colors.canvas,
-        body: const Center(child: CircularProgressIndicator()),
+        body: const SpliqoLoadingState(label: 'Loading settlement…'),
       );
     }
 
@@ -552,7 +629,6 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final payoutState = ref.watch(payoutProfileProvider);
     final missingPayout =
         payoutState.profile != null &&
@@ -645,21 +721,10 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                 ],
               ),
               const SizedBox(height: AppSpacing.md),
-              ClipRRect(
-                borderRadius: AppRadius.roundedFull,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween<double>(end: progress),
-                  duration: disableAnimations
-                      ? Duration.zero
-                      : const Duration(milliseconds: 260),
-                  curve: Curves.easeOutCubic,
-                  builder: (_, value, _) => LinearProgressIndicator(
-                    value: value,
-                    minHeight: 7,
-                    backgroundColor: colors.surfaceVariant,
-                    valueColor: AlwaysStoppedAnimation<Color>(colors.successFg),
-                  ),
-                ),
+              SpliqoLinearProgress(
+                value: progress,
+                height: 7,
+                color: colors.successFg,
               ),
               const SizedBox(height: AppSpacing.sm + 4),
               Row(

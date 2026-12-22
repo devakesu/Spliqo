@@ -18,17 +18,11 @@ Future<void> main() async {
     await Supabase.initialize(
       url: config.supabaseUrl,
       publishableKey: config.supabasePublishableKey,
-      authOptions: const FlutterAuthClientOptions(
-        detectSessionInUri: false,
-      ),
+      authOptions: const FlutterAuthClientOptions(detectSessionInUri: false),
     );
   }
 
-  runApp(
-    const ProviderScope(
-      child: SpliqoApp(),
-    ),
-  );
+  runApp(const ProviderScope(child: SpliqoApp()));
 }
 
 class SpliqoApp extends ConsumerWidget {

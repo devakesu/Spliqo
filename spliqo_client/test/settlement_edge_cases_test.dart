@@ -102,15 +102,24 @@ class _TestAssistService extends PaymentAssistService {
 }
 
 class _TestSettlementRoomNotifier extends SessionRoomNotifier {
-  new(super.sessionId, this.initialState);
+  new(super.sessionId, this.initialState, {this.onRefresh});
 
   final SessionRoomState initialState;
+  final SessionRoomState Function(SessionRoomState current)? onRefresh;
 
   @override
   SessionRoomState build() => initialState;
 
   @override
-  Future<void> refresh() async {}
+  Future<void> refresh() async {
+    if (onRefresh != null) {
+      state = onRefresh!(state);
+    }
+  }
+
+  void pushState(SessionRoomState next) {
+    state = next;
+  }
 }
 
 void main() {
@@ -536,7 +545,7 @@ void main() {
 
         // Compact inline Mark Paid button (no extra offline transfer row)
         expect(find.text('Cash or offline transfer?'), findsNothing);
-        await tester.tap(find.text('Mark Paid'));
+        await tester.tap(find.text('Mark Paid').first);
         await tester.pumpAndSettle();
 
         // Redesigned dialog with bold amount, name, and Confirm Payment icon button
@@ -644,6 +653,300 @@ void main() {
 
         expect(find.text('Masala Dosa'), findsOneWidget);
         expect(find.text('Final Share'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'guest confirming Pay Later redirects back to Home with confirmation message',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final fakeRepo = _TestEdgePaymentRepository();
+        const guestState = SessionRoomState(
+          session: sampleSession,
+          participants: [hostParticipant, guestParticipant],
+          settlements: [
+            SettlementModel(
+              participantId: 'part-guest',
+              sessionId: sessionId,
+              finalAmountPaise: 30000,
+              payPreference: PayPreference.undecided,
+              payStatus: PayStatus.unpaid,
+            ),
+          ],
+          currentParticipantId: 'part-guest',
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              paymentRepositoryProvider.overrideWithValue(fakeRepo),
+              paymentAssistServiceProvider.overrideWithValue(
+                _TestAssistService(),
+              ),
+              sessionRoomProvider(sessionId).overrideWith(
+                () => _TestSettlementRoomNotifier(sessionId, guestState),
+              ),
+            ],
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: Builder(
+                builder: (ctx) => Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.of(ctx).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              const SettlementScreen(sessionId: sessionId),
+                        ),
+                      ),
+                      child: const Text('Home Marker'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Home Marker'));
+        await tester.pumpAndSettle();
+        expect(find.byType(SettlementScreen), findsOneWidget);
+
+        await tester.tap(find.text('Pay to Host Later'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save for Later'));
+        await tester.pumpAndSettle();
+
+        expect(fakeRepo.lastPreference, PayPreference.payLater);
+        expect(find.text('Home Marker'), findsOneWidget);
+        expect(find.byType(SettlementScreen), findsNothing);
+        expect(find.text('Saved as Pay Later.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'host confirming last non-pay-later participant redirects back to Home',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        const secondGuest = ParticipantModel(
+          id: 'part-guest-2',
+          sessionId: sessionId,
+          userId: 'u-guest-2',
+          role: ParticipantRole.participant,
+          displayName: 'Guest Carol',
+        );
+
+        final fakeRepo = _TestEdgePaymentRepository();
+        const hostState = SessionRoomState(
+          session: sampleSession,
+          participants: [hostParticipant, guestParticipant, secondGuest],
+          settlements: [
+            SettlementModel(
+              participantId: 'part-host',
+              sessionId: sessionId,
+              finalAmountPaise: 30000,
+              payPreference: PayPreference.payToHost,
+              payStatus: PayStatus.paid,
+            ),
+            SettlementModel(
+              participantId: 'part-guest',
+              sessionId: sessionId,
+              finalAmountPaise: 30000,
+              payPreference: PayPreference.payToHost,
+              payStatus: PayStatus.unpaid,
+            ),
+            // Carol already marked Pay Later — excluded from remaining settled check.
+            SettlementModel(
+              participantId: 'part-guest-2',
+              sessionId: sessionId,
+              finalAmountPaise: 30000,
+              payPreference: PayPreference.payLater,
+              payStatus: PayStatus.unpaid,
+            ),
+          ],
+          currentParticipantId: 'part-host',
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              paymentRepositoryProvider.overrideWithValue(fakeRepo),
+              sessionRoomProvider(sessionId).overrideWith(
+                () => _TestSettlementRoomNotifier(
+                  sessionId,
+                  hostState,
+                  onRefresh: (current) => current.copyWith(
+                    settlements: const [
+                      SettlementModel(
+                        participantId: 'part-host',
+                        sessionId: sessionId,
+                        finalAmountPaise: 30000,
+                        payPreference: PayPreference.payToHost,
+                        payStatus: PayStatus.paid,
+                      ),
+                      SettlementModel(
+                        participantId: 'part-guest',
+                        sessionId: sessionId,
+                        finalAmountPaise: 30000,
+                        payPreference: PayPreference.payToHost,
+                        payStatus: PayStatus.paid,
+                      ),
+                      SettlementModel(
+                        participantId: 'part-guest-2',
+                        sessionId: sessionId,
+                        finalAmountPaise: 30000,
+                        payPreference: PayPreference.payLater,
+                        payStatus: PayStatus.unpaid,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: Builder(
+                builder: (ctx) => Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.of(ctx).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              const SettlementScreen(sessionId: sessionId),
+                        ),
+                      ),
+                      child: const Text('Home Marker'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Home Marker'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Mark Paid').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Confirm Payment'));
+        await tester.pumpAndSettle();
+
+        expect(fakeRepo.confirmedAction, 'confirm_paid');
+        expect(find.text('Home Marker'), findsOneWidget);
+        expect(find.byType(SettlementScreen), findsNothing);
+        expect(find.text('All payments settled!'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'host is redirected home via realtime when last unsettled guest chooses Pay Later',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final notifier = _TestSettlementRoomNotifier(
+          sessionId,
+          const SessionRoomState(
+            session: sampleSession,
+            participants: [hostParticipant, guestParticipant],
+            settlements: [
+              SettlementModel(
+                participantId: 'part-host',
+                sessionId: sessionId,
+                finalAmountPaise: 30000,
+                payPreference: PayPreference.payToHost,
+                payStatus: PayStatus.paid,
+              ),
+              SettlementModel(
+                participantId: 'part-guest',
+                sessionId: sessionId,
+                finalAmountPaise: 30000,
+                payPreference: PayPreference.undecided,
+                payStatus: PayStatus.unpaid,
+              ),
+            ],
+            currentParticipantId: 'part-host',
+          ),
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              paymentRepositoryProvider.overrideWithValue(
+                _TestEdgePaymentRepository(),
+              ),
+              sessionRoomProvider(sessionId).overrideWith(() => notifier),
+            ],
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: Builder(
+                builder: (ctx) => Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.of(ctx).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              const SettlementScreen(sessionId: sessionId),
+                        ),
+                      ),
+                      child: const Text('Home Marker'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Home Marker'));
+        await tester.pumpAndSettle();
+        expect(find.byType(SettlementScreen), findsOneWidget);
+
+        notifier.pushState(
+          notifier.state.copyWith(
+            settlements: const [
+              SettlementModel(
+                participantId: 'part-host',
+                sessionId: sessionId,
+                finalAmountPaise: 30000,
+                payPreference: PayPreference.payToHost,
+                payStatus: PayStatus.paid,
+              ),
+              SettlementModel(
+                participantId: 'part-guest',
+                sessionId: sessionId,
+                finalAmountPaise: 30000,
+                payPreference: PayPreference.payLater,
+                payStatus: PayStatus.unpaid,
+              ),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Home Marker'), findsOneWidget);
+        expect(find.byType(SettlementScreen), findsNothing);
+        expect(find.text('All payments settled!'), findsOneWidget);
       },
     );
   });

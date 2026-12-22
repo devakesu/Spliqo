@@ -6,18 +6,15 @@ void main() {
   group('ConnectionStatusPill Widget Tests', () {
     testWidgets('renders Live Sync indicator when live', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: ConnectionStatusPill(),
-          ),
-        ),
+        const MaterialApp(home: Scaffold(body: ConnectionStatusPill())),
       );
 
       expect(find.text('Live Sync'), findsOneWidget);
     });
 
-    testWidgets('renders Reconnecting indicator when reconnecting',
-        (tester) async {
+    testWidgets('renders Reconnecting indicator when reconnecting', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
@@ -31,8 +28,9 @@ void main() {
       expect(find.text('Reconnecting...'), findsOneWidget);
     });
 
-    testWidgets('renders Offline indicator and triggers retry on tap',
-        (tester) async {
+    testWidgets('renders Offline indicator and triggers retry on tap', (
+      tester,
+    ) async {
       var retryTapped = false;
 
       await tester.pumpWidget(

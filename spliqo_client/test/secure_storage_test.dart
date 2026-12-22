@@ -120,20 +120,22 @@ void main() {
       expect(afterDelete, isNull);
     });
 
-    test('fails closed when KeyStore hardware fails (strict no fallback)',
-        () async {
-      fakeStorage.shouldThrow = true;
+    test(
+      'fails closed when KeyStore hardware fails (strict no fallback)',
+      () async {
+        fakeStorage.shouldThrow = true;
 
-      expect(
-        () => service.saveAuthToken('token-123'),
-        throwsA(isA<SecureStorageFailure>()),
-      );
+        expect(
+          () => service.saveAuthToken('token-123'),
+          throwsA(isA<SecureStorageFailure>()),
+        );
 
-      expect(
-        () => service.getAuthToken(),
-        throwsA(isA<SecureStorageFailure>()),
-      );
-    });
+        expect(
+          () => service.getAuthToken(),
+          throwsA(isA<SecureStorageFailure>()),
+        );
+      },
+    );
 
     test('clearAll wipes all credentials', () async {
       await service.saveAuthToken('token-1');

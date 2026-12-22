@@ -3,8 +3,8 @@ import 'package:spliqo/core/config/app_config.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Provider for the global SupabaseClient.
-final Provider<SupabaseClient> supabaseClientProvider =
-    Provider<SupabaseClient>((ref) {
+final Provider<SupabaseClient>
+supabaseClientProvider = Provider<SupabaseClient>((ref) {
   try {
     return Supabase.instance.client;
   } on Object catch (_) {

@@ -14,7 +14,9 @@ import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/theme/app_typography.dart';
 import 'package:spliqo/core/validation/auth_validators.dart';
 import 'package:spliqo/presentation/widgets/main_shell_scaffold.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_tab_header.dart';
+import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 import 'package:spliqo/state/auth_provider.dart';
 import 'package:spliqo/state/payout_profile_provider.dart';
 
@@ -44,8 +46,6 @@ final class _ProfileChange {
 }
 
 enum _UnsavedExitAction { discard, save }
-
-enum _TopToastType { success, error, info }
 
 /// Screen allowing the user to manage their profile photo and encrypted UPI payout details.
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -85,8 +85,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     duration: const Duration(milliseconds: 420),
   );
 
-  OverlayEntry? _toastEntry;
-  Timer? _toastTimer;
   ProfileUnsavedGuard? _unsavedGuard;
   String _savedUsername = '';
   bool _usernameSubmitted = false;
@@ -127,7 +125,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
 
   @override
   void dispose() {
-    _dismissTopToast();
+    SpliqoToast.dismiss();
     _usernameShakeController.dispose();
     _usernameFocusNode.dispose();
     _usernameController
@@ -144,51 +142,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
       entry.dispose();
     }
     super.dispose();
-  }
-
-  void _dismissTopToast() {
-    _toastTimer?.cancel();
-    _toastTimer = null;
-    _toastEntry?.remove();
-    _toastEntry = null;
-  }
-
-  void _showTopToast({required String message, required _TopToastType type}) {
-    if (!mounted) {
-      return;
-    }
-    _dismissTopToast();
-
-    final overlay = Overlay.maybeOf(context, rootOverlay: true);
-    if (overlay == null) {
-      return;
-    }
-
-    final topOffset = MediaQuery.paddingOf(context).top + kToolbarHeight + 6;
-    final entry = OverlayEntry(
-      builder: (_) => Positioned(
-        top: topOffset,
-        left: AppSpacing.md,
-        right: AppSpacing.md,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Material(
-              color: Colors.transparent,
-              child: _ColorfulTopToast(
-                message: message,
-                type: type,
-                onDismiss: _dismissTopToast,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    _toastEntry = entry;
-    overlay.insert(entry);
-    _toastTimer = Timer(const Duration(seconds: 3), _dismissTopToast);
   }
 
   Future<void> _loadSavedProfile() async {
@@ -460,16 +413,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
         _errorShakeController.forward(from: 0);
       }
       _focusFirstInvalidField();
-      _showTopToast(
-        message: 'Please fix the highlighted fields.',
-        type: _TopToastType.error,
-      );
+      SpliqoToast.error(context, 'Please fix the highlighted fields.');
       return false;
     }
 
     final changes = _computeChanges();
     if (changes.isEmpty) {
-      _showTopToast(message: 'No changes to save.', type: _TopToastType.info);
+      SpliqoToast.info(context, 'No changes to save.');
       return true;
     }
 
@@ -496,10 +446,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
 
     if (saved == null) {
       final err = ref.read(payoutProfileProvider).errorMessage;
-      _showTopToast(
-        message: err ?? 'Could not save payout details.',
-        type: _TopToastType.error,
-      );
+      SpliqoToast.error(context, err ?? 'Could not save payout details.');
       return false;
     }
 
@@ -507,10 +454,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
       phoneDigits: saved.tenDigitMobile,
       upiIds: saved.upiIds,
     );
-    _showTopToast(
-      message: 'Payout details saved securely.',
-      type: _TopToastType.success,
-    );
+    SpliqoToast.success(context, 'Payout details saved securely.');
     return true;
   }
 
@@ -526,19 +470,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
         _usernameShakeController.forward(from: 0);
       }
       _usernameFocusNode.requestFocus();
-      _showTopToast(
-        message: 'Please enter a valid username.',
-        type: _TopToastType.error,
-      );
+      SpliqoToast.error(context, 'Please enter a valid username.');
       return false;
     }
 
     final cleanName = _currentUsername;
     if (cleanName == _savedUsername) {
-      _showTopToast(
-        message: 'No username changes to save.',
-        type: _TopToastType.info,
-      );
+      SpliqoToast.info(context, 'No username changes to save.');
       return true;
     }
 
@@ -560,15 +498,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
 
     if (!saved) {
       final err = ref.read(authNotifierProvider).errorMessage;
-      _showTopToast(
-        message: err ?? 'Could not update username.',
-        type: _TopToastType.error,
-      );
+      SpliqoToast.error(context, err ?? 'Could not update username.');
       return false;
     }
 
     _applySavedUsername(cleanName);
-    _showTopToast(message: 'Username updated.', type: _TopToastType.success);
+    SpliqoToast.success(context, 'Username updated.');
     return true;
   }
 
@@ -590,7 +525,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     }
 
     if (action == _UnsavedExitAction.discard) {
-      _dismissTopToast();
+      SpliqoToast.dismiss();
       _applySavedUsername(_savedUsername);
       _applySavedSnapshot(phoneDigits: _savedPhoneDigits, upiIds: _savedUpiIds);
       return true;
@@ -666,17 +601,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
         builder: (sheetCtx) => _ProfilePictureSheet(
           onReplace: () {
             Navigator.of(sheetCtx).pop();
-            _showTopToast(
-              message: 'Profile picture replacement coming soon.',
-              type: _TopToastType.info,
+            SpliqoToast.info(
+              context,
+              'Profile picture replacement coming soon.',
             );
           },
           onRemove: () {
             Navigator.of(sheetCtx).pop();
-            _showTopToast(
-              message: 'Profile picture removal coming soon.',
-              type: _TopToastType.info,
-            );
+            SpliqoToast.info(context, 'Profile picture removal coming soon.');
           },
         ),
       ),
@@ -1015,7 +947,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
           ),
 
           if (payoutState.isLoading)
-            const LinearProgressIndicator(minHeight: 2)
+            const SpliqoLinearProgress(height: 3)
           else
             Divider(
               height: 1,
@@ -1916,13 +1848,9 @@ class _SquareSignOutButton extends StatelessWidget {
                   height: 42,
                   child: Center(
                     child: isBusy
-                        ? SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: fgColor,
-                            ),
+                        ? SpliqoProgressIndicator.compact(
+                            size: 18,
+                            color: fgColor,
                           )
                         : Icon(Icons.logout_rounded, color: fgColor, size: 20),
                   ),
@@ -2218,107 +2146,6 @@ class _MaxUpiBanner extends StatelessWidget {
   }
 }
 
-class _ColorfulTopToast extends StatelessWidget {
-  const new({
-    required this.message,
-    required this.type,
-    required this.onDismiss,
-  });
-
-  final String message;
-  final _TopToastType type;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final (Gradient gradient, IconData icon) = switch (type) {
-      _TopToastType.success => (
-        AppGradients.successConfirm,
-        Icons.check_circle_rounded,
-      ),
-      _TopToastType.error => (AppGradients.errorBanner, Icons.error_rounded),
-      _TopToastType.info => (AppGradients.primaryAction, Icons.info_rounded),
-    };
-
-    final toastCard = DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: gradient,
-        borderRadius: AppRadius.roundedLg,
-        border: Border.all(
-          color: AppColors.white.withValues(alpha: 0.24),
-          width: 1.2,
-        ),
-        boxShadow: AppShadows.floatingSurface,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.sm + 4,
-          AppSpacing.sm + 2,
-          AppSpacing.xs + 2,
-          AppSpacing.sm + 2,
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.22),
-                borderRadius: AppRadius.roundedSm,
-              ),
-              child: Icon(icon, color: Colors.white, size: 19),
-            ),
-            const SizedBox(width: AppSpacing.sm + 2),
-            Expanded(
-              child: Text(
-                message,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  height: 1.3,
-                ),
-              ),
-            ),
-            IconButton(
-              onPressed: onDismiss,
-              tooltip: 'Dismiss',
-              icon: const Icon(
-                Icons.close_rounded,
-                color: Colors.white,
-                size: 18,
-              ),
-              constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-              padding: EdgeInsets.zero,
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (reduceMotion) {
-      return toastCard;
-    }
-
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 240),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, child) {
-        return Opacity(
-          opacity: value,
-          child: Transform.translate(
-            offset: Offset(0, -14 * (1 - value)),
-            child: child,
-          ),
-        );
-      },
-      child: toastCard,
-    );
-  }
-}
-
 class _GradientSaveButton extends StatefulWidget {
   const new({
     required this.label,
@@ -2375,13 +2202,9 @@ class _GradientSaveButtonState extends State<_GradientSaveButton> {
                   ),
                   child: Center(
                     child: widget.isSaving
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.2,
-                              color: Colors.white,
-                            ),
+                        ? const SpliqoProgressIndicator.compact(
+                            size: 20,
+                            color: AppColors.white,
                           )
                         : Row(
                             mainAxisAlignment: MainAxisAlignment.center,

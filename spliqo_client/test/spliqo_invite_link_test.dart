@@ -83,6 +83,70 @@ void main() {
       );
     });
 
+    test(
+      'buildShareMessage includes host name, title, and extractable link',
+      () {
+        const token = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abCDE';
+        final url = SpliqoInviteLink.buildDeepLink(token);
+        final message = SpliqoInviteLink.buildShareMessage(
+          hostName: 'Deva',
+          sessionTitle: 'Paragon Dinner',
+          inviteUrl: url,
+        );
+
+        expect(
+          message,
+          contains(
+            'Deva invites you to join the split "Paragon Dinner" on Spliqo!',
+          ),
+        );
+        expect(message, contains(url));
+        expect(SpliqoInviteLink.extractCodeFromText(message), equals(token));
+
+        final fallback = SpliqoInviteLink.buildShareMessage(
+          hostName: '   ',
+          sessionTitle: '',
+          inviteUrl: url,
+        );
+        expect(
+          fallback,
+          contains('Host invites you to join the split "Split" on Spliqo!'),
+        );
+      },
+    );
+
+    test(
+      'buildShareMessage includes host name, title, and extractable link',
+      () {
+        const token = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abCDE';
+        final url = SpliqoInviteLink.buildDeepLink(token);
+        final message = SpliqoInviteLink.buildShareMessage(
+          hostName: 'Deva',
+          sessionTitle: 'Paragon Dinner',
+          inviteUrl: url,
+        );
+
+        expect(
+          message,
+          contains(
+            'Deva invites you to join the split "Paragon Dinner" on Spliqo!',
+          ),
+        );
+        expect(message, contains(url));
+        expect(SpliqoInviteLink.extractCodeFromText(message), equals(token));
+
+        final fallback = SpliqoInviteLink.buildShareMessage(
+          hostName: '   ',
+          sessionTitle: '',
+          inviteUrl: url,
+        );
+        expect(
+          fallback,
+          contains('Host invites you to join the split "Split" on Spliqo!'),
+        );
+      },
+    );
+
     test('isJoinDeepLink matches join host with or without code', () {
       expect(
         SpliqoInviteLink.isJoinDeepLink(Uri.parse('devakesu-spliqo://join')),
