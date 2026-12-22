@@ -66,6 +66,7 @@ class _SelectPayoutMethodSheetState
   bool _useCustom = false;
   PayoutMethodType _customType = PayoutMethodType.upiId;
   bool _isSubmitting = false;
+  bool _hasAttemptedSubmit = false;
   String? _errorMessage;
 
   @override
@@ -154,6 +155,9 @@ class _SelectPayoutMethodSheetState
     final String value;
 
     if (_useCustom || savedOptions.isEmpty) {
+      if (!_hasAttemptedSubmit) {
+        setState(() => _hasAttemptedSubmit = true);
+      }
       if (!(_formKey.currentState?.validate() ?? false)) {
         return;
       }
@@ -501,6 +505,9 @@ class _SelectPayoutMethodSheetState
                                       ),
                                       child: Form(
                                         key: _formKey,
+                                        autovalidateMode: _hasAttemptedSubmit
+                                            ? AutovalidateMode.onUserInteraction
+                                            : AutovalidateMode.disabled,
                                         child: Column(
                                           crossAxisAlignment:
                                               CrossAxisAlignment.stretch,

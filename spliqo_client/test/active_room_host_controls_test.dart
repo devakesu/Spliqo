@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,9 +10,10 @@ import 'package:spliqo/presentation/screens/host_review_screen.dart';
 import 'package:spliqo/state/session_providers.dart';
 
 class TestHostControlsNotifier extends SessionRoomNotifier {
-  new(super.sessionId, this.initialState);
+  new(super.sessionId, this.initialState, {this.lockCompleter});
 
   final SessionRoomState initialState;
+  final Completer<void>? lockCompleter;
   bool lockCalled = false;
   bool reopenCalled = false;
 
@@ -20,7 +23,12 @@ class TestHostControlsNotifier extends SessionRoomNotifier {
   @override
   Future<void> lockRoom() async {
     lockCalled = true;
+    state = state.copyWith(isMutatingRoom: true, errorMessage: null);
+    if (lockCompleter != null) {
+      await lockCompleter!.future;
+    }
     state = state.copyWith(
+      isMutatingRoom: false,
       session: state.session?.copyWith(status: SessionStatus.reviewing),
     );
   }
@@ -305,6 +313,110 @@ void main() {
         expect(find.text('Open Room'), findsOneWidget);
         expect(find.byType(ActiveRoomScreen), findsNothing);
         expect(find.byType(HostReviewScreen), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Force Lock Room is disabled for solo host in header and participants sheet',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final soloNotifier = TestHostControlsNotifier(
+          sessionId,
+          const SessionRoomState(
+            session: activeSession,
+            participants: [hostParticipant],
+            currentParticipantId: 'p-host',
+          ),
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRoomProvider(sessionId).overrideWith(() => soloNotifier),
+            ],
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: const ActiveRoomScreen(sessionId: sessionId),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final headerBtn = tester.widget<IconButton>(
+          find.widgetWithIcon(IconButton, Icons.lock_clock_outlined),
+        );
+        expect(headerBtn.onPressed, isNull);
+
+        await tester.tap(find.text('1 Participants'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Invite at least 1 other person before locking the room.'),
+          findsOneWidget,
+        );
+        final sheetBtn = tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, 'Force Lock Room'),
+        );
+        expect(sheetBtn.onPressed, isNull);
+        expect(soloNotifier.lockCalled, isFalse);
+      },
+    );
+
+    testWidgets(
+      'confirming Force Lock shows loading state in dialog until review screen appears',
+      (tester) async {
+        final lockCompleter = Completer<void>();
+        final hostNotifier = TestHostControlsNotifier(
+          sessionId,
+          const SessionRoomState(
+            session: activeSession,
+            participants: [hostParticipant, guestParticipant],
+            currentParticipantId: 'p-host',
+          ),
+          lockCompleter: lockCompleter,
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRoomProvider(sessionId).overrideWith(() => hostNotifier),
+            ],
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: const ActiveRoomScreen(sessionId: sessionId),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Force Lock Room'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Lock Room'));
+        await tester.pump();
+
+        expect(find.text('Locking room...'), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        final cancelBtn = tester.widget<OutlinedButton>(
+          find.widgetWithText(OutlinedButton, 'Cancel'),
+        );
+        expect(cancelBtn.onPressed, isNull);
+
+        lockCompleter.complete();
+        await tester.pumpAndSettle();
+
+        expect(hostNotifier.lockCalled, isTrue);
+        expect(find.byType(HostReviewScreen), findsOneWidget);
+        expect(find.text('Locking room...'), findsNothing);
       },
     );
   });

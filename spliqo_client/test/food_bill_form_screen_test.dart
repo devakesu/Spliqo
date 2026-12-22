@@ -1110,5 +1110,136 @@ void main() {
         expect(didPop, isTrue);
       },
     );
+
+    testWidgets(
+      'validation errors clear immediately as the user types without re-submitting',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 1400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final fakeRepo = FakeSessionRepository();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              secureStorageServiceProvider.overrideWithValue(
+                secureStorageService,
+              ),
+              sessionRepositoryProvider.overrideWithValue(fakeRepo),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const FoodBillFormScreen(
+                args: FoodBillRouteArgs(mode: FoodBillEntryMode.manual),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text(AppStrings.foodBillContinueToSplitCTA));
+        await tester.pumpAndSettle();
+
+        expect(find.text(AppStrings.foodBillNameRequired), findsOneWidget);
+
+        await tester.enterText(
+          find.byKey(const ValueKey('food_bill_title_field')),
+          'Paragon Bistro',
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text(AppStrings.foodBillNameRequired), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'enabled extras validate amounts, clear errors on valid input, and skip validation when turned off',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 2200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final fakeRepo = FakeSessionRepository();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              secureStorageServiceProvider.overrideWithValue(
+                secureStorageService,
+              ),
+              sessionRepositoryProvider.overrideWithValue(fakeRepo),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const FoodBillFormScreen(
+                args: FoodBillRouteArgs(mode: FoodBillEntryMode.manual),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const ValueKey('food_bill_title_field')),
+          'Paragon Bistro',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('dish_name_item_0')),
+          'Biryani',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('dish_price_item_0')),
+          '200.00',
+        );
+
+        // Toggle Service Charge, Discount, and Round Off ON with empty fields
+        await tester.tap(find.byKey(const ValueKey('toggle_service_charge')));
+        await tester.tap(find.byKey(const ValueKey('toggle_discount')));
+        await tester.tap(find.byKey(const ValueKey('toggle_round_off')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text(AppStrings.foodBillContinueToSplitCTA));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Enter service charge amount'), findsOneWidget);
+        expect(find.text('Enter discount amount'), findsOneWidget);
+        expect(find.text('Enter round off amount'), findsOneWidget);
+        expect(fakeRepo.createdDraftPayloads, isEmpty);
+
+        // Typing valid values clears the errors immediately
+        await tester.enterText(
+          find.byKey(const ValueKey('service_charge_field')),
+          '20.00',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('discount_field')),
+          '250.00',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('round_off_field')),
+          '0.50',
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Enter service charge amount'), findsNothing);
+        expect(find.text('Enter round off amount'), findsNothing);
+        expect(
+          find.text('Discount cannot equal or exceed the bill'),
+          findsOneWidget,
+        );
+
+        // Toggle Discount OFF — its validation error should disappear immediately
+        await tester.tap(find.byKey(const ValueKey('toggle_discount')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Discount cannot equal or exceed the bill'),
+          findsNothing,
+        );
+      },
+    );
   });
 }

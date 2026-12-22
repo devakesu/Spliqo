@@ -340,7 +340,9 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
               foregroundColor: colors.warningFg,
               minimumSize: const Size(48, 48),
             ),
-            onPressed: () => _showForceLockDialog(context, notifier),
+            onPressed: (state.isSoloHost || state.isMutatingRoom)
+                ? null
+                : () => _showForceLockDialog(context, notifier),
           ),
           IconButton(
             key: const ValueKey('active_room_cancel_btn'),
@@ -350,7 +352,9 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
               foregroundColor: colors.errorFg,
               minimumSize: const Size(48, 48),
             ),
-            onPressed: () => unawaited(_showCancelDialog(context, notifier)),
+            onPressed: state.isMutatingRoom
+                ? null
+                : () => unawaited(_showCancelDialog(context, notifier)),
           ),
         ] else if (isHost && isReviewing) ...[
           IconButton(
@@ -361,7 +365,9 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
               foregroundColor: colors.errorFg,
               minimumSize: const Size(48, 48),
             ),
-            onPressed: () => unawaited(_showCancelDialog(context, notifier)),
+            onPressed: state.isMutatingRoom
+                ? null
+                : () => unawaited(_showCancelDialog(context, notifier)),
           ),
         ] else if (!isHost && isActive)
           IconButton(
@@ -808,31 +814,45 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
                       AppSpacing.md + 4,
                       AppSpacing.md,
                     ),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.tonalIcon(
-                        onPressed: () {
-                          Navigator.of(bottomSheetContext).pop();
-                          _showForceLockDialog(context, notifier);
-                        },
-                        icon: const Icon(Icons.lock_clock_outlined, size: 20),
-                        label: const Text(
-                          'Force Lock Room',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        FilledButton.tonalIcon(
+                          onPressed: (state.isSoloHost || state.isMutatingRoom)
+                              ? null
+                              : () {
+                                  Navigator.of(bottomSheetContext).pop();
+                                  _showForceLockDialog(context, notifier);
+                                },
+                          icon: const Icon(Icons.lock_clock_outlined, size: 20),
+                          label: const Text(
+                            'Force Lock Room',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(50),
+                            backgroundColor: colors.warningSoftBg,
+                            foregroundColor: colors.warningFg,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: AppRadius.roundedLg,
+                              side: BorderSide(color: colors.warningBorder),
+                            ),
                           ),
                         ),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size.fromHeight(50),
-                          backgroundColor: colors.warningSoftBg,
-                          foregroundColor: colors.warningFg,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: AppRadius.roundedLg,
-                            side: BorderSide(color: colors.warningBorder),
+                        if (state.isSoloHost) ...[
+                          const SizedBox(height: AppSpacing.xs + 2),
+                          Text(
+                            'Invite at least 1 other person before locking the room.',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.textMuted),
                           ),
-                        ),
-                      ),
+                        ],
+                      ],
                     ),
                   ),
               ],
@@ -847,43 +867,115 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
     BuildContext context,
     SessionRoomNotifier notifier,
   ) {
+    if (ref.read(sessionRoomProvider(widget.sessionId)).isSoloHost) {
+      return;
+    }
     final colors = AppSemanticColors.of(context);
+    var isLocking = false;
+    String? errorText;
+
     unawaited(
       showSpliqoDialog<void>(
         context: context,
-        builder: (ctx) => SpliqoDialog(
-          title: 'Force Lock Room?',
-          icon: Icons.lock_outline_rounded,
-          iconColor: colors.warningFg,
-          iconBgColor: colors.warningSoftBg,
-          iconBorderColor: colors.warningBorder,
-          content: const Text(
-            'Any participants who have not tapped "Done Selecting" will also be marked complete with their currently claimed items. The room will transition to the Reviewing phase.',
+        barrierDismissible: false,
+        builder: (ctx) => StatefulBuilder(
+          builder: (dialogCtx, setDialogState) => PopScope(
+            canPop: !isLocking,
+            child: SpliqoDialog(
+              title: 'Force Lock Room?',
+              icon: Icons.lock_outline_rounded,
+              iconColor: colors.warningFg,
+              iconBgColor: colors.warningSoftBg,
+              iconBorderColor: colors.warningBorder,
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Any participants who have not tapped "Done Selecting" will also be marked complete with their currently claimed items. The room will transition to the Reviewing phase.',
+                  ),
+                  if (errorText != null) ...[
+                    const SizedBox(height: AppSpacing.sm + 2),
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.sm + 2),
+                      decoration: BoxDecoration(
+                        color: colors.errorSoftBg,
+                        borderRadius: AppRadius.roundedMd,
+                        border: Border.all(color: colors.errorBorder),
+                      ),
+                      child: Text(
+                        errorText!,
+                        style: TextStyle(
+                          color: colors.errorFg,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                OutlinedButton(
+                  onPressed: isLocking ? null : () => Navigator.of(ctx).pop(),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(46),
+                    foregroundColor: colors.textPrimary,
+                    side: BorderSide(color: colors.borderStrong),
+                  ),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(46),
+                    backgroundColor: AppColors.amberWarm,
+                    foregroundColor: AppColors.white,
+                    disabledBackgroundColor: AppColors.amberWarm.withValues(
+                      alpha: 0.72,
+                    ),
+                    disabledForegroundColor: AppColors.white,
+                  ),
+                  onPressed: isLocking
+                      ? null
+                      : () async {
+                          setDialogState(() {
+                            isLocking = true;
+                            errorText = null;
+                          });
+                          await notifier.lockRoom();
+                          if (!ctx.mounted) {
+                            return;
+                          }
+                          final updated = ref.read(
+                            sessionRoomProvider(widget.sessionId),
+                          );
+                          if (updated.errorMessage != null) {
+                            setDialogState(() {
+                              isLocking = false;
+                              errorText = updated.errorMessage;
+                            });
+                            return;
+                          }
+                          if (updated.session?.status !=
+                              SessionStatus.reviewing) {
+                            Navigator.of(ctx).pop();
+                          }
+                        },
+                  icon: isLocking
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.white,
+                          ),
+                        )
+                      : const Icon(Icons.lock_rounded, size: 18),
+                  label: Text(isLocking ? 'Locking room...' : 'Lock Room'),
+                ),
+              ],
+            ),
           ),
-          actions: [
-            OutlinedButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(46),
-                foregroundColor: colors.textPrimary,
-                side: BorderSide(color: colors.borderStrong),
-              ),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                minimumSize: const Size.fromHeight(46),
-                backgroundColor: AppColors.amberWarm,
-                foregroundColor: AppColors.white,
-              ),
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                unawaited(notifier.lockRoom());
-              },
-              icon: const Icon(Icons.lock_rounded, size: 18),
-              label: const Text('Lock Room'),
-            ),
-          ],
         ),
       ),
     );
@@ -957,58 +1049,117 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
     SessionRoomNotifier notifier,
   ) async {
     final colors = AppSemanticColors.of(context);
-    final confirmed = await showDialog<bool>(
+    var isCancelling = false;
+    String? errorText;
+
+    final didCancel = await showSpliqoDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: colors.surface,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.roundedXl,
-          side: BorderSide(color: colors.border),
-        ),
-        title: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: colors.errorSoftBg,
-                borderRadius: AppRadius.roundedSm,
-                border: Border.all(color: colors.errorBorder),
-              ),
-              child: Icon(
-                Icons.cancel_outlined,
-                color: colors.errorFg,
-                size: 20,
-              ),
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) => PopScope(
+          canPop: !isCancelling,
+          child: SpliqoDialog(
+            title: AppStrings.cancelSplitTitle,
+            icon: Icons.cancel_outlined,
+            iconColor: colors.errorFg,
+            iconBgColor: colors.errorSoftBg,
+            iconBorderColor: colors.errorBorder,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(AppStrings.cancelSplitMessage),
+                if (errorText != null) ...[
+                  const SizedBox(height: AppSpacing.sm + 2),
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.sm + 2),
+                    decoration: BoxDecoration(
+                      color: colors.errorSoftBg,
+                      borderRadius: AppRadius.roundedMd,
+                      border: Border.all(color: colors.errorBorder),
+                    ),
+                    child: Text(
+                      errorText!,
+                      style: TextStyle(
+                        color: colors.errorFg,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
-            const SizedBox(width: AppSpacing.sm + 2),
-            const Expanded(child: Text(AppStrings.cancelSplitTitle)),
-          ],
+            actions: [
+              OutlinedButton(
+                onPressed: isCancelling
+                    ? null
+                    : () => Navigator.of(ctx).pop(false),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(46),
+                  foregroundColor: colors.textPrimary,
+                  side: BorderSide(color: colors.borderStrong),
+                ),
+                child: const Text(AppStrings.keepSplitCTA),
+              ),
+              ElevatedButton.icon(
+                key: const ValueKey('confirm_cancel_split_btn'),
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(46),
+                  backgroundColor: colors.errorFg,
+                  foregroundColor: AppColors.white,
+                  disabledBackgroundColor: colors.errorFg.withValues(
+                    alpha: 0.72,
+                  ),
+                  disabledForegroundColor: AppColors.white,
+                ),
+                onPressed: isCancelling
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          isCancelling = true;
+                          errorText = null;
+                        });
+                        final ok = await notifier.cancelRoom();
+                        if (!ctx.mounted) {
+                          return;
+                        }
+                        if (!ok) {
+                          final updated = ref.read(
+                            sessionRoomProvider(widget.sessionId),
+                          );
+                          setDialogState(() {
+                            isCancelling = false;
+                            errorText =
+                                updated.errorMessage ??
+                                'Could not cancel split. Please try again.';
+                          });
+                          return;
+                        }
+                        Navigator.of(ctx).pop(true);
+                      },
+                icon: isCancelling
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.white,
+                        ),
+                      )
+                    : const Icon(Icons.cancel_outlined, size: 18),
+                label: Text(
+                  isCancelling
+                      ? 'Cancelling...'
+                      : AppStrings.cancelSplitConfirmCTA,
+                ),
+              ),
+            ],
+          ),
         ),
-        content: const Text(AppStrings.cancelSplitMessage),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text(AppStrings.keepSplitCTA),
-          ),
-          ElevatedButton(
-            key: const ValueKey('confirm_cancel_split_btn'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: colors.errorFg,
-              foregroundColor: AppColors.white,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text(AppStrings.cancelSplitConfirmCTA),
-          ),
-        ],
       ),
     );
-    if (confirmed != true || !mounted) {
-      return;
-    }
-    final ok = await notifier.cancelRoom();
-    if (!mounted || !ok) {
+    if (didCancel != true || !mounted) {
       return;
     }
     SpliqoToast.info(this.context, AppStrings.cancelledSplitSnackbar);

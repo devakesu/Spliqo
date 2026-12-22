@@ -231,6 +231,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
   Timer? _autosaveDebounceTimer;
   Completer<void>? _activeSyncCompleter;
   bool _aiAutoFilled = false;
+  bool _hasAttemptedValidation = false;
   List<String> _parseFlags = const [];
   String? _formError;
 
@@ -583,6 +584,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
     _savedSessionId = session.id;
     _titleController.text = session.title;
     _aiAutoFilled = fromAi;
+    _hasAttemptedValidation = false;
     _parseFlags = flags;
     _hasUnsavedChanges = false;
     _formError = null;
@@ -807,6 +809,29 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
         (_customCgstBps + _customSgstBps) > maxGstBps);
   }
 
+  bool _areExtrasValid() {
+    if (_showServiceCharge &&
+        (_serviceChargePaise <= 0 ||
+            _serviceChargePaise > maxReceiptTotalPaise)) {
+      return false;
+    }
+    if (_showDiscount) {
+      if (_discountPaise <= 0 || _discountPaise > maxReceiptTotalPaise) {
+        return false;
+      }
+      if (_subtotalPaise > 0 &&
+          _discountPaise >= _subtotalPaise + _taxPaise + _serviceChargePaise) {
+        return false;
+      }
+    }
+    if (_showRoundOff &&
+        (_roundOffMagnitudePaise <= 0 ||
+            _roundOffMagnitudePaise > maxReceiptTotalPaise)) {
+      return false;
+    }
+    return true;
+  }
+
   bool _computeHasPendingDiff() {
     final synced = _lastSyncedSnapshot;
     if (_savedSessionId == null || synced == null) {
@@ -984,6 +1009,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
           current.title.isNotEmpty &&
           _areItemsValid() &&
           _isCustomGstValid() &&
+          _areExtrasValid() &&
           current.subtotalPaise >= 1 &&
           current.totalPaise >= 1 &&
           current.totalPaise <= maxReceiptTotalPaise;
@@ -1140,6 +1166,9 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
   }
 
   bool _validateAndSurfaceFormError() {
+    if (!_hasAttemptedValidation) {
+      setState(() => _hasAttemptedValidation = true);
+    }
     final formValid = _formKey.currentState?.validate() ?? false;
     if (!formValid) {
       return false;
@@ -1667,6 +1696,9 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                 constraints: const BoxConstraints(maxWidth: 680),
                 child: Form(
                   key: _formKey,
+                  autovalidateMode: _hasAttemptedValidation
+                      ? AutovalidateMode.onUserInteraction
+                      : AutovalidateMode.disabled,
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(
                       AppSpacing.md,
@@ -2247,6 +2279,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                               _gstMode = _GstInputMode.slab;
                               _selectedGstBps = bps;
                               _hasUnsavedChanges = true;
+                              _formError = null;
                             });
                             _scheduleAutoSave(immediate: false);
                           },
@@ -2285,6 +2318,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                         }
                         _gstMode = _GstInputMode.customPercent;
                         _hasUnsavedChanges = true;
+                        _formError = null;
                       });
                       _scheduleAutoSave(immediate: false);
                     },
@@ -2309,6 +2343,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                               PaiseParser.formatEditablePaise(taxAmount);
                         }
                         _hasUnsavedChanges = true;
+                        _formError = null;
                       });
                       _scheduleAutoSave(immediate: false);
                     },
@@ -2423,8 +2458,10 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                             RegExp(r'^\d{0,2}\.?\d{0,2}$'),
                           ),
                         ],
-                        onChanged: (_) =>
-                            setState(() => _hasUnsavedChanges = true),
+                        onChanged: (_) => setState(() {
+                          _hasUnsavedChanges = true;
+                          _formError = null;
+                        }),
                         onFieldSubmitted: (_) => _onTextFieldBlur(),
                         decoration: InputDecoration(
                           labelText: 'CGST',
@@ -2474,8 +2511,10 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                             RegExp(r'^\d{0,2}\.?\d{0,2}$'),
                           ),
                         ],
-                        onChanged: (_) =>
-                            setState(() => _hasUnsavedChanges = true),
+                        onChanged: (_) => setState(() {
+                          _hasUnsavedChanges = true;
+                          _formError = null;
+                        }),
                         onFieldSubmitted: (_) => _onTextFieldBlur(),
                         decoration: InputDecoration(
                           labelText: 'SGST',
@@ -2557,6 +2596,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
             _exactGstPaise =
                 PaiseParser.parseRupeesToPaise(val, allowZero: true) ?? 0;
             _hasUnsavedChanges = true;
+            _formError = null;
           }),
           onFieldSubmitted: (_) => _onTextFieldBlur(),
           decoration: const InputDecoration(
@@ -2668,6 +2708,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                           _serviceChargeController.clear();
                         }
                         _hasUnsavedChanges = true;
+                        _formError = null;
                       });
                       _scheduleAutoSave(immediate: false);
                     },
@@ -2684,6 +2725,22 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                                 RegExp(r'^\d{0,6}\.?\d{0,2}$'),
                               ),
                             ],
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) {
+                                return 'Enter service charge amount';
+                              }
+                              final parsed = PaiseParser.parseRupeesToPaise(
+                                val,
+                                allowZero: false,
+                              );
+                              if (parsed == null) {
+                                return 'Enter an amount greater than ₹0.00';
+                              }
+                              if (parsed > maxReceiptTotalPaise) {
+                                return 'Amount exceeds ₹1,00,000.00 limit';
+                              }
+                              return null;
+                            },
                             onChanged: (val) => setState(() {
                               _serviceChargePaise =
                                   PaiseParser.parseRupeesToPaise(
@@ -2692,6 +2749,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                                   ) ??
                                   0;
                               _hasUnsavedChanges = true;
+                              _formError = null;
                             }),
                             onFieldSubmitted: (_) => _onTextFieldBlur(),
                             decoration: const InputDecoration(
@@ -2724,6 +2782,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                           _discountController.clear();
                         }
                         _hasUnsavedChanges = true;
+                        _formError = null;
                       });
                       _scheduleAutoSave(immediate: false);
                     },
@@ -2740,6 +2799,29 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                                 RegExp(r'^\d{0,6}\.?\d{0,2}$'),
                               ),
                             ],
+                            validator: (val) {
+                              if (val == null || val.trim().isEmpty) {
+                                return 'Enter discount amount';
+                              }
+                              final parsed = PaiseParser.parseRupeesToPaise(
+                                val,
+                                allowZero: false,
+                              );
+                              if (parsed == null) {
+                                return 'Enter an amount greater than ₹0.00';
+                              }
+                              if (parsed > maxReceiptTotalPaise) {
+                                return 'Amount exceeds ₹1,00,000.00 limit';
+                              }
+                              if (_subtotalPaise > 0 &&
+                                  parsed >=
+                                      _subtotalPaise +
+                                          _taxPaise +
+                                          _serviceChargePaise) {
+                                return 'Discount cannot equal or exceed the bill';
+                              }
+                              return null;
+                            },
                             onChanged: (val) => setState(() {
                               _discountPaise =
                                   PaiseParser.parseRupeesToPaise(
@@ -2748,6 +2830,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                                   ) ??
                                   0;
                               _hasUnsavedChanges = true;
+                              _formError = null;
                             }),
                             onFieldSubmitted: (_) => _onTextFieldBlur(),
                             decoration: const InputDecoration(
@@ -2780,6 +2863,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                           _roundOffController.clear();
                         }
                         _hasUnsavedChanges = true;
+                        _formError = null;
                       });
                       _scheduleAutoSave(immediate: false);
                     },
@@ -2793,6 +2877,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                                   setState(() {
                                     _roundOffNegative = !_roundOffNegative;
                                     _hasUnsavedChanges = true;
+                                    _formError = null;
                                   });
                                   _scheduleAutoSave(immediate: false);
                                 },
@@ -2825,6 +2910,23 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                                       RegExp(r'^\d{0,4}\.?\d{0,2}$'),
                                     ),
                                   ],
+                                  validator: (val) {
+                                    if (val == null || val.trim().isEmpty) {
+                                      return 'Enter round off amount';
+                                    }
+                                    final parsed =
+                                        PaiseParser.parseRupeesToPaise(
+                                          val,
+                                          allowZero: false,
+                                        );
+                                    if (parsed == null) {
+                                      return 'Enter an amount greater than ₹0.00';
+                                    }
+                                    if (parsed > maxReceiptTotalPaise) {
+                                      return 'Amount exceeds ₹1,00,000.00 limit';
+                                    }
+                                    return null;
+                                  },
                                   onChanged: (val) => setState(() {
                                     _roundOffMagnitudePaise =
                                         PaiseParser.parseRupeesToPaise(
@@ -2833,6 +2935,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                                         ) ??
                                         0;
                                     _hasUnsavedChanges = true;
+                                    _formError = null;
                                   }),
                                   onFieldSubmitted: (_) => _onTextFieldBlur(),
                                   decoration: const InputDecoration(

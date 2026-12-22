@@ -25,9 +25,10 @@ Widget _disableAnimationsBuilder(BuildContext context, Widget? child) {
 }
 
 class _LiveRoomTestNotifier extends SessionRoomNotifier {
-  new(super.sessionId, this.initialState);
+  new(super.sessionId, this.initialState, {this.cancelCompleter});
 
   final SessionRoomState initialState;
+  final Completer<void>? cancelCompleter;
   bool resetInviteCalled = false;
   bool leaveCalled = false;
   bool cancelCalled = false;
@@ -118,7 +119,12 @@ class _LiveRoomTestNotifier extends SessionRoomNotifier {
   @override
   Future<bool> cancelRoom() async {
     cancelCalled = true;
+    state = state.copyWith(isMutatingRoom: true, errorMessage: null);
+    if (cancelCompleter != null) {
+      await cancelCompleter!.future;
+    }
     state = state.copyWith(
+      isMutatingRoom: false,
       session: state.session?.copyWith(status: SessionStatus.cancelled),
     );
     return true;
@@ -570,6 +576,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
+      final cancelCompleter = Completer<void>();
       final notifier = _LiveRoomTestNotifier(
         sessionId,
         SessionRoomState(
@@ -578,6 +585,7 @@ void main() {
           currentParticipantId: hostId,
           activeInvite: invite,
         ),
+        cancelCompleter: cancelCompleter,
       );
 
       await tester.pumpWidget(
@@ -599,8 +607,19 @@ void main() {
       expect(find.text(AppStrings.cancelSplitTitle), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('confirm_cancel_split_btn')));
+      await tester.pump();
+
+      expect(find.text('Cancelling...'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      final keepBtn = tester.widget<OutlinedButton>(
+        find.widgetWithText(OutlinedButton, AppStrings.keepSplitCTA),
+      );
+      expect(keepBtn.onPressed, isNull);
+
+      cancelCompleter.complete();
       await tester.pumpAndSettle();
       expect(notifier.cancelCalled, isTrue);
+      expect(find.text('Cancelling...'), findsNothing);
     });
 
     testWidgets(

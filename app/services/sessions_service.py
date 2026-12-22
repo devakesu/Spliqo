@@ -492,6 +492,12 @@ async def lock_session(user_id: str, session_id: str) -> SessionResponse:
                 f"Cannot lock session in '{session_row['status']}' state.",
             )
 
+        participants = await sessions_repo.list_participants(conn, session_id)
+        if len(participants) < 2:
+            raise ConflictError(
+                "At least 2 participants are required before locking the room.",
+            )
+
         # Forced completion on host lock: mark incomplete participants complete (Section 3.3)
         incomplete_rows = await conn.fetch(
             """

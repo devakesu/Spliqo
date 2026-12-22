@@ -514,3 +514,90 @@ async def test_cancel_session_rejects_non_host_and_finalized(
     )
     with pytest.raises(ConflictError):
         await sessions_service.cancel_session(user_id=_HOST_ID, session_id=_SESSION_ID)
+
+
+# ---------------------------------------------------------------------------
+# lock_session
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_lock_session_rejects_solo_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    _patch_fake_conn(monkeypatch, sessions_service)
+    monkeypatch.setattr(
+        sessions_service.sessions_repo,
+        "lock_session_for_update",
+        AsyncMock(return_value=_session_row(status="active")),
+    )
+    monkeypatch.setattr(
+        sessions_service.sessions_repo,
+        "list_participants",
+        AsyncMock(
+            return_value=[
+                _participant_row(
+                    participant_id=_HOST_PART_ID,
+                    user_id=_HOST_ID,
+                    role="host",
+                ),
+            ],
+        ),
+    )
+    status_mock = AsyncMock()
+    monkeypatch.setattr(sessions_service.sessions_repo, "update_session_status", status_mock)
+
+    with pytest.raises(ConflictError, match="At least 2 participants"):
+        await sessions_service.lock_session(user_id=_HOST_ID, session_id=_SESSION_ID)
+    status_mock.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_lock_session_allows_two_or_more_participants(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _FakeLockConnection(_FakeConnection):
+        async def fetch(self, *_args: object, **_kwargs: object) -> list[dict[str, Any]]:
+            return [{"id": _GUEST_PART_ID, "user_id": _GUEST_ID}]
+
+    @asynccontextmanager
+    async def _fake_get_conn() -> Any:
+        yield _FakeLockConnection()
+
+    monkeypatch.setattr(sessions_service, "get_db_connection", _fake_get_conn)
+    row = _session_row(status="active")
+    monkeypatch.setattr(
+        sessions_service.sessions_repo,
+        "lock_session_for_update",
+        AsyncMock(return_value=row),
+    )
+    monkeypatch.setattr(
+        sessions_service.sessions_repo,
+        "list_participants",
+        AsyncMock(
+            return_value=[
+                _participant_row(
+                    participant_id=_HOST_PART_ID,
+                    user_id=_HOST_ID,
+                    role="host",
+                ),
+                _participant_row(
+                    participant_id=_GUEST_PART_ID,
+                    user_id=_GUEST_ID,
+                    role="participant",
+                ),
+            ],
+        ),
+    )
+    status_mock = AsyncMock(return_value={**row, "status": "reviewing", "revision": 2})
+    monkeypatch.setattr(sessions_service.sessions_repo, "update_session_status", status_mock)
+    monkeypatch.setattr(
+        sessions_service.sessions_repo, "get_session_items", AsyncMock(return_value=[]),
+    )
+    audit_mock = AsyncMock()
+    monkeypatch.setattr(sessions_service.audit_repo, "record_audit_event", audit_mock)
+
+    resp = await sessions_service.lock_session(user_id=_HOST_ID, session_id=_SESSION_ID)
+    assert resp.status == "reviewing"
+    status_mock.assert_awaited_once()
+    audit_after = audit_mock.await_args.kwargs["after_state"]
+    assert audit_after["forced"] is True
+    assert audit_after["forced_participants"] == [_GUEST_PART_ID]
