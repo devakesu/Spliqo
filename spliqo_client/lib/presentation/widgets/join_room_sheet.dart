@@ -14,6 +14,7 @@ import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
+import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/state/auth_provider.dart';
@@ -31,11 +32,14 @@ class JoinRoomSheet extends ConsumerStatefulWidget {
   const new({
     this.initialToken,
     @visibleForTesting this.scannerBuilder,
+    @visibleForTesting
+    this.previewDebounceDuration = const Duration(milliseconds: 550),
     super.key,
   });
 
   final String? initialToken;
   final JoinQrScannerBuilder? scannerBuilder;
+  final Duration previewDebounceDuration;
 
   /// Presents the sheet above the shell bottom navigation bar using the root navigator.
   /// Returns the joined `sessionId` when the user joins successfully.
@@ -61,10 +65,16 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
 
   MobileScannerController? _scannerController;
   Timer? _invalidHintTimer;
+  Timer? _previewDebounceTimer;
 
   bool _isLoading = false;
   bool _hasScannedCode = false;
   bool _showInvalidQrHint = false;
+  bool _isValidatingPreview = false;
+  int _previewRequestSeq = 0;
+  String _lastInputText = '';
+  String? _lastValidatedToken;
+  InvitePreviewModel? _preview;
   String? _errorMessage;
   String? _storedDisplayName;
 
@@ -77,7 +87,13 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
     if (initial != null && initial.trim().isNotEmpty) {
       final parsed = SpliqoInviteLink.extractCode(initial) ?? initial.trim();
       _codeController.text = parsed;
+      _lastInputText = parsed;
       _hasScannedCode = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(_validateInviteCode(parsed));
+        }
+      });
     }
 
     if (widget.scannerBuilder == null) {
@@ -179,6 +195,7 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _invalidHintTimer?.cancel();
+    _previewDebounceTimer?.cancel();
     _codeController
       ..removeListener(_onCodeChanged)
       ..dispose();
@@ -190,6 +207,107 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
       unawaited(controller.dispose());
     }
     super.dispose();
+  }
+
+  String? _normalizeCandidateToken(String rawInput) {
+    final extracted = rawInput.contains('://')
+        ? SpliqoInviteLink.extractCodeFromText(rawInput)
+        : rawInput;
+    if (extracted == null) {
+      return null;
+    }
+    final normalized = SpliqoInviteLink.normalizeForSubmit(extracted);
+    if (normalized == null ||
+        normalized.length < SpliqoInviteLink.minTokenLength) {
+      return null;
+    }
+    return normalized;
+  }
+
+  void _resetPreviewState() {
+    _previewDebounceTimer?.cancel();
+    _previewRequestSeq++;
+    _isValidatingPreview = false;
+    _lastValidatedToken = null;
+    _preview = null;
+  }
+
+  void _schedulePreviewValidation(String rawInput) {
+    _previewDebounceTimer?.cancel();
+    final candidate = _normalizeCandidateToken(rawInput);
+    if (candidate == null) {
+      _previewRequestSeq++;
+      _isValidatingPreview = false;
+      _lastValidatedToken = null;
+      _preview = null;
+      return;
+    }
+    if (candidate == _lastValidatedToken && _preview != null) {
+      return;
+    }
+
+    _previewRequestSeq++;
+    _isValidatingPreview = false;
+    _lastValidatedToken = null;
+    _preview = null;
+    _previewDebounceTimer = Timer(widget.previewDebounceDuration, () {
+      if (mounted) {
+        unawaited(_validateInviteCode(rawInput));
+      }
+    });
+  }
+
+  Future<void> _validateInviteCode(String rawInput) async {
+    _previewDebounceTimer?.cancel();
+    final normalized = _normalizeCandidateToken(rawInput);
+    if (normalized == null) {
+      if (mounted) {
+        setState(_resetPreviewState);
+      }
+      return;
+    }
+    if (normalized == _lastValidatedToken && _preview != null) {
+      return;
+    }
+
+    final seq = ++_previewRequestSeq;
+    setState(() {
+      _isValidatingPreview = true;
+      _preview = null;
+    });
+
+    try {
+      final preview = await ref
+          .read(sessionRepositoryProvider)
+          .previewInvite(inviteToken: normalized);
+      if (!mounted || seq != _previewRequestSeq) {
+        return;
+      }
+      setState(() {
+        _isValidatingPreview = false;
+        _lastValidatedToken = normalized;
+        _preview = preview;
+      });
+    } on Failure {
+      // Auto-validation fails silently; errors surface only on Join Split tap.
+      if (!mounted || seq != _previewRequestSeq) {
+        return;
+      }
+      setState(() {
+        _isValidatingPreview = false;
+        _lastValidatedToken = null;
+        _preview = null;
+      });
+    } on Object {
+      if (!mounted || seq != _previewRequestSeq) {
+        return;
+      }
+      setState(() {
+        _isValidatingPreview = false;
+        _lastValidatedToken = null;
+        _preview = null;
+      });
+    }
   }
 
   void _onCodeChanged() {
@@ -205,8 +323,15 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
         return;
       }
     }
+    if (text == _lastInputText) {
+      return;
+    }
+    _lastInputText = text;
     if (mounted) {
-      setState(() {});
+      setState(() {
+        _errorMessage = null;
+        _schedulePreviewValidation(text);
+      });
     }
   }
 
@@ -222,11 +347,13 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
     }
 
     _invalidHintTimer?.cancel();
+    _lastInputText = code;
     unawaited(HapticFeedback.mediumImpact());
     setState(() {
       _hasScannedCode = true;
       _showInvalidQrHint = false;
       _errorMessage = null;
+      _resetPreviewState();
       _codeController.value = TextEditingValue(
         text: code,
         selection: TextSelection.collapsed(offset: code.length),
@@ -234,6 +361,7 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
     });
 
     unawaited(_safeStopScanner());
+    unawaited(_validateInviteCode(code));
   }
 
   void _triggerInvalidQrHint() {
@@ -258,6 +386,7 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
       _hasScannedCode = false;
       _showInvalidQrHint = false;
       _errorMessage = null;
+      _resetPreviewState();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -277,6 +406,11 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
   Future<void> _join() async {
     if (_isLoading) {
       return;
+    }
+    _previewDebounceTimer?.cancel();
+    _previewRequestSeq++;
+    if (_isValidatingPreview) {
+      setState(() => _isValidatingPreview = false);
     }
 
     final rawInput = _codeController.text;
@@ -479,6 +613,44 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
       duration: const Duration(milliseconds: 200),
       curve: Curves.easeOutCubic,
       child: scannerBox,
+    );
+  }
+
+  Widget _buildPreviewSlot(BuildContext context, AppSemanticColors colors) {
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final preview = _preview;
+    final Widget content;
+
+    if (_isValidatingPreview) {
+      content = Padding(
+        key: const ValueKey('join_preview_checking'),
+        padding: const EdgeInsets.only(top: AppSpacing.md),
+        child: _SessionPreviewCheckingCard(colors: colors),
+      );
+    } else if (preview != null) {
+      content = Padding(
+        key: ValueKey('join_preview_card_${preview.sessionTitle}'),
+        padding: const EdgeInsets.only(top: AppSpacing.md),
+        child: _SessionPreviewCard(preview: preview, colors: colors),
+      );
+    } else {
+      content = const SizedBox.shrink(key: ValueKey('join_preview_empty'));
+    }
+
+    if (disableAnimations) {
+      return content;
+    }
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 200),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        child: content,
+      ),
     );
   }
 
@@ -787,6 +959,8 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
                 ),
               ),
 
+              _buildPreviewSlot(context, colors),
+
               if (_errorMessage != null) ...[
                 const SizedBox(height: AppSpacing.md),
                 Container(
@@ -845,6 +1019,172 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SessionPreviewCheckingCard extends StatelessWidget {
+  const new({required this.colors});
+
+  final AppSemanticColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: AppStrings.joinPreviewCheckingLabel,
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm + 4,
+        ),
+        decoration: BoxDecoration(
+          color: colors.surfaceVariant,
+          borderRadius: AppRadius.roundedMd,
+          border: Border.all(color: colors.border),
+        ),
+        child: Row(
+          children: [
+            SpliqoProgressIndicator.compact(size: 16, color: colors.primaryFg),
+            const SizedBox(width: AppSpacing.sm + 2),
+            Expanded(
+              child: Text(
+                AppStrings.joinPreviewCheckingLabel,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SessionPreviewCard extends StatelessWidget {
+  const new({required this.preview, required this.colors});
+
+  final InvitePreviewModel preview;
+  final AppSemanticColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final isJoined = preview.alreadyJoined;
+
+    final cardBg = isJoined ? colors.infoSoftBg : colors.primarySoftBg;
+    final cardBorder = isJoined ? colors.infoBorder : colors.primaryBorder;
+    final accentFg = isJoined ? colors.infoFg : colors.primaryFg;
+    final badgeBg = isJoined ? colors.surface : colors.successBadgeBg;
+    final badgeFg = isJoined ? colors.infoFg : colors.successFg;
+    final badgeIcon = isJoined
+        ? Icons.history_rounded
+        : Icons.check_circle_rounded;
+    final badgeLabel = isJoined
+        ? AppStrings.joinPreviewAlreadyJoinedBadge
+        : AppStrings.joinPreviewReadyBadge;
+    final iconGradient = isJoined
+        ? AppGradients.secondaryOcean
+        : AppGradients.primaryAction;
+    final leadingIcon = isJoined
+        ? Icons.group_rounded
+        : Icons.receipt_long_rounded;
+
+    return Semantics(
+      label:
+          '${AppStrings.joinPreviewSessionLabel}: ${preview.sessionTitle}. $badgeLabel.',
+      liveRegion: true,
+      child: Container(
+        key: const ValueKey('join_session_preview_card'),
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: AppRadius.roundedLg,
+          border: Border.all(color: cardBorder, width: 1.2),
+          boxShadow: isDark ? null : AppShadows.softCard,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                gradient: iconGradient,
+                borderRadius: AppRadius.roundedMd,
+              ),
+              child: Center(
+                child: Icon(leadingIcon, color: AppColors.white, size: 22),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm + 4),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Wrap(
+                    spacing: AppSpacing.xs + 2,
+                    runSpacing: AppSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        AppStrings.joinPreviewSessionLabel,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: accentFg,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.9,
+                          fontSize: 10,
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                          vertical: AppSpacing.xxs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: badgeBg,
+                          borderRadius: AppRadius.roundedFull,
+                          border: Border.all(color: cardBorder, width: 0.8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(badgeIcon, size: 12, color: badgeFg),
+                            const SizedBox(width: AppSpacing.xs),
+                            Text(
+                              badgeLabel,
+                              style: TextStyle(
+                                color: badgeFg,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    preview.sessionTitle,
+                    softWrap: true,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: colors.textPrimary,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.2,
+                      height: 1.25,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -14,7 +14,6 @@ import 'package:spliqo/presentation/screens/join_screen.dart';
 import 'package:spliqo/presentation/screens/login_screen.dart';
 import 'package:spliqo/presentation/screens/otp_verification_screen.dart';
 import 'package:spliqo/presentation/screens/profile_screen.dart';
-import 'package:spliqo/presentation/screens/receipt_review_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
 import 'package:spliqo/presentation/screens/signup_screen.dart';
 import 'package:spliqo/presentation/screens/splash_screen.dart';
@@ -230,13 +229,6 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
         ],
-      ),
-
-      // Receipt Scan / Create Session (/create)
-      GoRoute(
-        parentNavigatorKey: rootNavigatorKey,
-        path: AppRoutes.create,
-        builder: (context, state) => const ReceiptReviewScreen(),
       ),
 
       // Food Bill Split Flow (/food/bill)

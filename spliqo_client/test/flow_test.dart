@@ -13,7 +13,6 @@ import 'package:spliqo/domain/models/payout_profile.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
-import 'package:spliqo/presentation/screens/receipt_review_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
 import 'package:spliqo/state/session_providers.dart';
 import 'package:url_launcher_platform_interface/link.dart';
@@ -77,15 +76,6 @@ class FakeSessionRepository implements SessionRepository {
   List<ReceiptDocumentFile>? lastParsedDocuments;
   ParseReceiptResult? parseResultOverride;
   Exception? parseError;
-
-  @override
-  Future<Map<String, dynamic>> parseReceipt({
-    required List<int> imageBytes,
-    required String filename,
-    required String hostDisplayName,
-  }) async {
-    return {'session': session?.toJson() ?? {}, 'needs_review': true};
-  }
 
   @override
   Future<ParseReceiptResult> parseReceiptDocuments({
@@ -198,6 +188,12 @@ class FakeSessionRepository implements SessionRepository {
   int revokeInvitesCalls = 0;
   String? lastJoinInviteToken;
   String? lastJoinDisplayName;
+  Exception? joinError;
+  InvitePreviewModel? previewOverride;
+  Exception? previewError;
+  Future<InvitePreviewModel> Function(String inviteToken)? onPreviewInvite;
+  int previewInviteCalls = 0;
+  String? lastPreviewInviteToken;
   bool leftSession = false;
   String? lastRemovedParticipantId;
   bool cancelledSession = false;
@@ -230,12 +226,37 @@ class FakeSessionRepository implements SessionRepository {
   }
 
   @override
+  Future<InvitePreviewModel> previewInvite({
+    required String inviteToken,
+  }) async {
+    previewInviteCalls++;
+    lastPreviewInviteToken = inviteToken;
+    if (onPreviewInvite != null) {
+      return await onPreviewInvite!(inviteToken);
+    }
+    if (previewError != null) {
+      throw previewError!;
+    }
+    if (previewOverride != null) {
+      return previewOverride!;
+    }
+    return InvitePreviewModel(
+      sessionTitle: session?.title ?? 'Friday Dinner',
+      sessionStatus: session?.status ?? SessionStatus.active,
+      alreadyJoined: false,
+    );
+  }
+
+  @override
   Future<ParticipantModel> joinSession({
     required String inviteToken,
     required String displayName,
   }) async {
     lastJoinInviteToken = inviteToken;
     lastJoinDisplayName = displayName;
+    if (joinError != null) {
+      throw joinError!;
+    }
     return ParticipantModel(
       id: 'part-joined',
       sessionId: session?.id ?? 'sess-joined-456',
@@ -584,93 +605,6 @@ void main() {
     UrlLauncherPlatform.instance = fakeUrlLauncher;
   });
 
-  group('Screen 1: ReceiptReviewScreen Flow Tests', () {
-    testWidgets('renders draft receipt details and line items accurately', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(800, 1600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      final fakeRepo = FakeSessionRepository(session: sampleDraftSession);
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [sessionRepositoryProvider.overrideWithValue(fakeRepo)],
-          child: MaterialApp(
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(disableAnimations: true),
-              child: child!,
-            ),
-            home: const ReceiptReviewScreen(initialSession: sampleDraftSession),
-          ),
-        ),
-      );
-
-      expect(find.text('Receipt Draft Review'), findsOneWidget);
-      expect(find.text('Dinner at Paragon'), findsOneWidget);
-      expect(find.text('DRAFT'), findsOneWidget);
-      expect(find.text('Paneer Butter Masala'), findsOneWidget);
-      expect(find.text('₹400.00'), findsOneWidget);
-      expect(find.text('Garlic Naan'), findsOneWidget);
-      expect(find.text('₹100.00'), findsOneWidget);
-      expect(find.text('Mango Lassi'), findsOneWidget);
-      expect(find.text('₹150.00'), findsOneWidget);
-      expect(find.text('₹650.00'), findsOneWidget); // Subtotal
-      expect(find.text('₹32.50'), findsOneWidget); // Tax
-      expect(find.text('₹682.50'), findsOneWidget); // Total
-      expect(
-        find.text('Activate Session & Invite Participants'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('tapping activate triggers activateSession on repository', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(800, 1600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      final fakeRepo = FakeSessionRepository(session: sampleDraftSession);
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            sessionRepositoryProvider.overrideWithValue(fakeRepo),
-            sessionRoomProvider(sessionId).overrideWith(
-              () => TestSessionRoomNotifier(
-                sessionId,
-                SessionRoomState(
-                  session: sampleActiveSession,
-                  participants: const [hostParticipant],
-                  currentParticipantId: hostParticipant.id,
-                ),
-              ),
-            ),
-          ],
-          child: MaterialApp(
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(disableAnimations: true),
-              child: child!,
-            ),
-            home: const ReceiptReviewScreen(initialSession: sampleDraftSession),
-          ),
-        ),
-      );
-
-      final activateBtn = find.text('Activate Session & Invite Participants');
-      await tester.tap(activateBtn);
-      await tester.pumpAndSettle();
-
-      expect(fakeRepo.activated, isTrue);
-      // Navigated to ActiveRoomScreen
-      expect(find.byType(ActiveRoomScreen), findsOneWidget);
-    });
-  });
-
   group('Screen 2: ActiveRoomScreen & Live Item Selection Tests', () {
     testWidgets(
       'renders active room, items, sticky estimated footer, and handles live claiming',
@@ -844,7 +778,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Host Final Review'), findsOneWidget);
+      expect(find.text('Final Review'), findsOneWidget);
       expect(find.text('Unresolved Items (2)'), findsOneWidget);
       expect(find.text('Resolve Unclaimed Items'), findsOneWidget);
 

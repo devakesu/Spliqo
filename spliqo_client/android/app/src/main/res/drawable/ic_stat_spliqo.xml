@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Minimal monochrome split-receipt icon for status bar & notification header -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M6,2h12a2,2 0 0,1 2,2v17.2a0.8,0.8 0 0,1 -1.25,0.66L16.5,20.3l-2.25,1.56a0.8,0.8 0 0,1 -0.9,0L12,20.92l-1.35,0.94a0.8,0.8 0 0,1 -0.9,0L7.5,20.3l-2.25,1.56A0.8,0.8 0 0,1 4,21.2V4a2,2 0 0,1 2,-2zM6,4v15.46l1.5,-1.04a0.8,0.8 0 0,1 0.9,0l1.6,1.11 1.55,-1.07a0.8,0.8 0 0,1 0.9,0L14,19.53l1.6,-1.11a0.8,0.8 0 0,1 0.9,0l1.5,1.04V4H6z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M8,7.5h8a0.75,0.75 0 0,1 0,1.5H8a0.75,0.75 0 0,1 0,-1.5zM8,11.25h3a0.75,0.75 0 0,1 0,1.5H8a0.75,0.75 0 0,1 0,-1.5zM13,11.25h3a0.75,0.75 0 0,1 0,1.5h-3a0.75,0.75 0 0,1 0,-1.5zM8,15h8a0.75,0.75 0 0,1 0,1.5H8a0.75,0.75 0 0,1 0,-1.5z" />
+</vector>

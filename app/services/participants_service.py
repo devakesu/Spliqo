@@ -10,6 +10,7 @@ from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.repositories import audit_repo, invites_repo, sessions_repo
 from app.schemas.participants import (
     CreateInviteResponse,
+    InvitePreviewResponse,
     LeaveSessionResponse,
     ParticipantResponse,
     RemoveParticipantResponse,
@@ -147,6 +148,58 @@ async def revoke_invites(
         return RevokeInvitesResponse(
             session_id=session_id,
             revoked_count=revoked_count,
+        )
+
+
+async def preview_invite(
+    user_id: str,
+    invite_token: str,
+) -> InvitePreviewResponse:
+    """Validate an invite token without joining and return the session name."""
+    # SECURITY: Only SHA-256 hash is queried; raw token is never persisted or logged.
+    token_hash = hashlib.sha256(invite_token.strip().encode("utf-8")).hexdigest()
+
+    async with get_db_connection() as conn:
+        invite = await invites_repo.get_active_invite(conn, token_hash)
+        if not invite:
+            raise NotFoundError("Invite link is invalid, expired, or revoked.")
+
+        session_id = str(invite["session_id"])
+        session_row = await sessions_repo.get_session_by_id(conn, session_id)
+        if not session_row:
+            raise NotFoundError("Session not found.")
+
+        status_value = str(session_row["status"])
+        existing = await sessions_repo.get_participant(conn, session_id, user_id)
+        if existing:
+            if status_value == "cancelled":
+                raise ConflictError(
+                    "This split was cancelled by the host.",
+                    code="session_cancelled",
+                )
+            return InvitePreviewResponse(
+                session_title=str(session_row["title"]),
+                session_status=status_value,
+                already_joined=True,
+            )
+
+        if status_value != "active":
+            raise ConflictError(
+                "This split is no longer accepting new participants.",
+                code="session_not_active",
+            )
+
+        current_count = await invites_repo.count_participants(conn, session_id)
+        if current_count >= _MAX_PARTICIPANTS_PER_SESSION:
+            raise ConflictError(
+                f"Participant limit ({_MAX_PARTICIPANTS_PER_SESSION}) reached for this split.",
+                code="participant_cap_reached",
+            )
+
+        return InvitePreviewResponse(
+            session_title=str(session_row["title"]),
+            session_status=status_value,
+            already_joined=False,
         )
 
 

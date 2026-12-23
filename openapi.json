@@ -913,6 +913,66 @@
         }
       }
     },
+    "/v1/sessions/invites/preview": {
+      "post": {
+        "tags": [
+          "Participants"
+        ],
+        "summary": "Preview Invite",
+        "description": "Validate an invite token and return the session name without joining.",
+        "operationId": "preview_invite_v1_sessions_invites_preview_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitePreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitePreviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/sessions/join": {
       "post": {
         "tags": [
@@ -2480,6 +2540,66 @@
         }
       }
     },
+    "/api/v1/sessions/invites/preview": {
+      "post": {
+        "tags": [
+          "Participants"
+        ],
+        "summary": "Preview Invite",
+        "description": "Validate an invite token and return the session name without joining.",
+        "operationId": "preview_invite_api_v1_sessions_invites_preview_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitePreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitePreviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sessions/join": {
       "post": {
         "tags": [
@@ -3536,6 +3656,47 @@
         ],
         "title": "HealthResponse",
         "description": "Health check payload representation."
+      },
+      "InvitePreviewRequest": {
+        "properties": {
+          "invite_token": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 16,
+            "title": "Invite Token"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "invite_token"
+        ],
+        "title": "InvitePreviewRequest",
+        "description": "Request payload to validate an invite token and preview the session name."
+      },
+      "InvitePreviewResponse": {
+        "properties": {
+          "session_title": {
+            "type": "string",
+            "title": "Session Title"
+          },
+          "session_status": {
+            "type": "string",
+            "title": "Session Status"
+          },
+          "already_joined": {
+            "type": "boolean",
+            "title": "Already Joined"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_title",
+          "session_status",
+          "already_joined"
+        ],
+        "title": "InvitePreviewResponse",
+        "description": "Minimal session preview returned for a valid, joinable invite token."
       },
       "JoinSessionRequest": {
         "properties": {

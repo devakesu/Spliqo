@@ -89,11 +89,28 @@ class _TestAssistService extends PaymentAssistService {
   new() : super(secureStorage: SecureStorageService());
 
   final List<String> cancelledSessions = [];
+  final List<Map<String, String>> postedNotifications = [];
 
   @override
   Future<List<InstalledUpiApp>> getInstalledUpiApps() async => const [
     InstalledUpiApp(id: 'com.google.android.apps.nbu.paisa.user', name: 'GPay'),
   ];
+
+  @override
+  Future<bool> showPaymentNotification({
+    required String sessionId,
+    required String headerLabel,
+    required String formattedAmount,
+    required String subtitle,
+  }) async {
+    postedNotifications.add({
+      'sessionId': sessionId,
+      'headerLabel': headerLabel,
+      'formattedAmount': formattedAmount,
+      'subtitle': subtitle,
+    });
+    return true;
+  }
 
   @override
   Future<void> cancelForSession(String sessionId) async {
@@ -417,15 +434,14 @@ void main() {
         currentParticipantId: 'part-guest',
       );
 
+      final assistService = _TestAssistService();
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             paymentRepositoryProvider.overrideWithValue(
               _TestEdgePaymentRepository(),
             ),
-            paymentAssistServiceProvider.overrideWithValue(
-              _TestAssistService(),
-            ),
+            paymentAssistServiceProvider.overrideWithValue(assistService),
             sessionRoomProvider(sessionId).overrideWith(
               () => _TestSettlementRoomNotifier(sessionId, guestUnpaidState),
             ),
@@ -444,7 +460,66 @@ void main() {
       expect(find.text('host@okaxis'), findsOneWidget);
       expect(find.text('9876543210'), findsNothing);
       expect(find.text('GPay'), findsOneWidget);
+      // Notification starts immediately upon selecting Pay to Host (without raw UPI ID).
+      expect(assistService.postedNotifications, hasLength(1));
+      final notif = assistService.postedNotifications.single;
+      expect(notif['formattedAmount'], equals('₹300.00'));
+      expect(notif['headerLabel'], contains('PAY TO Host Alice'));
+      expect(notif.values.join(' '), isNot(contains('host@okaxis')));
     });
+
+    testWidgets(
+      'participant starts payment notification immediately on Pay Directly to Restaurant',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        const guestUnpaidState = SessionRoomState(
+          session: sampleSession,
+          participants: [hostParticipant, guestParticipant],
+          settlements: [
+            SettlementModel(
+              participantId: 'part-guest',
+              sessionId: sessionId,
+              finalAmountPaise: 30000,
+              payPreference: PayPreference.undecided,
+              payStatus: PayStatus.unpaid,
+            ),
+          ],
+          currentParticipantId: 'part-guest',
+        );
+
+        final assistService = _TestAssistService();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              paymentRepositoryProvider.overrideWithValue(
+                _TestEdgePaymentRepository(),
+              ),
+              paymentAssistServiceProvider.overrideWithValue(assistService),
+              sessionRoomProvider(sessionId).overrideWith(
+                () => _TestSettlementRoomNotifier(sessionId, guestUnpaidState),
+              ),
+            ],
+            child: const MaterialApp(
+              home: SettlementScreen(sessionId: sessionId),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Pay Directly to Restaurant'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Pay Restaurant Directly'), findsOneWidget);
+        expect(assistService.postedNotifications, hasLength(1));
+        final notif = assistService.postedNotifications.single;
+        expect(notif['formattedAmount'], equals('₹300.00'));
+        expect(notif['headerLabel'], contains('PAY RESTAURANT'));
+      },
+    );
 
     testWidgets(
       'host opens redesigned Mark as Paid dialog with Confirm Payment and views participant items',

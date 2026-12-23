@@ -135,9 +135,11 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
   Future<void> _postPinnedNotification({required String subtitle}) async {
     // SECURITY: headerLabel, formattedAmount, and subtitle NEVER include raw
     // UPI IDs or phone numbers (STANDARDS.md §11.7).
-    final headerLabel = _isPayToHost
-        ? 'PAY TO ${widget.payeeName.toUpperCase()} • REF ${widget.referenceCode}'
-        : 'PAY RESTAURANT • REF ${widget.referenceCode}';
+    final headerLabel = buildPaymentNotificationHeader(
+      isPayToHost: _isPayToHost,
+      payeeName: widget.payeeName,
+      referenceCode: widget.referenceCode,
+    );
 
     await ref
         .read(paymentAssistServiceProvider)
@@ -322,7 +324,7 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                   const SizedBox(height: 4),
                   Text.rich(
                     TextSpan(
-                      text: _isPayToHost ? 'to ' : 'Restaurant · Notify ',
+                      text: _isPayToHost ? 'to ' : 'Notify ',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: colors.textSecondary,
                       ),

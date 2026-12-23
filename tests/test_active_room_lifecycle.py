@@ -601,3 +601,158 @@ async def test_lock_session_allows_two_or_more_participants(
     audit_after = audit_mock.await_args.kwargs["after_state"]
     assert audit_after["forced"] is True
     assert audit_after["forced_participants"] == [_GUEST_PART_ID]
+
+
+@pytest.mark.asyncio
+async def test_preview_invite_returns_session_name_for_active_room(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_fake_conn(monkeypatch, participants_service)
+    raw_token = "AbCdEfGhIjKlMnOpQrStUvWx123456_-"
+    expected_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    invite_mock = AsyncMock(return_value={"session_id": _SESSION_ID})
+    monkeypatch.setattr(participants_service.invites_repo, "get_active_invite", invite_mock)
+    monkeypatch.setattr(
+        participants_service.sessions_repo,
+        "get_session_by_id",
+        AsyncMock(return_value=_session_row(title="Friday Biryani", status="active")),
+    )
+    monkeypatch.setattr(
+        participants_service.sessions_repo,
+        "get_participant",
+        AsyncMock(return_value=None),
+    )
+    monkeypatch.setattr(
+        participants_service.invites_repo,
+        "count_participants",
+        AsyncMock(return_value=3),
+    )
+
+    resp = await participants_service.preview_invite(
+        user_id=_GUEST_ID,
+        invite_token=raw_token,
+    )
+    assert resp.session_title == "Friday Biryani"
+    assert resp.session_status == "active"
+    assert resp.already_joined is False
+    assert invite_mock.await_args.args[1] == expected_hash
+
+
+@pytest.mark.asyncio
+async def test_preview_invite_allows_existing_member_in_reviewing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_fake_conn(monkeypatch, participants_service)
+    monkeypatch.setattr(
+        participants_service.invites_repo,
+        "get_active_invite",
+        AsyncMock(return_value={"session_id": _SESSION_ID}),
+    )
+    monkeypatch.setattr(
+        participants_service.sessions_repo,
+        "get_session_by_id",
+        AsyncMock(return_value=_session_row(title="Friday Biryani", status="reviewing")),
+    )
+    monkeypatch.setattr(
+        participants_service.sessions_repo,
+        "get_participant",
+        AsyncMock(return_value=_participant_row(participant_id=_GUEST_PART_ID, user_id=_GUEST_ID)),
+    )
+
+    resp = await participants_service.preview_invite(
+        user_id=_GUEST_ID,
+        invite_token="AbCdEfGhIjKlMnOpQrStUvWx123456_-",
+    )
+    assert resp.session_title == "Friday Biryani"
+    assert resp.session_status == "reviewing"
+    assert resp.already_joined is True
+
+
+@pytest.mark.asyncio
+async def test_preview_invite_rejects_invalid_or_inactive(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_fake_conn(monkeypatch, participants_service)
+    monkeypatch.setattr(
+        participants_service.invites_repo,
+        "get_active_invite",
+        AsyncMock(return_value=None),
+    )
+    with pytest.raises(NotFoundError):
+        await participants_service.preview_invite(
+            user_id=_GUEST_ID,
+            invite_token="AbCdEfGhIjKlMnOpQrStUvWx123456_-",
+        )
+
+    monkeypatch.setattr(
+        participants_service.invites_repo,
+        "get_active_invite",
+        AsyncMock(return_value={"session_id": _SESSION_ID}),
+    )
+    monkeypatch.setattr(
+        participants_service.sessions_repo,
+        "get_session_by_id",
+        AsyncMock(return_value=_session_row(status="reviewing")),
+    )
+    monkeypatch.setattr(
+        participants_service.sessions_repo,
+        "get_participant",
+        AsyncMock(return_value=None),
+    )
+    with pytest.raises(ConflictError) as exc_info:
+        await participants_service.preview_invite(
+            user_id=_GUEST_ID,
+            invite_token="AbCdEfGhIjKlMnOpQrStUvWx123456_-",
+        )
+    assert exc_info.value.code == "session_not_active"
+
+
+@pytest.mark.asyncio
+async def test_preview_invite_rejects_full_or_cancelled_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_fake_conn(monkeypatch, participants_service)
+    monkeypatch.setattr(
+        participants_service.invites_repo,
+        "get_active_invite",
+        AsyncMock(return_value={"session_id": _SESSION_ID}),
+    )
+    monkeypatch.setattr(
+        participants_service.sessions_repo,
+        "get_session_by_id",
+        AsyncMock(return_value=_session_row(status="active")),
+    )
+    monkeypatch.setattr(
+        participants_service.sessions_repo,
+        "get_participant",
+        AsyncMock(return_value=None),
+    )
+    monkeypatch.setattr(
+        participants_service.invites_repo,
+        "count_participants",
+        AsyncMock(return_value=30),
+    )
+    with pytest.raises(ConflictError) as cap_exc:
+        await participants_service.preview_invite(
+            user_id=_GUEST_ID,
+            invite_token="AbCdEfGhIjKlMnOpQrStUvWx123456_-",
+        )
+    assert cap_exc.value.code == "participant_cap_reached"
+
+    monkeypatch.setattr(
+        participants_service.sessions_repo,
+        "get_session_by_id",
+        AsyncMock(return_value=_session_row(status="cancelled")),
+    )
+    monkeypatch.setattr(
+        participants_service.sessions_repo,
+        "get_participant",
+        AsyncMock(return_value=_participant_row(participant_id=_GUEST_PART_ID, user_id=_GUEST_ID)),
+    )
+    with pytest.raises(ConflictError) as cancel_exc:
+        await participants_service.preview_invite(
+            user_id=_GUEST_ID,
+            invite_token="AbCdEfGhIjKlMnOpQrStUvWx123456_-",
+        )
+    assert cancel_exc.value.code == "session_cancelled"
+

@@ -15,7 +15,6 @@ abstract final class AppStrings {
   // Home Screen
   static const String welcomeBack = 'Hey there!';
   static const String activeSessionsTitle = 'Active Splits';
-  static const String recentSessionsTitle = 'Past Gatherings';
   static const String startNewSplitCTA = 'Start a New Split';
   static const String joinWithCodeCTA = 'Join an active Split Session';
   static const String categoryFood = 'Food';
@@ -33,13 +32,6 @@ abstract final class AppStrings {
   static const String draftSplitsAllTitle = 'All Draft Splits';
   static const String draftSplitsResumeError =
       'Could not open this draft. Please try again.';
-
-  // Receipt Review Screen (Screen 1)
-  static const String receiptReviewTitle = 'Receipt Draft';
-  static const String parseReceiptButton = 'Upload Receipt Image';
-  static const String activateSessionCTA = 'Activate Room & Invite Friends';
-  static const String lineItemsHeader = 'Detected Items';
-  static const String billSummaryHeader = 'Bill Summary';
 
   // Food Bill Entry Dialog
   static const String foodDialogTitle = 'Split a Food Bill';
@@ -239,7 +231,7 @@ abstract final class AppStrings {
   static const String keepSplitCTA = 'Keep Split';
 
   // Host Review Screen (Screen 3)
-  static const String hostReviewTitle = 'Host Final Review';
+  static const String hostReviewTitle = 'Final Review';
   static const String unresolvedCostsBanner = 'Unresolved Items';
   static const String finalizeBillCTA = 'Finalise Bill & Generate Shares';
   static const String resolveUnclaimedCTA = 'Resolve Unclaimed Items';
@@ -295,6 +287,10 @@ abstract final class AppStrings {
   static const String joinScanAgainCTA = 'Scan again';
   static const String joinCodeLabel = 'Invite Link or Token';
   static const String joinCodeHint = 'Paste invite link or scan QR';
+  static const String joinPreviewSessionLabel = 'SPLIT SESSION';
+  static const String joinPreviewReadyBadge = 'Ready to join';
+  static const String joinPreviewAlreadyJoinedBadge = 'Already joined';
+  static const String joinPreviewCheckingLabel = 'Checking invite...';
   static const String enterRoomCodePlaceholder = 'Enter invite code';
   static const String displayNamePlaceholder = 'Your Display Name';
   static const String joinRoomCTA = 'Join Split';

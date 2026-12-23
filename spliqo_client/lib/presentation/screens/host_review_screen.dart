@@ -319,7 +319,7 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
       return Scaffold(
         backgroundColor: colors.canvas,
         appBar: const SpliqoTabHeader(
-          title: 'Host Final Review',
+          title: 'Final Review',
           subtitle: 'Session unavailable',
         ),
         body: Center(
@@ -376,7 +376,7 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
     return Scaffold(
       backgroundColor: colors.canvas,
       appBar: SpliqoTabHeader(
-        title: 'Host Final Review',
+        title: 'Final Review',
         subtitle: session.title,
         trailing: reopenAction,
       ),

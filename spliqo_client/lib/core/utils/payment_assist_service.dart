@@ -12,6 +12,21 @@ String buildPaymentReference(String sessionId) {
   return 'SPL-$slice';
 }
 
+/// Builds the privacy-safe header label for the pinned payment-assist notification.
+///
+/// SECURITY: [payeeName] must be a display name only — never a raw UPI ID or phone.
+String buildPaymentNotificationHeader({
+  required bool isPayToHost,
+  required String payeeName,
+  required String referenceCode,
+}) {
+  if (!isPayToHost) {
+    return 'PAY RESTAURANT • REF $referenceCode';
+  }
+  final cleanPayee = payeeName.trim().isEmpty ? 'host' : payeeName.trim();
+  return 'PAY TO $cleanPayee • REF $referenceCode';
+}
+
 /// Representation of an installed UPI app returned by the native platform channel.
 @immutable
 class InstalledUpiApp {

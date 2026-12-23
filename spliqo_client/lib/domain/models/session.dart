@@ -388,6 +388,29 @@ class SettlementModel {
   final PayStatus payStatus;
 }
 
+/// Minimal preview returned after validating an invite token before joining.
+class InvitePreviewModel {
+  const new({
+    required this.sessionTitle,
+    required this.sessionStatus,
+    required this.alreadyJoined,
+  });
+
+  factory fromJson(Map<String, dynamic> json) {
+    return InvitePreviewModel(
+      sessionTitle: json['session_title'] as String,
+      sessionStatus: SessionStatus.fromString(
+        json['session_status'] as String? ?? 'active',
+      ),
+      alreadyJoined: json['already_joined'] as bool? ?? false,
+    );
+  }
+
+  final String sessionTitle;
+  final SessionStatus sessionStatus;
+  final bool alreadyJoined;
+}
+
 /// Cryptographic 256-bit invite returned by the Backend for QR & deep-link sharing.
 class SessionInviteModel {
   const new({

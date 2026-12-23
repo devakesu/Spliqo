@@ -751,19 +751,29 @@ async def parse_receipt_documents(
     prepared_parts = await _prepare_parts(parts, is_pdf=is_pdf)
 
     if not settings.gemini_api_key or settings.gemini_api_key == "mock":
-        parsed = _generate_mock_receipt()
-        expanded = _expand_quantities(parsed.items)
-        flags, detected_bps = _reconcile_parsed_receipt(parsed, expanded)
-        return ParseReceiptResult(
-            parsed=parsed,
-            expanded_items=expanded,
-            flags=flags,
-            detected_gst_bps=detected_bps,
-            session_title=format_session_title(
-                parsed.merchant_name, parsed.invoice_number,
+        if settings.environment == "test":
+            parsed = _generate_mock_receipt()
+            expanded = _expand_quantities(parsed.items)
+            flags, detected_bps = _reconcile_parsed_receipt(parsed, expanded)
+            return ParseReceiptResult(
+                parsed=parsed,
+                expanded_items=expanded,
+                flags=flags,
+                detected_gst_bps=detected_bps,
+                session_title=format_session_title(
+                    parsed.merchant_name, parsed.invoice_number,
+                ),
+                bill_metadata=_normalize_bill_metadata(parsed),
+                model_id="mock",
+            )
+        logger.error("GEMINI_API_KEY is not configured; cannot parse receipt.")
+        raise SpliqoBaseError(
+            code="ocr_service_error",
+            message=(
+                "Receipt parsing service is not configured. "
+                "Please enter items manually."
             ),
-            bill_metadata=_normalize_bill_metadata(parsed),
-            model_id="mock",
+            status_code=503,
         )
 
     url = (

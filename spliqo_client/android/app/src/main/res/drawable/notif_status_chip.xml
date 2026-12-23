@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <!-- High-contrast deep emerald pill for Live-Activity status badge -->
+    <solid android:color="#065F46" />
+    <corners android:radius="999dp" />
+</shape>

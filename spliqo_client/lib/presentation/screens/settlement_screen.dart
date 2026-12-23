@@ -108,6 +108,26 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
         return;
       }
       setState(() => _isLoading = false);
+      // Start pinned Live-Activity payment reminder as soon as user chooses Pay to Host.
+      // SECURITY: Never include raw UPI ID or phone number in notification fields.
+      if (intent.amountPaise > 0) {
+        unawaited(
+          ref
+              .read(paymentAssistServiceProvider)
+              .showPaymentNotification(
+                sessionId: widget.sessionId,
+                headerLabel: buildPaymentNotificationHeader(
+                  isPayToHost: true,
+                  payeeName: intent.payeeName,
+                  referenceCode: intent.referenceCode,
+                ),
+                formattedAmount: CurrencyFormatter.formatPaise(
+                  intent.amountPaise,
+                ),
+                subtitle: 'Open your UPI app & enter exact amount',
+              ),
+        );
+      }
       await UpiPaymentSheet.show(
         context,
         sessionId: widget.sessionId,
@@ -154,12 +174,31 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
         return;
       }
       setState(() => _isLoading = false);
+      final amountPaise = currentSettlement.finalAmountPaise ?? 0;
+      final referenceCode = buildPaymentReference(widget.sessionId);
+      // Start pinned Live-Activity payment reminder as soon as user chooses Pay Restaurant.
+      if (amountPaise > 0) {
+        unawaited(
+          ref
+              .read(paymentAssistServiceProvider)
+              .showPaymentNotification(
+                sessionId: widget.sessionId,
+                headerLabel: buildPaymentNotificationHeader(
+                  isPayToHost: false,
+                  payeeName: state.hostDisplayName,
+                  referenceCode: referenceCode,
+                ),
+                formattedAmount: CurrencyFormatter.formatPaise(amountPaise),
+                subtitle: 'Enter exact amount in your UPI app at restaurant',
+              ),
+        );
+      }
       await UpiPaymentSheet.show(
         context,
         sessionId: widget.sessionId,
         mode: UpiPaymentSheetMode.payRestaurant,
-        amountPaise: currentSettlement.finalAmountPaise ?? 0,
-        referenceCode: buildPaymentReference(widget.sessionId),
+        amountPaise: amountPaise,
+        referenceCode: referenceCode,
         payeeName: state.hostDisplayName,
         onMarkPaid: _markPaid,
       );

@@ -16,6 +16,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -252,16 +253,53 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // Parses "PAY TO @DEVA.KESU • REF SPL-A31F9C" into clean display title + ref label.
+    private fun parseHeaderParts(headerLabel: String): Pair<String, String> {
+        val parts = headerLabel.split("•", limit = 2).map { it.trim() }
+        val rawTitle = parts.firstOrNull().orEmpty()
+        val refLabel = if (parts.size > 1) parts[1] else ""
+        val displayTitle = when {
+            rawTitle.equals("PAY RESTAURANT", ignoreCase = true) -> "Pay restaurant"
+            rawTitle.startsWith("PAY TO ", ignoreCase = true) -> {
+                val payee = rawTitle.substring(7).trim()
+                if (payee.isNotEmpty()) "Pay to $payee" else "Pay host"
+            }
+            rawTitle.isNotEmpty() -> rawTitle
+            else -> "Pay split share"
+        }
+        return displayTitle to refLabel
+    }
+
     // SECURITY: Callers pass headerLabel, formattedAmount, and subtitle only —
     // never raw UPI VPAs or phone numbers. Lock-screen publicVersion redacts amount.
     private fun postPaymentNotification(args: PendingNotifArgs) {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         ensureNotificationChannel(manager)
 
-        val remoteViews = RemoteViews(packageName, R.layout.notif_upi_prompt).apply {
-            setTextViewText(R.id.notif_label, args.headerLabel)
-            setTextViewText(R.id.notif_amount, args.formattedAmount)
-            setTextViewText(R.id.notif_subtitle, args.subtitle)
+        val (displayTitle, refLabel) = parseHeaderParts(args.headerLabel)
+        val shortRef = refLabel.removePrefix("REF").trim()
+        val collapsedSubtitle = if (shortRef.isNotEmpty()) {
+            "$shortRef · ${args.subtitle}"
+        } else {
+            args.subtitle
+        }
+
+        val collapsedViews = RemoteViews(packageName, R.layout.notif_upi_collapsed).apply {
+            setTextViewText(R.id.notif_collapsed_title, displayTitle)
+            setTextViewText(R.id.notif_collapsed_subtitle, collapsedSubtitle)
+            setTextViewText(R.id.notif_collapsed_amount, args.formattedAmount)
+        }
+
+        val expandedViews = RemoteViews(packageName, R.layout.notif_upi_expanded).apply {
+            setTextViewText(R.id.notif_expanded_amount, args.formattedAmount)
+            setTextViewText(R.id.notif_expanded_payee, displayTitle)
+            setTextViewText(R.id.notif_expanded_subtitle, args.subtitle)
+            if (refLabel.isNotEmpty()) {
+                setViewVisibility(R.id.notif_expanded_ref, View.VISIBLE)
+                setTextViewText(R.id.notif_expanded_ref, refLabel)
+            } else {
+                setViewVisibility(R.id.notif_expanded_ref, View.GONE)
+            }
         }
 
         val reopenIntent = Intent(this, MainActivity::class.java).apply {
@@ -274,8 +312,10 @@ class MainActivity : FlutterActivity() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val brandEmerald = 0xFF047857.toInt()
         val publicVersion = NotificationCompat.Builder(this, notifChannelId)
-            .setSmallIcon(applicationInfo.icon)
+            .setSmallIcon(R.drawable.ic_stat_spliqo)
+            .setColor(brandEmerald)
             .setContentTitle("Spliqo")
             .setContentText("Payment in progress")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -283,17 +323,19 @@ class MainActivity : FlutterActivity() {
             .build()
 
         val notification = NotificationCompat.Builder(this, notifChannelId)
-            .setSmallIcon(applicationInfo.icon)
+            .setSmallIcon(R.drawable.ic_stat_spliqo)
+            .setColor(brandEmerald)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .setCustomContentView(remoteViews)
-            .setCustomBigContentView(remoteViews)
-            .setCustomHeadsUpContentView(remoteViews)
-            .setContentTitle(args.formattedAmount)
-            .setContentText(args.subtitle)
+            .setCustomContentView(collapsedViews)
+            .setCustomBigContentView(expandedViews)
+            .setCustomHeadsUpContentView(collapsedViews)
+            .setContentTitle("$displayTitle · ${args.formattedAmount}")
+            .setContentText(collapsedSubtitle)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(contentIntent)

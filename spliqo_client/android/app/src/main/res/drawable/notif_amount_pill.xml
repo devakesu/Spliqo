@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <!-- Deep emerald (#047857) ensures >= 5.48:1 contrast with white text on all shades -->
+    <solid android:color="#047857" />
+    <corners android:radius="999dp" />
+</shape>

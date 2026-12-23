@@ -129,7 +129,7 @@ spliqo_client/**/GoogleService-Info.plist
 spliqo_client/android/.gradle/
 spliqo_client/android/local.properties
 spliqo_client/android/key.properties
-spliqo_client/.kotlin/
+spliqo_client/android/.kotlin/
 spliqo_client/android/app/Flutter/Generated.xcconfig
 spliqo_client/android/**/*.jks
 spliqo_client/android/**/*.keystore

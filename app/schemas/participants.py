@@ -10,6 +10,15 @@ from app.schemas.sessions import normalize_clean_text
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
+def _validate_invite_token_value(v: str) -> str:
+    cleaned = v.strip()
+    if _CONTROL_CHARS_RE.search(cleaned):
+        raise ValueError("Invite token must not contain control characters.")
+    if len(cleaned) < 16 or len(cleaned) > 128:
+        raise ValueError("Invite token length is invalid.")
+    return cleaned
+
+
 class CreateInviteRequest(BaseModel):
     """Optional request body for minting a new session invite token."""
 
@@ -38,6 +47,27 @@ class RevokeInvitesResponse(BaseModel):
     revoked_count: int
 
 
+class InvitePreviewRequest(BaseModel):
+    """Request payload to validate an invite token and preview the session name."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    invite_token: str = Field(..., min_length=16, max_length=128)
+
+    @field_validator("invite_token")
+    @classmethod
+    def validate_invite_token(cls, v: str) -> str:
+        return _validate_invite_token_value(v)
+
+
+class InvitePreviewResponse(BaseModel):
+    """Minimal session preview returned for a valid, joinable invite token."""
+
+    session_title: str
+    session_status: str
+    already_joined: bool
+
+
 class JoinSessionRequest(BaseModel):
     """Request payload to join a session using a 256-bit invite token."""
 
@@ -49,12 +79,7 @@ class JoinSessionRequest(BaseModel):
     @field_validator("invite_token")
     @classmethod
     def validate_invite_token(cls, v: str) -> str:
-        cleaned = v.strip()
-        if _CONTROL_CHARS_RE.search(cleaned):
-            raise ValueError("Invite token must not contain control characters.")
-        if len(cleaned) < 16 or len(cleaned) > 128:
-            raise ValueError("Invite token length is invalid.")
-        return cleaned
+        return _validate_invite_token_value(v)
 
     @field_validator("display_name")
     @classmethod

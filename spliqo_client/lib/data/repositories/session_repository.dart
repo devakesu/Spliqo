@@ -35,21 +35,6 @@ class SessionRepository {
   // Backend Path Operations (FastAPI)
   // ---------------------------------------------------------------------------
 
-  /// Upload receipt image and parse via Gemini Vision (Screen 1).
-  Future<Map<String, dynamic>> parseReceipt({
-    required List<int> imageBytes,
-    required String filename,
-    required String hostDisplayName,
-  }) async {
-    return await _apiClient.postMultipart(
-      '/sessions/parse',
-      fileBytes: imageBytes,
-      filename: filename,
-      fieldName: 'file',
-      fields: {'host_display_name': hostDisplayName},
-    );
-  }
-
   /// Upload one or more scanned receipt images or a PDF bill, parse via Gemini
   /// Vision, and immediately persist a draft session for resume support.
   Future<ParseReceiptResult> parseReceiptDocuments({
@@ -141,6 +126,17 @@ class SessionRepository {
       '/sessions/$sessionId/invites/revoke',
     );
     return (response['revoked_count'] as int?) ?? 0;
+  }
+
+  /// Validates an invite token without joining and returns the session preview.
+  Future<InvitePreviewModel> previewInvite({
+    required String inviteToken,
+  }) async {
+    final response = await _apiClient.post(
+      '/sessions/invites/preview',
+      body: {'invite_token': inviteToken},
+    );
+    return InvitePreviewModel.fromJson(response);
   }
 
   /// Participant joins an active session (or resumes existing membership) via 256-bit token.

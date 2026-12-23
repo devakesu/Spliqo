@@ -10,6 +10,8 @@ from app.core.security.auth import get_current_user_id
 from app.schemas.participants import (
     CreateInviteRequest,
     CreateInviteResponse,
+    InvitePreviewRequest,
+    InvitePreviewResponse,
     JoinSessionRequest,
     LeaveSessionResponse,
     ParticipantResponse,
@@ -59,6 +61,26 @@ async def revoke_invites(
     return await participants_service.revoke_invites(
         user_id=user_id,
         session_id=session_id,
+    )
+
+
+@router.post(
+    "/invites/preview",
+    response_model=InvitePreviewResponse,
+    status_code=status.HTTP_200_OK,
+)
+@limiter.limit(settings.rate_limit_join)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
+async def preview_invite(
+    request: Request,
+    data: InvitePreviewRequest,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+) -> InvitePreviewResponse:
+    """Validate an invite token and return the session name without joining."""
+    _ = request
+    # SECURITY: POST body keeps the invite token out of URLs and access logs.
+    return await participants_service.preview_invite(
+        user_id=user_id,
+        invite_token=data.invite_token,
     )
 
 
