@@ -40,7 +40,7 @@ class BillItemTile extends StatelessWidget {
   final bool isFrozen;
 
   void _handleTap() {
-    if (isFrozen || isPending) {
+    if (isFrozen) {
       return;
     }
     unawaited(HapticFeedbackService.selection());
@@ -81,7 +81,7 @@ class BillItemTile extends StatelessWidget {
 
     return Semantics(
       checked: isClaimedByMe,
-      enabled: !isFrozen && !isPending,
+      enabled: !isFrozen,
       label:
           '${item.name}, ${CurrencyFormatter.formatPaise(item.pricePaise)}, '
           '${isUnclaimed ? "unclaimed" : "${claimants.length} claiming"}',
@@ -100,7 +100,7 @@ class BillItemTile extends StatelessWidget {
             ),
           ),
           child: InkWell(
-            onTap: isFrozen || isPending ? null : _handleTap,
+            onTap: isFrozen ? null : _handleTap,
             borderRadius: AppRadius.roundedLg,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 62),

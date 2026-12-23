@@ -588,5 +588,81 @@ void main() {
       expect(find.text(AppStrings.upiMobileLabel), findsOneWidget);
       expect(find.text(AppStrings.upiMobileClarification), findsOneWidget);
     });
+
+    testWidgets(
+      'does not show unsaved changes dialog on tab switch when UPI IDs are empty',
+      (tester) async {
+        for (final profile in const [
+          PayoutProfileModel(phoneNumber: '+919876543210', upiIds: []),
+          PayoutProfileModel(upiIds: []),
+        ]) {
+          fakePaymentRepo.storedProfile = profile;
+
+          final router = GoRouter(
+            initialLocation: '/profile',
+            routes: [
+              StatefulShellRoute.indexedStack(
+                builder: (context, state, shell) =>
+                    MainShellScaffold(navigationShell: shell),
+                branches: [
+                  StatefulShellBranch(
+                    routes: [
+                      GoRoute(
+                        path: '/home',
+                        builder: (_, _) => const Scaffold(
+                          body: Center(child: Text('Home Tab')),
+                        ),
+                      ),
+                    ],
+                  ),
+                  StatefulShellBranch(
+                    routes: [
+                      GoRoute(
+                        path: '/activity',
+                        builder: (_, _) => const Scaffold(
+                          body: Center(child: Text('Activity Tab')),
+                        ),
+                      ),
+                    ],
+                  ),
+                  StatefulShellBranch(
+                    routes: [
+                      GoRoute(
+                        path: '/profile',
+                        builder: (_, _) => const ProfileScreen(),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          );
+          addTearDown(router.dispose);
+
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                secureStorageServiceProvider.overrideWithValue(
+                  secureStorageService,
+                ),
+                authRepositoryProvider.overrideWithValue(fakeAuthRepo),
+                paymentRepositoryProvider.overrideWithValue(fakePaymentRepo),
+              ],
+              child: MaterialApp.router(
+                theme: AppTheme.lightTheme,
+                routerConfig: router,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.text(AppStrings.navHome));
+          await tester.pumpAndSettle();
+
+          expect(find.text(AppStrings.unsavedChangesTitle), findsNothing);
+          expect(find.text('Home Tab'), findsOneWidget);
+        }
+      },
+    );
   });
 }

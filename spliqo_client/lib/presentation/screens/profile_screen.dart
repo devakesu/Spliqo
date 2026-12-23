@@ -120,6 +120,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     if (_unsavedGuard != guard) {
       _unsavedGuard?.detachGuard(_handleUnsavedExitAttempt);
       _unsavedGuard = guard..confirmLeaveCallback = _handleUnsavedExitAttempt;
+      _syncDirtyGuard();
     }
   }
 
@@ -243,14 +244,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
       .map((e) => e.controller.text.trim().toLowerCase())
       .toList(growable: false);
 
-  bool get _hasPayoutChanges {
-    if (_savedPhoneDigits.isEmpty && _savedUpiIds.isEmpty) {
-      return _currentPhoneDigits.isNotEmpty ||
-          _upiEntries.any((e) => e.controller.text.trim().isNotEmpty);
-    }
-    return _currentPhoneDigits != _savedPhoneDigits ||
-        !listEquals(_currentUpiIds, _savedUpiIds);
-  }
+  List<String> get _currentNonEmptyUpiIds =>
+      _currentUpiIds.where((e) => e.isNotEmpty).toList(growable: false);
+
+  bool get _hasPayoutChanges =>
+      _currentPhoneDigits != _savedPhoneDigits ||
+      !listEquals(_currentNonEmptyUpiIds, _savedUpiIds);
 
   bool get _hasUnsavedChanges => _hasUsernameChanges || _hasPayoutChanges;
 
@@ -347,7 +346,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
       }
     }
 
-    final currentUpis = _currentUpiIds;
+    final currentUpis = _currentNonEmptyUpiIds;
     final maxLen = currentUpis.length > _savedUpiIds.length
         ? currentUpis.length
         : _savedUpiIds.length;

@@ -299,6 +299,20 @@ class SessionRoomState {
   }
 }
 
+class _LocalClaimIntent {
+  new({
+    required this.desiredClaimed,
+    required this.rollbackClaimed,
+    required this.epoch,
+    required this.inFlight,
+  });
+
+  bool desiredClaimed;
+  bool rollbackClaimed;
+  int epoch;
+  bool inFlight;
+}
+
 class SessionRoomNotifier extends Notifier<SessionRoomState> {
   new(this.sessionId);
 
@@ -308,6 +322,17 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
   Timer? _debounceTimer;
   bool _hadDisconnect = false;
   bool _isDisposed = false;
+
+  // Enterprise-grade concurrency state: per-item intent coalescing and
+  // epoch-fenced single-flight RLS reconciliation (prevents claim flicker/revert).
+  int _mutationEpoch = 0;
+  final Map<String, _LocalClaimIntent> _localClaimIntents =
+      <String, _LocalClaimIntent>{};
+  final Map<String, Future<void>> _itemWorkers = <String, Future<void>>{};
+  bool _rlsFetchInFlight = false;
+  bool _rlsResyncNeeded = false;
+  int _rlsFetchSeq = 0;
+  int _latestAppliedFetchSeq = 0;
 
   SessionRepository get sessionRepository =>
       ref.read(sessionRepositoryProvider);
@@ -360,10 +385,16 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
 
   Future<void> _fetchInitialData() async {
     try {
-      final session = await sessionRepository.fetchSession(sessionId);
-      final participants = await sessionRepository.fetchParticipants(sessionId);
-      final claims = await sessionRepository.fetchClaims(sessionId);
-      final settlements = await sessionRepository.fetchSettlements(sessionId);
+      final results = await Future.wait<Object>([
+        sessionRepository.fetchSession(sessionId),
+        sessionRepository.fetchParticipants(sessionId),
+        sessionRepository.fetchClaims(sessionId),
+        sessionRepository.fetchSettlements(sessionId),
+      ]);
+      final session = results[0] as SessionModel;
+      final participants = results[1] as List<ParticipantModel>;
+      final claims = results[2] as List<ClaimModel>;
+      final settlements = results[3] as List<SettlementModel>;
 
       if (_isDisposed) {
         return;
@@ -373,11 +404,12 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
       final currentId = removed
           ? null
           : _resolveCurrentParticipantId(participants);
+      final mergedClaims = _applyLocalClaimOverlay(claims, currentId);
 
       state = state.copyWith(
         session: session,
         participants: participants,
-        claims: claims,
+        claims: mergedClaims,
         settlements: settlements,
         currentParticipantId: currentId,
         isRemovedFromSession: removed,
@@ -496,60 +528,143 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
     });
   }
 
-  Future<void> _reReadThroughRLS() async {
-    try {
-      final session = await sessionRepository.fetchSession(sessionId);
-      final participants = await sessionRepository.fetchParticipants(sessionId);
-      final claims = await sessionRepository.fetchClaims(sessionId);
-      final settlements = await sessionRepository.fetchSettlements(sessionId);
-
-      if (_isDisposed) {
-        return;
+  List<ClaimModel> _applyLocalClaimOverlay(
+    List<ClaimModel> baseClaims,
+    String? participantId, {
+    int? fetchStartEpoch,
+  }) {
+    if (participantId == null || _localClaimIntents.isEmpty) {
+      return baseClaims;
+    }
+    final result = List<ClaimModel>.from(baseClaims);
+    for (final entry in _localClaimIntents.entries) {
+      final itemId = entry.key;
+      final intent = entry.value;
+      final shouldOverlay =
+          fetchStartEpoch == null ||
+          intent.inFlight ||
+          intent.epoch > fetchStartEpoch;
+      if (!shouldOverlay) {
+        continue;
       }
-
-      final removed = _isUserRemoved(participants);
-      final currentId = removed
-          ? null
-          : _resolveCurrentParticipantId(participants);
-
-      // Keep any in-flight optimistic item toggle intact so RLS refetch never flickers.
-      final pending = state.pendingItemIds;
-      final mergedClaims = pending.isEmpty
-          ? claims
-          : [
-              ...claims.where((c) => !pending.contains(c.itemId)),
-              ...state.claims.where((c) => pending.contains(c.itemId)),
-            ];
-
-      state = state.copyWith(
-        session: session,
-        participants: participants,
-        claims: mergedClaims,
-        settlements: settlements,
-        currentParticipantId: currentId,
-        isRemovedFromSession: removed,
-        connectionStatus: RealtimeConnectionStatus.live,
+      // Replace ONLY the caller's own claim for this item; preserve all other
+      // participants' claims on the same dish.
+      result.removeWhere(
+        (c) => c.itemId == itemId && c.participantId == participantId,
       );
-      _cancelNotificationIfConfirmedPaid();
-    } on Failure {
-      if (_isDisposed) {
-        return;
+      if (intent.desiredClaimed) {
+        result.add(
+          ClaimModel(
+            id: 'optimistic_${itemId}_$participantId',
+            sessionId: sessionId,
+            itemId: itemId,
+            participantId: participantId,
+            source: ClaimSource.self,
+          ),
+        );
       }
-      // If membership was revoked by removal/cancel, verify cleanly without crashing.
-      final hadSession = state.session != null;
-      if (hadSession && !state.isCancelled) {
+    }
+    return result;
+  }
+
+  /// Single-flight, parallel, epoch-fenced RLS reconciliation.
+  /// Any overlapping invalidation sets [_rlsResyncNeeded] so at most one
+  /// follow-up read runs after the active fetch finishes. Any local claim
+  /// intent still in flight or committed after [fetchStartEpoch] is preserved
+  /// as an overlay so a stale snapshot never reverts or flickers user taps.
+  Future<void> _reReadThroughRLS() async {
+    if (_rlsFetchInFlight) {
+      _rlsResyncNeeded = true;
+      return;
+    }
+    do {
+      _rlsFetchInFlight = true;
+      _rlsResyncNeeded = false;
+      final fetchStartEpoch = _mutationEpoch;
+      final fetchSeq = ++_rlsFetchSeq;
+
+      try {
+        final results = await Future.wait<Object>([
+          sessionRepository.fetchSession(sessionId),
+          sessionRepository.fetchParticipants(sessionId),
+          sessionRepository.fetchClaims(sessionId),
+          sessionRepository.fetchSettlements(sessionId),
+        ]);
+        final session = results[0] as SessionModel;
+        final participants = results[1] as List<ParticipantModel>;
+        final claims = results[2] as List<ClaimModel>;
+        final settlements = results[3] as List<SettlementModel>;
+
+        if (_isDisposed || fetchSeq < _latestAppliedFetchSeq) {
+          return;
+        }
+        _latestAppliedFetchSeq = fetchSeq;
+
+        final removed = _isUserRemoved(participants);
+        final currentId = removed
+            ? null
+            : _resolveCurrentParticipantId(participants);
+
+        // Overlay intents still in flight or committed after this snapshot started.
+        final mergedClaims = _applyLocalClaimOverlay(
+          claims,
+          currentId,
+          fetchStartEpoch: fetchStartEpoch,
+        );
+
+        // Prune settled intents strictly captured by this snapshot, and trigger
+        // one clean follow-up fetch if newer settled intents committed mid-flight.
+        var needsFollowUpResync = false;
+        final toRemove = <String>[];
+        for (final entry in _localClaimIntents.entries) {
+          final intent = entry.value;
+          if (!intent.inFlight) {
+            if (intent.epoch <= fetchStartEpoch) {
+              toRemove.add(entry.key);
+            } else {
+              needsFollowUpResync = true;
+            }
+          }
+        }
+        toRemove.forEach(_localClaimIntents.remove);
+        if (needsFollowUpResync) {
+          _rlsResyncNeeded = true;
+        }
+
+        state = state.copyWith(
+          session: session,
+          participants: participants,
+          claims: mergedClaims,
+          settlements: settlements,
+          currentParticipantId: currentId,
+          isRemovedFromSession: removed,
+          connectionStatus: RealtimeConnectionStatus.live,
+        );
+        _cancelNotificationIfConfirmedPaid();
+      } on Failure {
+        _rlsResyncNeeded = false;
+        if (_isDisposed) {
+          return;
+        }
+        // If membership was revoked by removal/cancel, verify cleanly without crashing.
+        final hadSession = state.session != null;
+        if (hadSession && !state.isCancelled) {
+          state = state.copyWith(
+            connectionStatus: RealtimeConnectionStatus.offline,
+          );
+        }
+      } on Exception {
+        _rlsResyncNeeded = false;
+        if (_isDisposed) {
+          return;
+        }
         state = state.copyWith(
           connectionStatus: RealtimeConnectionStatus.offline,
         );
+      } finally {
+        _rlsFetchInFlight = false;
       }
-    } on Exception {
-      if (_isDisposed) {
-        return;
-      }
-      state = state.copyWith(
-        connectionStatus: RealtimeConnectionStatus.offline,
-      );
-    }
+    } while (_rlsResyncNeeded && !_isDisposed);
   }
 
   void _cancelNotificationIfConfirmedPaid() {
@@ -620,100 +735,139 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
     }
   }
 
-  /// Optimistic Claim Toggle (Section 9.6 of Standards):
-  /// Per-item pending guard prevents rapid double-taps and isolates rollback
-  /// strictly to [itemId] so concurrent toggles on other dishes stay intact.
-  Future<void> toggleClaim(String itemId) async {
+  /// Optimistic Claim Toggle with per-item intent coalescing and epoch fencing:
+  /// Rapid taps across multiple items execute concurrently with isolated
+  /// rollback, while rapid tap-then-undo on the same item updates the desired
+  /// state in 0ms and converges cleanly through a single per-item worker.
+  Future<void> toggleClaim(String itemId) {
     final participantId = state.currentParticipantId;
     if (participantId == null) {
-      return;
-    }
-    if (state.pendingItemIds.contains(itemId)) {
-      return;
+      return Future<void>.value();
     }
     if (state.session?.status != SessionStatus.active) {
       state = state.copyWith(
         errorMessage: 'This room is no longer accepting item changes.',
       );
-      return;
+      return Future<void>.value();
     }
     if (state.isSelectionCompleted) {
       state = state.copyWith(errorMessage: 'Your selection is locked.');
-      return;
+      return Future<void>.value();
     }
 
-    final wasClaimed = state.isItemClaimedByMe(itemId);
+    final currentlyClaimed = state.isItemClaimedByMe(itemId);
+    final nextDesired = !currentlyClaimed;
+    final epoch = ++_mutationEpoch;
+
+    final existing = _localClaimIntents[itemId];
+    if (existing != null) {
+      existing
+        ..desiredClaimed = nextDesired
+        ..epoch = epoch;
+    } else {
+      _localClaimIntents[itemId] = _LocalClaimIntent(
+        desiredClaimed: nextDesired,
+        rollbackClaimed: currentlyClaimed,
+        epoch: epoch,
+        inFlight: false,
+      );
+    }
+
+    final nextClaims = _applyLocalClaimOverlay(state.claims, participantId);
     final updatedPending = <String>{...state.pendingItemIds, itemId};
-
-    final nextClaims = wasClaimed
-        ? state.claims
-              .where(
-                (c) =>
-                    !(c.itemId == itemId && c.participantId == participantId),
-              )
-              .toList()
-        : [
-            ...state.claims,
-            ClaimModel(
-              id: 'optimistic_${itemId}_$participantId',
-              sessionId: sessionId,
-              itemId: itemId,
-              participantId: participantId,
-              source: ClaimSource.self,
-            ),
-          ];
-
     state = state.copyWith(
       claims: nextClaims,
       pendingItemIds: updatedPending,
       errorMessage: null,
     );
 
+    final existingWorker = _itemWorkers[itemId];
+    if (existingWorker != null) {
+      return existingWorker;
+    }
+    final worker = _drainItemClaimWorker(itemId, participantId);
+    _itemWorkers[itemId] = worker;
+    return worker;
+  }
+
+  Future<void> _drainItemClaimWorker(
+    String itemId,
+    String participantId,
+  ) async {
     try {
-      if (wasClaimed) {
-        await sessionRepository.unclaimItem(
-          sessionId: sessionId,
-          itemId: itemId,
-          participantId: participantId,
-        );
-      } else {
-        await sessionRepository.claimItem(
-          sessionId: sessionId,
-          itemId: itemId,
-          participantId: participantId,
+      while (!_isDisposed) {
+        final intent = _localClaimIntents[itemId];
+        if (intent == null) {
+          break;
+        }
+        final targetClaimed = intent.desiredClaimed;
+        intent.inFlight = true;
+
+        if (targetClaimed) {
+          await sessionRepository.claimItem(
+            sessionId: sessionId,
+            itemId: itemId,
+            participantId: participantId,
+          );
+        } else {
+          await sessionRepository.unclaimItem(
+            sessionId: sessionId,
+            itemId: itemId,
+            participantId: participantId,
+          );
+        }
+
+        if (_isDisposed) {
+          return;
+        }
+
+        final latest = _localClaimIntents[itemId];
+        if (latest == null) {
+          break;
+        }
+        latest.rollbackClaimed = targetClaimed;
+
+        if (latest.desiredClaimed != targetClaimed) {
+          // User tapped again while this request was in flight; converge immediately.
+          continue;
+        }
+
+        latest
+          ..epoch = ++_mutationEpoch
+          ..inFlight = false;
+        break;
+      }
+
+      if (!_isDisposed) {
+        state = state.copyWith(
+          pendingItemIds: <String>{...state.pendingItemIds}..remove(itemId),
         );
       }
-      if (_isDisposed) {
-        return;
-      }
-      state = state.copyWith(
-        pendingItemIds: <String>{...state.pendingItemIds}..remove(itemId),
-      );
     } on Object {
       if (_isDisposed) {
         return;
       }
-      // Roll back ONLY this item's claim without disturbing other concurrent toggles.
-      final rolledBack = wasClaimed
-          ? [
-              ...state.claims.where(
-                (c) =>
-                    !(c.itemId == itemId && c.participantId == participantId),
-              ),
-              ClaimModel(
-                id: 'rollback_${itemId}_$participantId',
-                sessionId: sessionId,
-                itemId: itemId,
-                participantId: participantId,
-                source: ClaimSource.self,
-              ),
-            ]
-          : state.claims
-                .where(
-                  (c) =>
-                      !(c.itemId == itemId && c.participantId == participantId),
-                )
-                .toList();
+      final intent = _localClaimIntents.remove(itemId);
+      final rollbackClaimed = intent?.rollbackClaimed ?? false;
+
+      // Roll back ONLY this caller's claim on this item without touching other
+      // items or other participants' claims on the same item.
+      final rolledBack = state.claims
+          .where(
+            (c) => !(c.itemId == itemId && c.participantId == participantId),
+          )
+          .toList();
+      if (rollbackClaimed) {
+        rolledBack.add(
+          ClaimModel(
+            id: 'rollback_${itemId}_$participantId',
+            sessionId: sessionId,
+            itemId: itemId,
+            participantId: participantId,
+            source: ClaimSource.self,
+          ),
+        );
+      }
 
       state = state.copyWith(
         claims: rolledBack,
@@ -721,6 +875,16 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
         errorMessage: 'Selection is locked or room has advanced.',
       );
       _onInvalidationSignal();
+    } finally {
+      unawaited(_itemWorkers.remove(itemId));
+    }
+  }
+
+  Future<void> _drainInFlightClaimMutations() async {
+    var guard = 0;
+    while (_itemWorkers.isNotEmpty && !_isDisposed && guard < 10) {
+      guard++;
+      await Future.wait<void>(_itemWorkers.values.toList());
     }
   }
 
@@ -730,6 +894,10 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
     }
     state = state.copyWith(isMutatingRoom: true, errorMessage: null);
     try {
+      await _drainInFlightClaimMutations();
+      if (_isDisposed) {
+        return;
+      }
       await sessionRepository.completeMySelection(sessionId);
       await _reReadThroughRLS();
       ref.invalidate(activeSessionsProvider);

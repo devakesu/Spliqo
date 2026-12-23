@@ -474,6 +474,30 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
             message: AppStrings.soloHostCompletedBanner,
             actionLabel: 'Show QR',
             onAction: () => _openInviteSheet(session),
+          )
+        else if (isHost &&
+            state.isSelectionCompleted &&
+            isActive &&
+            !state.isSoloHost)
+          _StatusBanner(
+            icon: Icons.hourglass_top_rounded,
+            fgColor: colors.warningFg,
+            bgColor: colors.warningSoftBg,
+            borderColor: colors.warningBorder,
+            message: () {
+              final remaining =
+                  state.participants.length - state.completedParticipantsCount;
+              if (remaining <= 0) {
+                return 'Everyone has finished! Lock room to review.';
+              }
+              return remaining == 1
+                  ? "You're done! Waiting for 1 other participant."
+                  : "You're done! Waiting for $remaining other participants.";
+            }(),
+            actionLabel: 'Force Lock',
+            onAction: state.isMutatingRoom
+                ? null
+                : () => _showForceLockDialog(context, notifier),
           ),
 
         // Inline error bar with dismiss
@@ -574,7 +598,7 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
                   showRosterButton: showCompactRoster,
                   onOpenQr: () => _openInviteSheet(session),
                   onOpenParticipants: () =>
-                      _showParticipantsDialog(context, state, notifier),
+                      _showParticipantsDialog(context, notifier),
                 ),
               ),
               if (showFilters)
@@ -658,7 +682,6 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
 
   void _showParticipantsDialog(
     BuildContext context,
-    SessionRoomState state,
     SessionRoomNotifier notifier,
   ) {
     unawaited(
@@ -670,195 +693,201 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
             top: Radius.circular(AppRadius.xl),
           ),
         ),
-        builder: (bottomSheetContext) {
-          final colors = AppSemanticColors.of(bottomSheetContext);
-          final hasIncomplete = state.participants.any(
-            (p) => !p.isSelectionCompleted,
-          );
-          final canRemove =
-              state.isHost && state.session?.status == SessionStatus.active;
+        builder: (bottomSheetContext) => Consumer(
+          builder: (sheetCtx, sheetRef, _) {
+            final state = sheetRef.watch(sessionRoomProvider(widget.sessionId));
+            final colors = AppSemanticColors.of(sheetCtx);
+            final canRemove =
+                state.isHost && state.session?.status == SessionStatus.active;
 
-          return SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: AppSpacing.sm),
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: colors.dragHandle,
-                      borderRadius: AppRadius.roundedFull,
+            return SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: AppSpacing.sm),
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: colors.dragHandle,
+                        borderRadius: AppRadius.roundedFull,
+                      ),
                     ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.md + 4,
-                    AppSpacing.md,
-                    AppSpacing.md + 4,
-                    AppSpacing.sm + 4,
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: colors.primarySoftBg,
-                          borderRadius: AppRadius.roundedSm,
-                          border: Border.all(color: colors.primaryBorder),
-                        ),
-                        child: Icon(
-                          Icons.groups_rounded,
-                          size: 20,
-                          color: colors.primaryFg,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm + 4),
-                      Expanded(
-                        child: Text(
-                          'Participants',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: colors.textPrimary,
-                            letterSpacing: -0.2,
-                          ),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.sm + 2,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.primarySoftBg,
-                          borderRadius: AppRadius.roundedFull,
-                          border: Border.all(color: colors.primaryBorder),
-                        ),
-                        child: Text(
-                          '${state.participants.length} joined',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: colors.primaryFg,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Flexible(
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.md + 4,
-                      AppSpacing.xs,
-                      AppSpacing.md + 4,
-                      AppSpacing.sm + 4,
-                    ),
-                    itemCount: state.participants.length,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(height: AppSpacing.sm),
-                    itemBuilder: (_, index) {
-                      final p = state.participants[index];
-                      final settlement = state.settlements
-                          .cast<SettlementModel?>()
-                          .firstWhere(
-                            (s) => s?.participantId == p.id,
-                            orElse: () => null,
-                          );
-                      final hasClaims = state.claims.any(
-                        (c) => c.participantId == p.id,
-                      );
-
-                      return DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colors.surfaceVariant,
-                          borderRadius: AppRadius.roundedLg,
-                          border: Border.all(color: colors.border),
-                        ),
-                        child: ParticipantStatusRow(
-                          participant: p,
-                          settlement: settlement,
-                          hasClaims: hasClaims,
-                          isCurrentUser: p.id == state.currentParticipantId,
-                          onRemove: canRemove && p.role != ParticipantRole.host
-                              ? () {
-                                  Navigator.of(bottomSheetContext).pop();
-                                  unawaited(
-                                    _showRemoveParticipantDialog(
-                                      context,
-                                      notifier,
-                                      p,
-                                    ),
-                                  );
-                                }
-                              : null,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                if (state.isHost &&
-                    state.session?.status == SessionStatus.active &&
-                    hasIncomplete)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
                       AppSpacing.md + 4,
-                      AppSpacing.xs,
-                      AppSpacing.md + 4,
                       AppSpacing.md,
+                      AppSpacing.md + 4,
+                      AppSpacing.sm + 4,
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                    child: Row(
                       children: [
-                        FilledButton.tonalIcon(
-                          onPressed: (state.isSoloHost || state.isMutatingRoom)
-                              ? null
-                              : () {
-                                  Navigator.of(bottomSheetContext).pop();
-                                  _showForceLockDialog(context, notifier);
-                                },
-                          icon: const Icon(Icons.lock_clock_outlined, size: 20),
-                          label: const Text(
-                            'Force Lock Room',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                            ),
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: colors.primarySoftBg,
+                            borderRadius: AppRadius.roundedSm,
+                            border: Border.all(color: colors.primaryBorder),
                           ),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size.fromHeight(50),
-                            backgroundColor: colors.warningSoftBg,
-                            foregroundColor: colors.warningFg,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: AppRadius.roundedLg,
-                              side: BorderSide(color: colors.warningBorder),
+                          child: Icon(
+                            Icons.groups_rounded,
+                            size: 20,
+                            color: colors.primaryFg,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm + 4),
+                        Expanded(
+                          child: Text(
+                            'Participants',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: colors.textPrimary,
+                              letterSpacing: -0.2,
                             ),
                           ),
                         ),
-                        if (state.isSoloHost) ...[
-                          const SizedBox(height: AppSpacing.xs + 2),
-                          Text(
-                            'Invite at least 1 other person before locking the room.',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: colors.textMuted),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm + 2,
+                            vertical: 4,
                           ),
-                        ],
+                          decoration: BoxDecoration(
+                            color: colors.primarySoftBg,
+                            borderRadius: AppRadius.roundedFull,
+                            border: Border.all(color: colors.primaryBorder),
+                          ),
+                          child: Text(
+                            '${state.participants.length} joined',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: colors.primaryFg,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
-              ],
-            ),
-          );
-        },
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md + 4,
+                        AppSpacing.xs,
+                        AppSpacing.md + 4,
+                        AppSpacing.sm + 4,
+                      ),
+                      itemCount: state.participants.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: AppSpacing.sm),
+                      itemBuilder: (_, index) {
+                        final p = state.participants[index];
+                        final settlement = state.settlements
+                            .cast<SettlementModel?>()
+                            .firstWhere(
+                              (s) => s?.participantId == p.id,
+                              orElse: () => null,
+                            );
+                        final hasClaims = state.claims.any(
+                          (c) => c.participantId == p.id,
+                        );
+
+                        return DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.surfaceVariant,
+                            borderRadius: AppRadius.roundedLg,
+                            border: Border.all(color: colors.border),
+                          ),
+                          child: ParticipantStatusRow(
+                            participant: p,
+                            settlement: settlement,
+                            hasClaims: hasClaims,
+                            isCurrentUser: p.id == state.currentParticipantId,
+                            onRemove:
+                                canRemove && p.role != ParticipantRole.host
+                                ? () {
+                                    Navigator.of(bottomSheetContext).pop();
+                                    unawaited(
+                                      _showRemoveParticipantDialog(
+                                        context,
+                                        notifier,
+                                        p,
+                                      ),
+                                    );
+                                  }
+                                : null,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  if (state.isHost &&
+                      state.session?.status == SessionStatus.active)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md + 4,
+                        AppSpacing.xs,
+                        AppSpacing.md + 4,
+                        AppSpacing.md,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          FilledButton.tonalIcon(
+                            onPressed:
+                                (state.isSoloHost || state.isMutatingRoom)
+                                ? null
+                                : () {
+                                    Navigator.of(bottomSheetContext).pop();
+                                    _showForceLockDialog(context, notifier);
+                                  },
+                            icon: const Icon(
+                              Icons.lock_clock_outlined,
+                              size: 20,
+                            ),
+                            label: const Text(
+                              'Force Lock Room',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size.fromHeight(50),
+                              backgroundColor: colors.warningSoftBg,
+                              foregroundColor: colors.warningFg,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: AppRadius.roundedLg,
+                                side: BorderSide(color: colors.warningBorder),
+                              ),
+                            ),
+                          ),
+                          if (state.isSoloHost) ...[
+                            const SizedBox(height: AppSpacing.xs + 2),
+                            Text(
+                              'Invite at least 1 other person before locking the room.',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: colors.textMuted),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -956,8 +985,10 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
                             });
                             return;
                           }
-                          if (updated.session?.status !=
+                          if (updated.session?.status ==
                               SessionStatus.reviewing) {
+                            _openHostReview();
+                          } else {
                             Navigator.of(ctx).pop();
                           }
                         },

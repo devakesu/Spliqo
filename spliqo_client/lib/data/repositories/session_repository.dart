@@ -540,6 +540,8 @@ class SessionRepository {
   }
 
   /// Direct-path claim insertion guarded by database RLS and triggers.
+  /// Treats PostgreSQL unique violation (`23505` on `(item_id, participant_id)`)
+  /// as an idempotent success so rapid retries never surface spurious errors.
   Future<void> claimItem({
     required String sessionId,
     required String itemId,
@@ -551,6 +553,14 @@ class SessionRepository {
         'item_id': itemId,
         'participant_id': participantId,
       });
+    } on PostgrestException catch (e) {
+      if (e.code == '23505') {
+        return;
+      }
+      throw Failure(
+        code: 'claim_rejected',
+        message: 'Claim could not be saved: ${e.message}',
+      );
     } catch (e) {
       throw Failure(
         code: 'claim_rejected',

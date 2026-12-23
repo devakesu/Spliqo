@@ -419,5 +419,75 @@ void main() {
         expect(find.text('Locking room...'), findsNothing);
       },
     );
+
+    testWidgets(
+      'host who already locked selection can still force lock room via banner, header, and sheet',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final completedHost = hostParticipant.copyWith(
+          selectionCompletedAt: DateTime.utc(2026, 12, 23),
+        );
+        final hostNotifier = TestHostControlsNotifier(
+          sessionId,
+          SessionRoomState(
+            session: activeSession,
+            participants: [completedHost, guestParticipant],
+            currentParticipantId: 'p-host',
+          ),
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRoomProvider(sessionId).overrideWith(() => hostNotifier),
+            ],
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: const ActiveRoomScreen(sessionId: sessionId),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // AppBar Force Lock icon stays enabled.
+        final headerBtn = tester.widget<IconButton>(
+          find.widgetWithIcon(IconButton, Icons.lock_clock_outlined),
+        );
+        expect(headerBtn.onPressed, isNotNull);
+
+        // Waiting banner with Force Lock action is visible.
+        expect(
+          find.text("You're done! Waiting for 1 other participant."),
+          findsOneWidget,
+        );
+        expect(find.text('Force Lock'), findsOneWidget);
+
+        // Participants sheet also keeps Force Lock Room enabled.
+        await tester.tap(find.text('2 Participants'));
+        await tester.pumpAndSettle();
+        final sheetBtn = tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, 'Force Lock Room'),
+        );
+        expect(sheetBtn.onPressed, isNotNull);
+        Navigator.of(tester.element(find.text('Force Lock Room'))).pop();
+        await tester.pumpAndSettle();
+
+        // Trigger Force Lock from the banner and confirm.
+        await tester.tap(find.text('Force Lock'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Lock Room'));
+        await tester.pumpAndSettle();
+
+        expect(hostNotifier.lockCalled, isTrue);
+        expect(find.byType(HostReviewScreen), findsOneWidget);
+      },
+    );
   });
 }
