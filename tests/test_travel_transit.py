@@ -1,0 +1,469 @@
+"""Tests for Phase 2 Travel (Bus / Metro / Train) backend API, OCR, duplicates, placeholders, and slot invites."""
+
+import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from io import BytesIO
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import jwt
+import pytest
+from httpx import ASGITransport, AsyncClient
+from PIL import Image
+
+from app.core.config import settings
+from app.integrations.gemini import ReceiptUploadPart
+from app.integrations.gemini_travel import (
+    ParsedTravelPassenger,
+    ParsedTravelTicketData,
+    TicketFingerprint,
+    compute_image_dhash,
+    compute_sha256,
+    detect_travel_duplicates,
+    hamming_distance_hex,
+    parse_travel_documents,
+)
+from app.main import app
+from tests.conftest import TEST_EC_PRIVATE_KEY
+
+HOST_ID = "00000000-0000-0000-0000-000000000001"
+GUEST_ID = "00000000-0000-0000-0000-000000000002"
+SESSION_ID = "10000000-0000-0000-0000-000000000001"
+ITEM_1_ID = "20000000-0000-0000-0000-000000000001"
+ITEM_2_ID = "20000000-0000-0000-0000-000000000002"
+FEE_ID = "20000000-0000-0000-0000-000000000003"
+HOST_PARTICIPANT_ID = "30000000-0000-0000-0000-000000000001"
+PLACEHOLDER_ID = "30000000-0000-0000-0000-000000000002"
+GUEST_PARTICIPANT_ID = "30000000-0000-0000-0000-000000000003"
+
+
+def _make_jpeg_bytes(color: tuple[int, int, int] = (20, 80, 160), size: int = 40) -> bytes:
+    img = Image.new("RGB", (size, size), color=color)
+    buf = BytesIO()
+    img.save(buf, format="JPEG", quality=90)
+    return buf.getvalue()
+
+
+def _mock_db_conn(conn: MagicMock) -> Any:
+    @asynccontextmanager
+    async def _ctx() -> AsyncIterator[MagicMock]:
+        yield conn
+
+    return _ctx
+
+
+def _make_conn() -> MagicMock:
+    conn = MagicMock()
+    tx = AsyncMock()
+    tx.__aenter__ = AsyncMock(return_value=tx)
+    tx.__aexit__ = AsyncMock(return_value=False)
+    conn.transaction = MagicMock(return_value=tx)
+    conn.execute = AsyncMock()
+    conn.fetch = AsyncMock(return_value=[])
+    conn.fetchval = AsyncMock(return_value=0)
+    conn.fetchrow = AsyncMock(return_value=None)
+    return conn
+
+
+def _auth_header(user_id: str) -> dict[str, str]:
+    now = int(time.time())
+    token = jwt.encode(
+        {
+            "sub": user_id,
+            "iss": f"{settings.supabase_url.rstrip('/')}/auth/v1",
+            "aud": "authenticated",
+            "iat": now,
+            "nbf": now - 5,
+            "exp": now + 3600,
+        },
+        TEST_EC_PRIVATE_KEY,
+        algorithm="ES256",
+    )
+    return {"Authorization": f"Bearer {token}"}
+
+
+# ---------------------------------------------------------------------------
+# Duplicate detection & Gemini travel mock parser unit tests
+# ---------------------------------------------------------------------------
+
+
+def test_sha256_and_dhash_duplicate_detection() -> None:
+    img_a = _make_jpeg_bytes((25, 100, 190))
+    sha_a = compute_sha256(img_a)
+    dhash_a = compute_image_dhash(img_a)
+    assert dhash_a is not None
+    assert hamming_distance_hex(dhash_a, dhash_a) == 0
+
+    warnings = detect_travel_duplicates(
+        image_fps=[TicketFingerprint(image_sha256=sha_a, image_dhash=dhash_a)],
+        tickets=[],
+        existing_fingerprints=[TicketFingerprint(image_sha256=sha_a)],
+    )
+    assert any(w.code == "exact_image_duplicate" for w in warnings)
+
+    near_warnings = detect_travel_duplicates(
+        image_fps=[TicketFingerprint(image_sha256="other_sha", image_dhash=dhash_a)],
+        tickets=[],
+        existing_fingerprints=[TicketFingerprint(image_dhash=dhash_a)],
+    )
+    assert any(w.code == "similar_image_duplicate" for w in near_warnings)
+
+
+def test_pnr_and_ticket_ref_duplicate_detection() -> None:
+    ticket = ParsedTravelTicketData(
+        operator_name="IRCTC",
+        transit_mode="train",
+        ticket_type="named",
+        pnr_or_ref="4218-765432",
+        passengers=[
+            ParsedTravelPassenger(name="KARTHIK R", fare_paise=45000),
+        ],
+        total_paise=45000,
+    )
+    warnings = detect_travel_duplicates(
+        image_fps=[TicketFingerprint(image_sha256="fresh")],
+        tickets=[ticket],
+        existing_fingerprints=[
+            TicketFingerprint(ticket_ref="4218765432", passenger_name="Karthik R"),
+        ],
+    )
+    assert any(w.code == "duplicate_ticket_ref" for w in warnings)
+
+
+@pytest.mark.asyncio
+async def test_parse_travel_documents_mock_named_and_unnamed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "environment", "test")
+    monkeypatch.setattr(settings, "gemini_api_key", "mock")
+    img1 = _make_jpeg_bytes((10, 50, 120))
+    img2 = _make_jpeg_bytes((200, 120, 30))
+
+    named = await parse_travel_documents(
+        [ReceiptUploadPart(data=img1, content_type="image/jpeg")],
+    )
+    assert named.tickets[0].ticket_type == "named"
+    assert named.tickets[0].flat_fees_paise == 1770
+    assert named.tickets[0].pg_charges_paise == 850
+    assert len(named.image_fingerprints) == 1
+
+    unnamed = await parse_travel_documents(
+        [
+            ReceiptUploadPart(data=img1, content_type="image/jpeg"),
+            ReceiptUploadPart(data=img2, content_type="image/jpeg"),
+        ],
+    )
+    assert unnamed.tickets[0].ticket_type == "unnamed"
+    assert len(unnamed.tickets[0].passengers) == 5
+
+
+# ---------------------------------------------------------------------------
+# FastAPI endpoint tests
+# ---------------------------------------------------------------------------
+
+
+@asynccontextmanager
+async def _http_client() -> AsyncIterator[AsyncClient]:
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client
+
+
+@pytest.mark.asyncio
+async def test_parse_travel_endpoint_validates_and_returns_result(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "environment", "test")
+    monkeypatch.setattr(settings, "gemini_api_key", "mock")
+    conn = _make_conn()
+    img = _make_jpeg_bytes((40, 110, 200))
+
+    with (
+        patch("app.services.sessions_service.get_db_connection", _mock_db_conn(conn)),
+        patch("app.repositories.audit_repo.record_audit_event", new=AsyncMock()),
+    ):
+        async with _http_client() as client:
+            resp = await client.post(
+                "/v1/sessions/parse-travel",
+                headers=_auth_header(HOST_ID),
+                files=[("files", ("ticket.jpg", img, "image/jpeg"))],
+                data={"existing_fingerprints": "[]"},
+            )
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["needs_review"] is True
+            assert len(body["tickets"]) == 1
+            assert body["tickets"][0]["ticket_type"] == "named"
+
+            bad = await client.post(
+                "/v1/sessions/parse-travel",
+                headers=_auth_header(HOST_ID),
+                files=[("files", ("ticket.jpg", img, "image/jpeg"))],
+                data={"existing_fingerprints": "{not-json"},
+            )
+            assert bad.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_create_placeholders_returns_null_user_id() -> None:
+    conn = _make_conn()
+    session_row = {
+        "id": SESSION_ID,
+        "host_id": HOST_ID,
+        "status": "draft",
+        "title": "Train Trip",
+        "category": "travel_transit",
+    }
+    created_row = {
+        "id": PLACEHOLDER_ID,
+        "session_id": SESSION_ID,
+        "user_id": None,
+        "role": "participant",
+        "display_name": "Karthik R",
+        "selection_completed_at": None,
+    }
+
+    with (
+        patch("app.services.participants_service.get_db_connection", _mock_db_conn(conn)),
+        patch(
+            "app.repositories.sessions_repo.lock_session_for_update",
+            new=AsyncMock(return_value=session_row),
+        ),
+        patch(
+            "app.repositories.invites_repo.count_participants",
+            new=AsyncMock(return_value=1),
+        ),
+        patch(
+            "app.repositories.invites_repo.add_placeholder_participant",
+            new=AsyncMock(return_value=created_row),
+        ),
+        patch("app.repositories.audit_repo.record_audit_event", new=AsyncMock()),
+    ):
+        async with _http_client() as client:
+            resp = await client.post(
+                f"/v1/sessions/{SESSION_ID}/participants/placeholders",
+                headers=_auth_header(HOST_ID),
+                json={"participants": [{"display_name": "Karthik R"}]},
+            )
+
+    assert resp.status_code == 201
+    p = resp.json()["participants"][0]
+    assert p["user_id"] is None
+    assert p["is_placeholder"] is True
+    assert p["display_name"] == "Karthik R"
+
+
+@pytest.mark.asyncio
+async def test_update_ticket_assignments_syncs_shared_fees() -> None:
+    conn = _make_conn()
+    session_row = {
+        "id": SESSION_ID,
+        "host_id": HOST_ID,
+        "status": "draft",
+    }
+    items = [
+        {"id": ITEM_1_ID, "item_kind": "ticket", "price_paise": 45000},
+        {"id": ITEM_2_ID, "item_kind": "ticket", "price_paise": 22500},
+        {"id": FEE_ID, "item_kind": "shared_fee", "price_paise": 1770},
+    ]
+    participants = [
+        {"id": HOST_PARTICIPANT_ID, "role": "host"},
+        {"id": PLACEHOLDER_ID, "role": "participant"},
+    ]
+    replace_mock = AsyncMock()
+    claims_seq = [
+        {ITEM_1_ID: [HOST_PARTICIPANT_ID], ITEM_2_ID: [PLACEHOLDER_ID]},
+        {
+            ITEM_1_ID: [HOST_PARTICIPANT_ID],
+            ITEM_2_ID: [PLACEHOLDER_ID],
+            FEE_ID: [HOST_PARTICIPANT_ID, PLACEHOLDER_ID],
+        },
+    ]
+
+    with (
+        patch("app.services.sessions_service.get_db_connection", _mock_db_conn(conn)),
+        patch(
+            "app.repositories.sessions_repo.lock_session_for_update",
+            new=AsyncMock(return_value=session_row),
+        ),
+        patch(
+            "app.repositories.sessions_repo.get_session_items",
+            new=AsyncMock(return_value=items),
+        ),
+        patch(
+            "app.repositories.sessions_repo.list_participants",
+            new=AsyncMock(return_value=participants),
+        ),
+        patch(
+            "app.repositories.claims_repo.replace_item_claims_host",
+            new=replace_mock,
+        ),
+        patch(
+            "app.repositories.claims_repo.get_claims_by_session",
+            new=AsyncMock(side_effect=claims_seq),
+        ),
+        patch("app.repositories.audit_repo.record_audit_event", new=AsyncMock()),
+    ):
+        async with _http_client() as client:
+            resp = await client.put(
+                f"/v1/sessions/{SESSION_ID}/assignments",
+                headers=_auth_header(HOST_ID),
+                json={
+                    "assignments": [
+                        {"item_id": ITEM_1_ID, "participant_ids": [HOST_PARTICIPANT_ID]},
+                        {"item_id": ITEM_2_ID, "participant_ids": [PLACEHOLDER_ID]},
+                    ],
+                    "sync_shared_fees": True,
+                },
+            )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["assigned_item_count"] == 3
+    assert body["total_claim_count"] == 4
+    # Last call must assign shared_fee to union of ticket holders.
+    fee_call = replace_mock.await_args_list[-1]
+    assert fee_call.args[2] == FEE_ID
+    assert set(fee_call.args[3]) == {HOST_PARTICIPANT_ID, PLACEHOLDER_ID}
+
+
+@pytest.mark.asyncio
+async def test_update_ticket_assignments_rejects_cross_session_item() -> None:
+    conn = _make_conn()
+    session_row = {"id": SESSION_ID, "host_id": HOST_ID, "status": "draft"}
+
+    with (
+        patch("app.services.sessions_service.get_db_connection", _mock_db_conn(conn)),
+        patch(
+            "app.repositories.sessions_repo.lock_session_for_update",
+            new=AsyncMock(return_value=session_row),
+        ),
+        patch(
+            "app.repositories.sessions_repo.get_session_items",
+            new=AsyncMock(return_value=[{"id": ITEM_1_ID, "item_kind": "ticket"}]),
+        ),
+        patch(
+            "app.repositories.sessions_repo.list_participants",
+            new=AsyncMock(return_value=[{"id": HOST_PARTICIPANT_ID, "role": "host"}]),
+        ),
+    ):
+        async with _http_client() as client:
+            resp = await client.put(
+                f"/v1/sessions/{SESSION_ID}/assignments",
+                headers=_auth_header(HOST_ID),
+                json={
+                    "assignments": [
+                        {"item_id": ITEM_2_ID, "participant_ids": [HOST_PARTICIPANT_ID]},
+                    ],
+                },
+            )
+
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_slot_invite_preview_and_join_upgrades_placeholder() -> None:
+    conn = _make_conn()
+    raw_token = "slot_token_1234567890_abcdef123456"
+    invite_row = {
+        "id": "50000000-0000-0000-0000-000000000001",
+        "session_id": SESSION_ID,
+        "target_item_id": ITEM_2_ID,
+        "target_participant_id": PLACEHOLDER_ID,
+        "max_uses": 1,
+        "use_count": 0,
+    }
+    session_row = {
+        "id": SESSION_ID,
+        "host_id": HOST_ID,
+        "title": "IRCTC SBC-MAS",
+        "category": "travel_transit",
+        "status": "active",
+    }
+    upgraded_row = {
+        "id": PLACEHOLDER_ID,
+        "session_id": SESSION_ID,
+        "user_id": GUEST_ID,
+        "role": "participant",
+        "display_name": "Abhirami",
+        "selection_completed_at": None,
+    }
+    increment_mock = AsyncMock()
+    insert_claim_mock = AsyncMock()
+
+    with (
+        patch("app.services.participants_service.get_db_connection", _mock_db_conn(conn)),
+        patch(
+            "app.repositories.invites_repo.get_active_invite",
+            new=AsyncMock(return_value=invite_row),
+        ),
+        patch(
+            "app.repositories.invites_repo.lock_active_invite",
+            new=AsyncMock(return_value=invite_row),
+        ),
+        patch(
+            "app.repositories.sessions_repo.get_session_by_id",
+            new=AsyncMock(return_value=session_row),
+        ),
+        patch(
+            "app.repositories.sessions_repo.lock_session_for_update",
+            new=AsyncMock(return_value=session_row),
+        ),
+        patch(
+            "app.repositories.sessions_repo.get_participant",
+            new=AsyncMock(return_value=None),
+        ),
+        patch(
+            "app.repositories.sessions_repo.get_participant_by_id",
+            new=AsyncMock(return_value={"id": PLACEHOLDER_ID, "display_name": "Abhirami L"}),
+        ),
+        patch(
+            "app.repositories.sessions_repo.get_session_items",
+            new=AsyncMock(
+                return_value=[{"id": ITEM_2_ID, "name": "Ticket 2", "price_paise": 22500}],
+            ),
+        ),
+        patch(
+            "app.repositories.invites_repo.count_participants",
+            new=AsyncMock(return_value=2),
+        ),
+        patch(
+            "app.repositories.invites_repo.claim_placeholder_participant",
+            new=AsyncMock(return_value=upgraded_row),
+        ),
+        patch(
+            "app.repositories.claims_repo.insert_single_claim",
+            new=insert_claim_mock,
+        ),
+        patch(
+            "app.repositories.invites_repo.increment_invite_use_count",
+            new=increment_mock,
+        ),
+        patch("app.repositories.audit_repo.record_audit_event", new=AsyncMock()),
+    ):
+        async with _http_client() as client:
+            preview = await client.post(
+                "/v1/sessions/invites/preview",
+                headers=_auth_header(GUEST_ID),
+                json={"invite_token": raw_token},
+            )
+            assert preview.status_code == 200
+            pbody = preview.json()
+            assert pbody["session_category"] == "travel_transit"
+            assert pbody["slot_item_name"] == "Ticket 2"
+            assert pbody["slot_item_price_paise"] == 22500
+            assert pbody["slot_participant_name"] == "Abhirami L"
+
+            joined = await client.post(
+                "/v1/sessions/join",
+                headers=_auth_header(GUEST_ID),
+                json={"invite_token": raw_token, "display_name": "Abhirami"},
+            )
+            assert joined.status_code == 200
+            jbody = joined.json()
+            assert jbody["id"] == PLACEHOLDER_ID
+            assert jbody["user_id"] == GUEST_ID
+            assert jbody["is_placeholder"] is False
+            insert_claim_mock.assert_awaited_once()
+            increment_mock.assert_awaited_once()

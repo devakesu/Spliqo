@@ -16,6 +16,11 @@ from app.core.errors import (
 from app.core.security.fle import compute_blind_index, get_envelope_encryptor
 from app.domain.allocation import calculate_split
 from app.integrations.gemini import ReceiptUploadPart, parse_receipt_documents
+from app.integrations.gemini_travel import (
+    ParsedTravelTicketData,
+    TicketFingerprint,
+    parse_travel_documents,
+)
 from app.repositories import (
     audit_repo,
     claims_repo,
@@ -28,14 +33,22 @@ from app.schemas.sessions import (
     BillItemResponse,
     CreateDraftItemSchema,
     CreateDraftSessionRequest,
+    ExistingTicketFingerprint,
     FinalizeSessionRequest,
     FinalizeSessionResponse,
     ParsedGroupItemResponse,
+    ParsedTravelPassengerResponse,
+    ParsedTravelTicketResponse,
     ParseReceiptResponse,
+    ParseTravelTicketsResponse,
     PatchDraftSessionRequest,
     ResolveUnclaimedRequest,
     SessionResponse,
+    TicketFingerprintResponse,
+    TravelDuplicateWarningResponse,
     UpdateDraftSessionRequest,
+    UpdateTicketAssignmentsRequest,
+    UpdateTicketAssignmentsResponse,
 )
 from app.services.payments_service import mask_upi_id
 from app.services.users_service import mask_phone_number
@@ -74,6 +87,7 @@ def _build_session_response(
         id=str(session_row["id"]),
         host_id=str(session_row["host_id"]),
         title=session_row["title"],
+        category=str(session_row.get("category") or "food"),
         currency=session_row["currency"],
         subtotal_paise=session_row["subtotal_paise"],
         tax_paise=session_row["tax_paise"],
@@ -85,6 +99,111 @@ def _build_session_response(
         revision=session_row["revision"],
         bill_metadata=_parse_bill_metadata(session_row.get("bill_metadata")),
         items=[BillItemResponse(**item) for item in items],
+    )
+
+
+def _normalize_ticket_metadata(ticket: ParsedTravelTicketData) -> dict[str, str]:
+    meta: dict[str, str] = {}
+    seen: set[str] = set()
+    for entry in ticket.bill_metadata:
+        lk = entry.key.lower()
+        if lk in seen or len(meta) >= 30:
+            continue
+        seen.add(lk)
+        meta[entry.key] = entry.value
+    return meta
+
+
+def _map_parsed_travel_ticket(
+    ticket: ParsedTravelTicketData,
+) -> ParsedTravelTicketResponse:
+    return ParsedTravelTicketResponse(
+        operator_name=ticket.operator_name,
+        transit_mode=ticket.transit_mode,
+        route_summary=ticket.route_summary,
+        ticket_type=ticket.ticket_type,
+        pnr_or_ref=ticket.pnr_or_ref,
+        journey_date=ticket.journey_date,
+        passengers=[
+            ParsedTravelPassengerResponse(
+                name=p.name,
+                fare_paise=p.fare_paise,
+                seat_or_class=p.seat_or_class,
+                booking_status=p.booking_status,
+                ticket_ref=p.ticket_ref,
+            )
+            for p in ticket.passengers
+        ],
+        flat_fees_paise=ticket.flat_fees_paise,
+        pg_charges_paise=ticket.pg_charges_paise,
+        gst_paise=ticket.gst_paise,
+        discount_paise=ticket.discount_paise,
+        round_off_paise=ticket.round_off_paise,
+        total_paise=ticket.total_paise,
+        bill_metadata=_normalize_ticket_metadata(ticket),
+    )
+
+
+async def parse_travel_tickets(
+    user_id: str,
+    documents: list[ReceiptUploadPart],
+    existing_fingerprints: list[ExistingTicketFingerprint],
+) -> ParseTravelTicketsResponse:
+    """Parse Bus / Metro / Train ticket uploads with duplicate detection."""
+    fps = [
+        TicketFingerprint(
+            image_sha256=fp.image_sha256,
+            image_dhash=fp.image_dhash,
+            ticket_ref=fp.ticket_ref,
+            passenger_name=fp.passenger_name,
+            fare_paise=fp.fare_paise,
+        )
+        for fp in existing_fingerprints
+    ]
+    result = await parse_travel_documents(
+        parts=documents,
+        existing_fingerprints=fps,
+    )
+
+    # SECURITY: Audit counts & flags only; never log ticket text, passenger names, or images.
+    async with get_db_connection() as conn:
+        await audit_repo.record_audit_event(
+            conn=conn,
+            actor_id=user_id,
+            action="travel_ticket_parsed",
+            resource_type="user",
+            resource_id=user_id,
+            after_state={
+                "model_id": result.model_id,
+                "prompt_version": result.prompt_version,
+                "file_count": len(documents),
+                "ticket_count": len(result.tickets),
+                "duplicate_warning_count": len(result.duplicate_warnings),
+                "flags": result.flags,
+            },
+        )
+
+    return ParseTravelTicketsResponse(
+        tickets=[_map_parsed_travel_ticket(t) for t in result.tickets],
+        image_fingerprints=[
+            TicketFingerprintResponse(
+                image_sha256=fp.image_sha256,
+                image_dhash=fp.image_dhash,
+            )
+            for fp in result.image_fingerprints
+        ],
+        duplicate_warnings=[
+            TravelDuplicateWarningResponse(
+                code=w.code,
+                message=w.message,
+                ticket_index=w.ticket_index,
+                matched_ref=w.matched_ref,
+            )
+            for w in result.duplicate_warnings
+        ],
+        flags=result.flags,
+        needs_review=True,
+        model_id=result.model_id,
     )
 
 
@@ -200,6 +319,7 @@ async def create_draft(
             host_display_name=data.host_display_name,
             items=[item.model_dump() for item in data.items],
             bill_metadata=data.bill_metadata,
+            category=data.category,
         )
 
         await audit_repo.record_audit_event(
@@ -542,12 +662,14 @@ async def reopen_session(user_id: str, session_id: str) -> SessionResponse:
             raise ForbiddenError("Only the host can reopen the room.")
 
         if session_row["status"] == "reviewing":
-            # Reopen from reviewing -> active: reset participants' completion so they can edit selections
+            # Reopen from reviewing -> active: reset authenticated participants only
+            # so named placeholders remain complete and never block auto-advance.
             await conn.execute(
                 """
                 UPDATE public.session_participants
                 SET selection_completed_at = NULL
-                WHERE session_id = $1;
+                WHERE session_id = $1
+                  AND user_id IS NOT NULL;
                 """,
                 session_id,
             )
@@ -690,6 +812,109 @@ async def resolve_unclaimed_items(
             "action": data.action,
             "resolved_item_ids": target_item_ids,
         }
+
+
+def _validate_assignment_targets(
+    data: UpdateTicketAssignmentsRequest,
+    valid_item_ids: set[str],
+    valid_participant_ids: set[str],
+) -> None:
+    """Validate that every assigned item and participant belongs to the session."""
+    for entry in data.assignments:
+        if entry.item_id not in valid_item_ids:
+            raise NotFoundError("One or more items do not belong to this session.")
+        for pid in entry.participant_ids:
+            if pid not in valid_participant_ids:
+                raise NotFoundError(
+                    "One or more participants do not belong to this session.",
+                )
+
+
+async def _sync_shared_fee_claims(
+    conn: Any,
+    session_id: str,
+    items: list[dict[str, Any]],
+    participants: list[dict[str, Any]],
+) -> None:
+    """Assign shared_fee items equally across all active ticket holders (or all members)."""
+    fee_item_ids = [
+        str(i["id"]) for i in items if str(i.get("item_kind")) == "shared_fee"
+    ]
+    if not fee_item_ids:
+        return
+    claims = await claims_repo.get_claims_by_session(conn, session_id)
+    non_fee_ids = {
+        str(i["id"]) for i in items if str(i.get("item_kind")) != "shared_fee"
+    }
+    holders = sorted(
+        {
+            pid
+            for item_id, pids in claims.items()
+            if item_id in non_fee_ids
+            for pid in pids
+        },
+    )
+    target_ids = holders or [str(p["id"]) for p in participants]
+    for fee_id in fee_item_ids:
+        await claims_repo.replace_item_claims_host(conn, session_id, fee_id, target_ids)
+
+
+async def update_ticket_assignments(
+    user_id: str,
+    session_id: str,
+    data: UpdateTicketAssignmentsRequest,
+) -> UpdateTicketAssignmentsResponse:
+    """Host action to assign travel tickets (draft, active, or reviewing) and sync shared fees."""
+    async with get_db_connection() as conn, conn.transaction():
+        # Global lock order: sessions -> session_participants -> item_claims (Section 8.7)
+        session_row = await sessions_repo.lock_session_for_update(conn, session_id)
+        if not session_row:
+            raise NotFoundError("Session not found.")
+        if str(session_row["host_id"]) != user_id:
+            raise ForbiddenError("Only the host can update ticket assignments.")
+        if session_row["status"] not in ("draft", "active", "reviewing"):
+            raise ConflictError(
+                f"Cannot update assignments in '{session_row['status']}' state.",
+            )
+
+        items = await sessions_repo.get_session_items(conn, session_id)
+        participants = await sessions_repo.list_participants(conn, session_id)
+        _validate_assignment_targets(
+            data,
+            valid_item_ids={str(i["id"]) for i in items},
+            valid_participant_ids={str(p["id"]) for p in participants},
+        )
+
+        for entry in data.assignments:
+            await claims_repo.replace_item_claims_host(
+                conn, session_id, entry.item_id, entry.participant_ids,
+            )
+
+        if data.sync_shared_fees:
+            await _sync_shared_fee_claims(conn, session_id, items, participants)
+
+        all_claims = await claims_repo.get_claims_by_session(conn, session_id)
+        assigned_count = sum(1 for i in items if all_claims.get(str(i["id"])))
+        total_claims = sum(len(v) for v in all_claims.values())
+
+        await audit_repo.record_audit_event(
+            conn=conn,
+            actor_id=user_id,
+            action="ticket_assignments_updated",
+            resource_type="session",
+            resource_id=session_id,
+            after_state={
+                "updated_item_count": len(data.assignments),
+                "assigned_item_count": assigned_count,
+                "sync_shared_fees": data.sync_shared_fees,
+            },
+        )
+
+        return UpdateTicketAssignmentsResponse(
+            session_id=session_id,
+            assigned_item_count=assigned_count,
+            total_claim_count=total_claims,
+        )
 
 
 async def _persist_session_payout_method(

@@ -257,7 +257,7 @@ class BillItemTile extends StatelessWidget {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   ParticipantAvatar(
-                                    seed: p.userId.isNotEmpty ? p.userId : p.id,
+                                    seed: p.avatarSeed,
                                     displayName: p.displayName,
                                     isHost: p.role == ParticipantRole.host,
                                     radius: 9,

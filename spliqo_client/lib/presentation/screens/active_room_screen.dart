@@ -647,6 +647,68 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
                       final claimants = state.getClaimantsForItem(item.id);
                       final myShare = state.mySharePaiseForItem(item);
 
+                      if (item.isSharedFee) {
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                            vertical: AppSpacing.sm + 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.surfaceVariant.withAlpha(140),
+                            borderRadius: AppRadius.roundedMd,
+                            border: Border.all(color: colors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.info_outline_rounded,
+                                size: 18,
+                                color: colors.infoFg,
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.name,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: colors.textPrimary,
+                                          ),
+                                    ),
+                                    Text(
+                                      'Shared fee · split equally',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: colors.textSecondary,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                CurrencyFormatter.formatPaise(item.pricePaise),
+                                style: Theme.of(context).textTheme.titleSmall
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: colors.textPrimary,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+
                       return BillItemTile(
                         item: item,
                         isClaimedByMe: isClaimed,
@@ -1642,9 +1704,7 @@ class _AvatarStack extends StatelessWidget {
                   border: Border.all(color: colors.surface, width: 1.5),
                 ),
                 child: ParticipantAvatar(
-                  seed: visible[i].userId.isNotEmpty
-                      ? visible[i].userId
-                      : visible[i].id,
+                  seed: visible[i].avatarSeed,
                   displayName: visible[i].displayName,
                   isHost: visible[i].role == ParticipantRole.host,
                   radius: 11,

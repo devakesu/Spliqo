@@ -13,6 +13,7 @@ import 'package:spliqo/core/storage/secure_storage_service.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
+import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
@@ -1094,7 +1095,9 @@ class _SessionPreviewCard extends StatelessWidget {
         : AppGradients.primaryAction;
     final leadingIcon = isJoined
         ? Icons.group_rounded
-        : Icons.receipt_long_rounded;
+        : (preview.sessionCategory == SessionCategory.travelTransit
+              ? Icons.directions_transit_rounded
+              : Icons.receipt_long_rounded);
 
     return Semantics(
       label:
@@ -1181,6 +1184,43 @@ class _SessionPreviewCard extends StatelessWidget {
                       height: 1.25,
                     ),
                   ),
+                  if (preview.slotItemName != null &&
+                      preview.slotItemName!.trim().isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.xs + 2),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: AppSpacing.xs,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.infoSoftBg,
+                        borderRadius: AppRadius.roundedFull,
+                        border: Border.all(color: colors.infoBorder),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.confirmation_number_rounded,
+                            size: 13,
+                            color: colors.infoFg,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Flexible(
+                            child: Text(
+                              preview.slotItemPricePaise != null
+                                  ? 'Ticket slot: ${preview.slotItemName!} · ${CurrencyFormatter.formatPaise(preview.slotItemPricePaise!)}'
+                                  : 'Ticket slot: ${preview.slotItemName!}',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.infoFg,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

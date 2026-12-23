@@ -649,9 +649,7 @@ class _JoinedAvatarChip extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           ParticipantAvatar(
-            seed: participant.userId.isNotEmpty
-                ? participant.userId
-                : participant.id,
+            seed: participant.avatarSeed,
             displayName: participant.displayName,
             isHost: isHost,
             radius: 12,

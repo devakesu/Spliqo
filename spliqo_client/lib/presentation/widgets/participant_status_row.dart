@@ -176,9 +176,7 @@ class ParticipantStatusRow extends StatelessWidget {
       child: Row(
         children: [
           ParticipantAvatar(
-            seed: participant.userId.isNotEmpty
-                ? participant.userId
-                : participant.id,
+            seed: participant.avatarSeed,
             displayName: participant.displayName,
             isHost: isHost,
             radius: 18,
@@ -219,6 +217,26 @@ class ParticipantStatusRow extends StatelessWidget {
                             fontSize: 10,
                             fontWeight: FontWeight.w800,
                             color: colors.warningFg,
+                          ),
+                        ),
+                      ),
+                    if (participant.isPlaceholder)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.infoSoftBg,
+                          borderRadius: AppRadius.roundedSm,
+                          border: Border.all(color: colors.infoBorder),
+                        ),
+                        child: Text(
+                          AppStrings.travelContactBadge,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: colors.infoFg,
                           ),
                         ),
                       ),

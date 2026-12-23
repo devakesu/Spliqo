@@ -11,6 +11,7 @@ import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/payment_intent.dart';
 import 'package:spliqo/domain/models/payout_profile.dart';
 import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
@@ -205,6 +206,9 @@ class FakeSessionRepository implements SessionRepository {
   Future<SessionInviteModel> createInvite(
     String sessionId, {
     bool revokePrevious = false,
+    String? targetItemId,
+    String? targetParticipantId,
+    int? maxUses,
     String? idempotencyKey,
   }) async {
     createInviteCalls++;
@@ -216,7 +220,47 @@ class FakeSessionRepository implements SessionRepository {
       inviteToken: 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-01234',
       sessionId: sessionId,
       expiresAt: DateTime.now().toUtc().add(const Duration(days: 7)),
+      targetItemId: targetItemId,
+      targetParticipantId: targetParticipantId,
     );
+  }
+
+  @override
+  Future<ParseTravelTicketsResult> parseTravelTickets({
+    required List<ReceiptDocumentFile> documents,
+    List<Map<String, dynamic>> existingFingerprints = const [],
+    String? idempotencyKey,
+  }) async {
+    return const ParseTravelTicketsResult(tickets: []);
+  }
+
+  @override
+  Future<List<ParticipantModel>> createPlaceholderParticipants({
+    required String sessionId,
+    required List<String> displayNames,
+  }) async {
+    return [
+      for (var i = 0; i < displayNames.length; i++)
+        ParticipantModel(
+          id: 'placeholder-$i',
+          sessionId: sessionId,
+          role: ParticipantRole.participant,
+          displayName: displayNames[i],
+        ),
+    ];
+  }
+
+  @override
+  Future<Map<String, dynamic>> updateTicketAssignments({
+    required String sessionId,
+    required List<Map<String, dynamic>> assignments,
+    bool syncSharedFees = true,
+  }) async {
+    return {
+      'session_id': sessionId,
+      'assigned_item_count': assignments.length,
+      'total_claim_count': assignments.length,
+    };
   }
 
   @override

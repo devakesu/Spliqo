@@ -19,20 +19,22 @@ async def create_session_with_items(
     host_display_name: str,
     items: list[dict[str, Any]],
     bill_metadata: dict[str, str] | None = None,
+    category: str = "food",
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Create a draft session, its bill items, and the host participant row atomically."""
     # 1. Insert session
     session_row = await conn.fetchrow(
         """
         INSERT INTO public.sessions (
-          host_id, title, subtotal_paise, tax_paise, service_charge_paise,
+          host_id, title, category, subtotal_paise, tax_paise, service_charge_paise,
           discount_paise, round_off_paise, total_paise, bill_metadata, status, expires_at
         ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, 'draft', now() + interval '30 days'
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, 'draft', now() + interval '30 days'
         ) RETURNING *;
         """,
         host_id,
         title,
+        category,
         subtotal_paise,
         tax_paise,
         service_charge_paise,
@@ -62,14 +64,15 @@ async def create_session_with_items(
         item_row = await conn.fetchrow(
             """
             INSERT INTO public.bill_items (
-              session_id, position, name, price_paise
-            ) VALUES ($1, $2, $3, $4)
+              session_id, position, name, price_paise, item_kind
+            ) VALUES ($1, $2, $3, $4, $5)
             RETURNING *;
             """,
             session_row["id"],
             item.get("position", idx),
             item["name"],
             item["price_paise"],
+            item.get("item_kind", "standard"),
         )
         if item_row:
             inserted_items.append(dict(item_row))
@@ -129,14 +132,16 @@ async def update_draft_session_with_items(
     for idx, item in enumerate(items):
         item_row = await conn.fetchrow(
             """
-            INSERT INTO public.bill_items (session_id, position, name, price_paise)
-            VALUES ($1, $2, $3, $4)
+            INSERT INTO public.bill_items (
+              session_id, position, name, price_paise, item_kind
+            ) VALUES ($1, $2, $3, $4, $5)
             RETURNING *;
             """,
             session_id,
             item.get("position", idx),
             item["name"],
             item["price_paise"],
+            item.get("item_kind", "standard"),
         )
         if item_row:
             inserted_items.append(dict(item_row))
@@ -196,11 +201,12 @@ async def patch_draft_session(
     positions = [int(item.get("position", idx)) for idx, item in enumerate(items)]
     names = [str(item["name"]) for item in items]
     prices = [int(item["price_paise"]) for item in items]
+    kinds = [str(item.get("item_kind", "standard")) for item in items]
     inserted_rows = await conn.fetch(
         """
-        INSERT INTO public.bill_items (session_id, position, name, price_paise)
-        SELECT $1, pos, nm, pr
-        FROM unnest($2::int[], $3::text[], $4::bigint[]) AS t(pos, nm, pr)
+        INSERT INTO public.bill_items (session_id, position, name, price_paise, item_kind)
+        SELECT $1, pos, nm, pr, kd
+        FROM unnest($2::int[], $3::text[], $4::bigint[], $5::text[]) AS t(pos, nm, pr, kd)
         ORDER BY pos ASC
         RETURNING *;
         """,
@@ -208,6 +214,7 @@ async def patch_draft_session(
         positions,
         names,
         prices,
+        kinds,
     )
     return dict(row), [dict(r) for r in inserted_rows]
 

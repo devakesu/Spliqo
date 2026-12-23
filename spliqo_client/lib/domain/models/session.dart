@@ -1,6 +1,54 @@
 /// Enums and domain models for Spliqo sessions, participants, claims, and settlements.
 library;
 
+enum SessionCategory {
+  food,
+  travelTransit;
+
+  static SessionCategory fromString(String value) {
+    return value.toLowerCase() == 'travel_transit'
+        ? SessionCategory.travelTransit
+        : SessionCategory.food;
+  }
+
+  String toApiString() {
+    switch (this) {
+      case SessionCategory.travelTransit:
+        return 'travel_transit';
+      case SessionCategory.food:
+        return 'food';
+    }
+  }
+}
+
+enum BillItemKind {
+  standard,
+  ticket,
+  sharedFee;
+
+  static BillItemKind fromString(String value) {
+    switch (value.toLowerCase()) {
+      case 'ticket':
+        return BillItemKind.ticket;
+      case 'shared_fee':
+        return BillItemKind.sharedFee;
+      default:
+        return BillItemKind.standard;
+    }
+  }
+
+  String toApiString() {
+    switch (this) {
+      case BillItemKind.ticket:
+        return 'ticket';
+      case BillItemKind.sharedFee:
+        return 'shared_fee';
+      case BillItemKind.standard:
+        return 'standard';
+    }
+  }
+}
+
 enum SessionStatus {
   draft,
   active,
@@ -100,6 +148,7 @@ class SessionModel {
     required this.totalPaise,
     required this.status,
     required this.revision,
+    this.category = SessionCategory.food,
     this.billMetadata = const <String, String>{},
     this.items = const <BillItemModel>[],
     this.createdAt,
@@ -139,6 +188,9 @@ class SessionModel {
       totalPaise: json['total_paise'] as int,
       status: SessionStatus.fromString(json['status'] as String),
       revision: json['revision'] as int? ?? 0,
+      category: SessionCategory.fromString(
+        json['category'] as String? ?? 'food',
+      ),
       billMetadata: parsedMeta,
       items: itemsList,
       createdAt: rawCreatedAt is String
@@ -162,6 +214,7 @@ class SessionModel {
   final int totalPaise;
   final SessionStatus status;
   final int revision;
+  final SessionCategory category;
   final Map<String, String> billMetadata;
   final List<BillItemModel> items;
   final DateTime? createdAt;
@@ -180,6 +233,7 @@ class SessionModel {
     int? totalPaise,
     SessionStatus? status,
     int? revision,
+    SessionCategory? category,
     Map<String, String>? billMetadata,
     List<BillItemModel>? items,
     DateTime? createdAt,
@@ -198,6 +252,7 @@ class SessionModel {
       totalPaise: totalPaise ?? this.totalPaise,
       status: status ?? this.status,
       revision: revision ?? this.revision,
+      category: category ?? this.category,
       billMetadata: billMetadata ?? this.billMetadata,
       items: items ?? this.items,
       createdAt: createdAt ?? this.createdAt,
@@ -219,6 +274,7 @@ class SessionModel {
       'total_paise': totalPaise,
       'status': status.name,
       'revision': revision,
+      'category': category.toApiString(),
       'bill_metadata': billMetadata,
       'items': items.map((i) => i.toJson()).toList(),
       if (createdAt != null) 'created_at': createdAt!.toIso8601String(),
@@ -235,6 +291,7 @@ class BillItemModel {
     required this.position,
     required this.name,
     required this.pricePaise,
+    this.itemKind = BillItemKind.standard,
   });
 
   factory fromJson(Map<String, dynamic> json) {
@@ -244,6 +301,9 @@ class BillItemModel {
       position: json['position'] as int? ?? 0,
       name: json['name'] as String,
       pricePaise: json['price_paise'] as int,
+      itemKind: BillItemKind.fromString(
+        json['item_kind'] as String? ?? 'standard',
+      ),
     );
   }
 
@@ -252,6 +312,9 @@ class BillItemModel {
   final int position;
   final String name;
   final int pricePaise;
+  final BillItemKind itemKind;
+
+  bool get isSharedFee => itemKind == BillItemKind.sharedFee;
 
   Map<String, dynamic> toJson() {
     return {
@@ -260,6 +323,7 @@ class BillItemModel {
       'position': position,
       'name': name,
       'price_paise': pricePaise,
+      'item_kind': itemKind.toApiString(),
     };
   }
 }
@@ -269,18 +333,20 @@ class ParticipantModel {
   const new({
     required this.id,
     required this.sessionId,
-    required this.userId,
     required this.role,
     required this.displayName,
+    this.userId,
     this.selectionCompletedAt,
+    this.isPlaceholderFlag,
   });
 
   factory fromJson(Map<String, dynamic> json) {
     final completedAtStr = json['selection_completed_at'] as String?;
+    final rawUserId = json['user_id'] as String?;
     return ParticipantModel(
       id: json['id'] as String,
       sessionId: json['session_id'] as String,
-      userId: json['user_id'] as String,
+      userId: (rawUserId != null && rawUserId.isNotEmpty) ? rawUserId : null,
       role: ParticipantRole.fromString(
         json['role'] as String? ?? 'participant',
       ),
@@ -288,17 +354,27 @@ class ParticipantModel {
       selectionCompletedAt: completedAtStr != null
           ? DateTime.parse(completedAtStr)
           : null,
+      isPlaceholderFlag: json['is_placeholder'] as bool?,
     );
   }
 
   final String id;
   final String sessionId;
-  final String userId;
+  final String? userId;
   final ParticipantRole role;
   final String displayName;
   final DateTime? selectionCompletedAt;
+  final bool? isPlaceholderFlag;
 
   bool get isSelectionCompleted => selectionCompletedAt != null;
+
+  /// True for host-added contact/manual placeholders not yet linked to a Spliqo account.
+  bool get isPlaceholder =>
+      isPlaceholderFlag ?? (userId == null || userId!.isEmpty);
+
+  /// Stable deterministic seed for [ParticipantAvatar].
+  String get avatarSeed =>
+      (userId != null && userId!.isNotEmpty) ? userId! : id;
 
   ParticipantModel copyWith({
     String? id,
@@ -307,6 +383,7 @@ class ParticipantModel {
     ParticipantRole? role,
     String? displayName,
     DateTime? selectionCompletedAt,
+    bool? isPlaceholderFlag,
   }) {
     return ParticipantModel(
       id: id ?? this.id,
@@ -315,6 +392,7 @@ class ParticipantModel {
       role: role ?? this.role,
       displayName: displayName ?? this.displayName,
       selectionCompletedAt: selectionCompletedAt ?? this.selectionCompletedAt,
+      isPlaceholderFlag: isPlaceholderFlag ?? this.isPlaceholderFlag,
     );
   }
 
@@ -326,6 +404,7 @@ class ParticipantModel {
       'role': role.name,
       'display_name': displayName,
       'selection_completed_at': selectionCompletedAt?.toIso8601String(),
+      'is_placeholder': isPlaceholder,
     };
   }
 }
@@ -394,6 +473,10 @@ class InvitePreviewModel {
     required this.sessionTitle,
     required this.sessionStatus,
     required this.alreadyJoined,
+    this.sessionCategory = SessionCategory.food,
+    this.slotItemName,
+    this.slotItemPricePaise,
+    this.slotParticipantName,
   });
 
   factory fromJson(Map<String, dynamic> json) {
@@ -403,12 +486,22 @@ class InvitePreviewModel {
         json['session_status'] as String? ?? 'active',
       ),
       alreadyJoined: json['already_joined'] as bool? ?? false,
+      sessionCategory: SessionCategory.fromString(
+        json['session_category'] as String? ?? 'food',
+      ),
+      slotItemName: json['slot_item_name'] as String?,
+      slotItemPricePaise: json['slot_item_price_paise'] as int?,
+      slotParticipantName: json['slot_participant_name'] as String?,
     );
   }
 
   final String sessionTitle;
   final SessionStatus sessionStatus;
   final bool alreadyJoined;
+  final SessionCategory sessionCategory;
+  final String? slotItemName;
+  final int? slotItemPricePaise;
+  final String? slotParticipantName;
 }
 
 /// Cryptographic 256-bit invite returned by the Backend for QR & deep-link sharing.
@@ -417,6 +510,8 @@ class SessionInviteModel {
     required this.inviteToken,
     required this.sessionId,
     required this.expiresAt,
+    this.targetItemId,
+    this.targetParticipantId,
   });
 
   factory fromJson(Map<String, dynamic> json) {
@@ -428,12 +523,16 @@ class SessionInviteModel {
       inviteToken: json['invite_token'] as String,
       sessionId: json['session_id'] as String,
       expiresAt: parsedExpiry,
+      targetItemId: json['target_item_id'] as String?,
+      targetParticipantId: json['target_participant_id'] as String?,
     );
   }
 
   final String inviteToken;
   final String sessionId;
   final DateTime expiresAt;
+  final String? targetItemId;
+  final String? targetParticipantId;
 }
 
 /// Summary card projection for Home's Active Splits section.

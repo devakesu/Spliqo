@@ -14,15 +14,19 @@ import 'package:spliqo/core/theme/app_typography.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
+import 'package:spliqo/presentation/screens/travel_transit_screen.dart';
 import 'package:spliqo/presentation/widgets/food_bill_entry_dialog.dart';
 import 'package:spliqo/presentation/widgets/join_room_sheet.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 import 'package:spliqo/presentation/widgets/split_category_grid.dart';
+import 'package:spliqo/presentation/widgets/travel_category_dialog.dart';
+import 'package:spliqo/presentation/widgets/travel_ticket_entry_dialog.dart';
 import 'package:spliqo/state/session_providers.dart';
 
 /// Home screen featuring the Spliqo brand intro, primary split actions,
@@ -192,6 +196,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _refreshHomeLists();
   }
 
+  Future<void> _pushTravelTransit(TravelTransitRouteArgs args) async {
+    if (GoRouter.maybeOf(context) != null) {
+      await context.push(AppRoutes.travelTransit, extra: args);
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => TravelTransitScreen(args: args),
+        ),
+      );
+    }
+    _refreshHomeLists();
+  }
+
+  Future<void> _handleTravelTap() async {
+    final sub = await TravelCategoryDialog.show(context);
+    if (sub != TravelSubCategory.busMetroTrain || !mounted) {
+      return;
+    }
+    final selectedMode = await TravelTicketEntryDialog.show(context);
+    if (selectedMode == null || !mounted) {
+      return;
+    }
+    await _pushTravelTransit(TravelTransitRouteArgs(mode: selectedMode));
+  }
+
   Future<void> _handleFoodTap() async {
     final selectedMode = await FoodBillEntryDialog.show(context);
     if (selectedMode == null || !mounted) {
@@ -213,12 +242,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         return;
       }
       setState(() => _resumingDraftId = null);
-      await _pushFoodBill(
-        FoodBillRouteArgs(
-          mode: FoodBillEntryMode.manual,
-          initialSession: fullSession,
-        ),
-      );
+      if (fullSession.category == SessionCategory.travelTransit) {
+        await _pushTravelTransit(
+          TravelTransitRouteArgs(
+            mode: TravelEntryMode.manual,
+            initialSession: fullSession,
+          ),
+        );
+      } else {
+        await _pushFoodBill(
+          FoodBillRouteArgs(
+            mode: FoodBillEntryMode.manual,
+            initialSession: fullSession,
+          ),
+        );
+      }
     } on Object {
       if (!mounted) {
         return;
@@ -462,7 +500,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 const SizedBox(height: AppSpacing.sm + 4),
 
                 // 2x2 Split Category Grid
-                SplitCategoryGrid(onFoodTap: () => unawaited(_handleFoodTap())),
+                SplitCategoryGrid(
+                  onFoodTap: () => unawaited(_handleFoodTap()),
+                  onTravelTap: () => unawaited(_handleTravelTap()),
+                ),
                 const SizedBox(height: AppSpacing.md),
 
                 // Secondary Action: Join an active Split Session (condensed 1-line)

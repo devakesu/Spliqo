@@ -287,9 +287,10 @@ const List<_CategoryTileSpec> _kCategorySpecs = [
 /// tile width) so tiles stay compact landscape cards at default text scale
 /// and expand gracefully without clipping or overflowing under large text.
 class SplitCategoryGrid extends StatelessWidget {
-  const new({this.onFoodTap, super.key});
+  const new({this.onFoodTap, this.onTravelTap, super.key});
 
   final VoidCallback? onFoodTap;
+  final VoidCallback? onTravelTap;
 
   static const double _gap = AppSpacing.sm + 4;
   static const double _heightRatio = 0.60;
@@ -324,6 +325,7 @@ class SplitCategoryGrid extends StatelessWidget {
                     child: _CategoryTile(
                       spec: _kCategorySpecs[1],
                       minHeight: cardMinHeight,
+                      onTap: onTravelTap,
                     ),
                   ),
                 ],

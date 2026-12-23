@@ -175,9 +175,7 @@ class _ParticipantItemsSheetState extends State<ParticipantItemsSheet> {
                 Row(
                   children: [
                     ParticipantAvatar(
-                      seed: participant.userId.isNotEmpty
-                          ? participant.userId
-                          : participant.id,
+                      seed: participant.avatarSeed,
                       displayName: participant.displayName,
                       isHost: isHost,
                       radius: 22,

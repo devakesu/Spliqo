@@ -587,12 +587,7 @@ class _ResolveUnclaimedSheetState extends State<ResolveUnclaimedSheet> {
                                                       ParticipantAvatar(
                                                         seed:
                                                             selectedParticipant
-                                                                .userId
-                                                                .isNotEmpty
-                                                            ? selectedParticipant
-                                                                  .userId
-                                                            : selectedParticipant
-                                                                  .id,
+                                                                .avatarSeed,
                                                         displayName:
                                                             selectedParticipant
                                                                 .displayName,
@@ -961,9 +956,7 @@ class _ParticipantPickerSheetState extends State<_ParticipantPickerSheet> {
                                   child: Row(
                                     children: [
                                       ParticipantAvatar(
-                                        seed: p.userId.isNotEmpty
-                                            ? p.userId
-                                            : p.id,
+                                        seed: p.avatarSeed,
                                         displayName: p.displayName,
                                         isHost: isHost,
                                         radius: 19,

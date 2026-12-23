@@ -7,9 +7,12 @@ from typing import Any
 
 from app.core.database import get_db_connection
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError
-from app.repositories import audit_repo, invites_repo, sessions_repo
+from app.repositories import audit_repo, claims_repo, invites_repo, sessions_repo
 from app.schemas.participants import (
+    CreateInviteRequest,
     CreateInviteResponse,
+    CreatePlaceholderParticipantItem,
+    CreatePlaceholdersResponse,
     InvitePreviewResponse,
     LeaveSessionResponse,
     ParticipantResponse,
@@ -45,16 +48,38 @@ async def _maybe_auto_advance_to_reviewing(
 
 def _to_participant_response(row: dict[str, Any]) -> ParticipantResponse:
     completed_at = row.get("selection_completed_at")
+    raw_user_id = row.get("user_id")
     return ParticipantResponse(
         id=str(row["id"]),
         session_id=str(row["session_id"]),
-        user_id=str(row["user_id"]),
+        user_id=None if raw_user_id is None else str(raw_user_id),
         role=row["role"],
         display_name=row["display_name"],
         selection_completed_at=(
             completed_at.isoformat() if completed_at is not None else None
         ),
+        is_placeholder=raw_user_id is None,
     )
+
+
+async def _validate_invite_targets(
+    conn: Any,
+    session_id: str,
+    target_item_id: str | None,
+    target_participant_id: str | None,
+) -> None:
+    if target_item_id is not None:
+        items = await sessions_repo.get_session_items(conn, session_id)
+        if not any(str(i["id"]) == target_item_id for i in items):
+            raise NotFoundError("Target ticket item not found in this session.")
+    if target_participant_id is not None:
+        target_p = await sessions_repo.get_participant_by_id(
+            conn, session_id, target_participant_id,
+        )
+        if not target_p:
+            raise NotFoundError("Target participant not found in this session.")
+        if target_p["role"] == "host":
+            raise ConflictError("Cannot create a slot invite for the host.")
 
 
 async def create_invite(
@@ -62,8 +87,15 @@ async def create_invite(
     session_id: str,
     *,
     revoke_previous: bool = False,
+    request_data: CreateInviteRequest | None = None,
 ) -> CreateInviteResponse:
-    """Host action to generate a 256-bit cryptographic session invite token (Section 5.6)."""
+    """Host action to generate a 256-bit cryptographic session or slot invite token."""
+    target_item_id = request_data.target_item_id if request_data else None
+    target_participant_id = request_data.target_participant_id if request_data else None
+    max_uses = request_data.max_uses if request_data else None
+    if max_uses is None and (target_item_id or target_participant_id):
+        max_uses = 1
+
     async with get_db_connection() as conn, conn.transaction():
         session_row = await sessions_repo.lock_session_for_update(conn, session_id)
         if not session_row:
@@ -76,6 +108,10 @@ async def create_invite(
             raise ConflictError(
                 f"Cannot generate invites for session in '{session_row['status']}' status.",
             )
+
+        await _validate_invite_targets(
+            conn, session_id, target_item_id, target_participant_id,
+        )
 
         if revoke_previous:
             revoked_count = await invites_repo.revoke_active_invites(conn, session_id)
@@ -99,6 +135,9 @@ async def create_invite(
             token_hash=token_hash,
             created_by=user_id,
             expires_at=expires_at,
+            target_item_id=target_item_id,
+            target_participant_id=target_participant_id,
+            max_uses=max_uses,
         )
 
         await audit_repo.record_audit_event(
@@ -111,6 +150,7 @@ async def create_invite(
                 "token_hash": token_hash,
                 "expires_at": expires_at.isoformat(),
                 "revoked_previous": revoke_previous,
+                "is_slot_invite": bool(target_item_id or target_participant_id),
             },
         )
 
@@ -118,6 +158,56 @@ async def create_invite(
             invite_token=raw_token,
             session_id=session_id,
             expires_at=expires_at.isoformat(),
+            target_item_id=target_item_id,
+            target_participant_id=target_participant_id,
+        )
+
+
+async def create_placeholders(
+    user_id: str,
+    session_id: str,
+    items: list[CreatePlaceholderParticipantItem],
+) -> CreatePlaceholdersResponse:
+    """Host action to add named placeholder participants (display name only)."""
+    async with get_db_connection() as conn, conn.transaction():
+        session_row = await sessions_repo.lock_session_for_update(conn, session_id)
+        if not session_row:
+            raise NotFoundError("Session not found.")
+        if str(session_row["host_id"]) != user_id:
+            raise ForbiddenError("Only the host can add participants.")
+        if session_row["status"] not in ("draft", "active"):
+            raise ConflictError(
+                f"Cannot add participants in '{session_row['status']}' state.",
+            )
+
+        current_count = await invites_repo.count_participants(conn, session_id)
+        if current_count + len(items) > _MAX_PARTICIPANTS_PER_SESSION:
+            raise ConflictError(
+                f"Participant limit ({_MAX_PARTICIPANTS_PER_SESSION}) reached for this split.",
+                code="participant_cap_reached",
+            )
+
+        created: list[dict[str, Any]] = []
+        for entry in items:
+            row = await invites_repo.add_placeholder_participant(
+                conn=conn,
+                session_id=session_id,
+                display_name=entry.display_name,
+            )
+            created.append(row)
+
+        await audit_repo.record_audit_event(
+            conn=conn,
+            actor_id=user_id,
+            action="placeholder_participants_added",
+            resource_type="session",
+            resource_id=session_id,
+            after_state={"added_count": len(created)},
+        )
+
+        return CreatePlaceholdersResponse(
+            session_id=session_id,
+            participants=[_to_participant_response(r) for r in created],
         )
 
 
@@ -151,6 +241,44 @@ async def revoke_invites(
         )
 
 
+async def _load_slot_preview_details(
+    conn: Any,
+    session_id: str,
+    invite: dict[str, Any],
+) -> tuple[str | None, int | None, str | None]:
+    """Load optional slot item and placeholder name metadata for invite preview."""
+    slot_item_name: str | None = None
+    slot_item_price_paise: int | None = None
+    if invite.get("target_item_id") is not None:
+        items = await sessions_repo.get_session_items(conn, session_id)
+        match_item = next(
+            (i for i in items if str(i["id"]) == str(invite["target_item_id"])),
+            None,
+        )
+        if match_item:
+            slot_item_name = str(match_item["name"])
+            slot_item_price_paise = int(match_item["price_paise"])
+
+    slot_participant_name: str | None = None
+    if invite.get("target_participant_id") is not None:
+        tp = await sessions_repo.get_participant_by_id(
+            conn, session_id, str(invite["target_participant_id"]),
+        )
+        if tp:
+            slot_participant_name = str(tp["display_name"])
+    return slot_item_name, slot_item_price_paise, slot_participant_name
+
+
+def _ensure_invite_slot_available(invite: dict[str, Any]) -> None:
+    max_uses = invite.get("max_uses")
+    use_count = int(invite.get("use_count") or 0)
+    if max_uses is not None and use_count >= int(max_uses):
+        raise ConflictError(
+            "This ticket invite slot has already been claimed.",
+            code="invite_slot_taken",
+        )
+
+
 async def preview_invite(
     user_id: str,
     invite_token: str,
@@ -181,6 +309,7 @@ async def preview_invite(
                 session_title=str(session_row["title"]),
                 session_status=status_value,
                 already_joined=True,
+                session_category=str(session_row.get("category") or "food"),
             )
 
         if status_value != "active":
@@ -196,10 +325,80 @@ async def preview_invite(
                 code="participant_cap_reached",
             )
 
+        _ensure_invite_slot_available(invite)
+        slot_item_name, slot_item_price_paise, slot_participant_name = (
+            await _load_slot_preview_details(conn, session_id, invite)
+        )
+
         return InvitePreviewResponse(
             session_title=str(session_row["title"]),
             session_status=status_value,
             already_joined=False,
+            session_category=str(session_row.get("category") or "food"),
+            slot_item_name=slot_item_name,
+            slot_item_price_paise=slot_item_price_paise,
+            slot_participant_name=slot_participant_name,
+        )
+
+
+async def _resolve_slot_participant(
+    conn: Any,
+    session_id: str,
+    user_id: str,
+    display_name: str,
+    existing: dict[str, Any] | None,
+    target_participant_id: str | None,
+) -> dict[str, Any]:
+    """Attach caller to target placeholder (or create/reuse participant row)."""
+    if target_participant_id is not None:
+        if existing is None:
+            upgraded = await invites_repo.claim_placeholder_participant(
+                conn, session_id, target_participant_id, user_id, display_name,
+            )
+            if upgraded is not None:
+                return upgraded
+        elif str(existing["id"]) != target_participant_id:
+            target = await sessions_repo.get_participant_by_id(
+                conn, session_id, target_participant_id,
+            )
+            if target and target.get("user_id") is None:
+                await invites_repo.transfer_participant_claims(
+                    conn, session_id, target_participant_id, str(existing["id"]),
+                )
+                await invites_repo.delete_participant(
+                    conn, session_id, target_participant_id,
+                )
+                return existing
+
+    if existing is not None:
+        return existing
+
+    current_count = await invites_repo.count_participants(conn, session_id)
+    if current_count >= _MAX_PARTICIPANTS_PER_SESSION:
+        raise ConflictError(
+            f"Participant limit ({_MAX_PARTICIPANTS_PER_SESSION}) reached for this split.",
+            code="participant_cap_reached",
+        )
+    return await invites_repo.add_participant(
+        conn=conn,
+        session_id=session_id,
+        user_id=user_id,
+        display_name=display_name,
+    )
+
+
+async def _attach_slot_item_claim(
+    conn: Any,
+    session_id: str,
+    participant_id: str,
+    target_item_id: str | None,
+) -> None:
+    if target_item_id is None:
+        return
+    items = await sessions_repo.get_session_items(conn, session_id)
+    if any(str(i["id"]) == target_item_id for i in items):
+        await claims_repo.insert_single_claim(
+            conn, session_id, target_item_id, participant_id, source="self",
         )
 
 
@@ -208,25 +407,45 @@ async def join_session(
     invite_token: str,
     display_name: str,
 ) -> ParticipantResponse:
-    """Participant action to join an active session (or resume existing membership)."""
+    """Participant action to join an active session or claim a ticket slot invite."""
     token_hash = hashlib.sha256(invite_token.strip().encode("utf-8")).hexdigest()
 
     async with get_db_connection() as conn, conn.transaction():
-        invite = await invites_repo.get_active_invite(conn, token_hash)
-        if not invite:
+        invite_lookup = await invites_repo.get_active_invite(conn, token_hash)
+        if not invite_lookup:
             raise NotFoundError("Invite link is invalid, expired, or revoked.")
 
-        session_id = str(invite["session_id"])
+        session_id = str(invite_lookup["session_id"])
 
-        # Global lock order: sessions -> session_participants (Section 8.7)
+        # Global lock order: sessions -> session_invites -> session_participants (Section 8.7)
         session_row = await sessions_repo.lock_session_for_update(conn, session_id)
         if not session_row:
             raise NotFoundError("Session not found.")
 
-        # Check existing membership first so re-scanning a QR resumes cleanly
-        # even if the room already advanced to reviewing or finalized.
+        invite = await invites_repo.lock_active_invite(conn, token_hash)
+        if not invite:
+            raise NotFoundError("Invite link is invalid, expired, or revoked.")
+
+        max_uses = invite.get("max_uses")
+        use_count = int(invite.get("use_count") or 0)
+        if max_uses is not None and use_count >= int(max_uses):
+            raise ConflictError(
+                "This ticket invite slot has already been claimed.",
+                code="invite_slot_taken",
+            )
+
         existing = await sessions_repo.get_participant(conn, session_id, user_id)
-        if existing:
+        target_item_id = (
+            None if invite.get("target_item_id") is None else str(invite["target_item_id"])
+        )
+        target_participant_id = (
+            None
+            if invite.get("target_participant_id") is None
+            else str(invite["target_participant_id"])
+        )
+
+        # Resume existing membership cleanly for generic links even after active.
+        if existing and not target_item_id and not target_participant_id:
             if session_row["status"] == "cancelled":
                 raise ConflictError(
                     "This split was cancelled by the host.",
@@ -234,26 +453,27 @@ async def join_session(
                 )
             return _to_participant_response(existing)
 
-        # New joiners are accepted strictly while session is active (Section 5.6).
         if session_row["status"] != "active":
             raise ConflictError(
                 "This split is no longer accepting new participants.",
                 code="session_not_active",
             )
 
-        current_count = await invites_repo.count_participants(conn, session_id)
-        if current_count >= _MAX_PARTICIPANTS_PER_SESSION:
-            raise ConflictError(
-                f"Participant limit ({_MAX_PARTICIPANTS_PER_SESSION}) reached for this split.",
-                code="participant_cap_reached",
-            )
-
-        new_participant = await invites_repo.add_participant(
+        participant = await _resolve_slot_participant(
             conn=conn,
             session_id=session_id,
             user_id=user_id,
             display_name=display_name,
+            existing=existing,
+            target_participant_id=target_participant_id,
         )
+        await _attach_slot_item_claim(
+            conn=conn,
+            session_id=session_id,
+            participant_id=str(participant["id"]),
+            target_item_id=target_item_id,
+        )
+        await invites_repo.increment_invite_use_count(conn, str(invite["id"]))
 
         await audit_repo.record_audit_event(
             conn=conn,
@@ -262,12 +482,13 @@ async def join_session(
             resource_type="session",
             resource_id=session_id,
             after_state={
-                "participant_id": str(new_participant["id"]),
+                "participant_id": str(participant["id"]),
                 "display_name": display_name,
+                "is_slot_invite": bool(target_item_id or target_participant_id),
             },
         )
 
-        return _to_participant_response(new_participant)
+        return _to_participant_response(participant)
 
 
 async def leave_session(
@@ -306,9 +527,12 @@ async def leave_session(
         if not deleted:
             raise NotFoundError("Participant not found.")
 
-        next_status, auto_advanced = await _maybe_auto_advance_to_reviewing(
-            conn, session_id,
-        )
+        if session_row["status"] == "active":
+            next_status, auto_advanced = await _maybe_auto_advance_to_reviewing(
+                conn, session_id,
+            )
+        else:
+            next_status, auto_advanced = str(session_row["status"]), False
 
         await audit_repo.record_audit_event(
             conn=conn,
@@ -345,9 +569,9 @@ async def remove_participant(
         if str(session_row["host_id"]) != user_id:
             raise ForbiddenError("Only the host can remove participants.")
 
-        if session_row["status"] != "active":
+        if session_row["status"] not in ("draft", "active"):
             raise ConflictError(
-                "Participants can only be removed while the split is active.",
+                "Participants can only be removed while the split is draft or active.",
                 code="session_not_active",
             )
 
@@ -372,9 +596,12 @@ async def remove_participant(
         if not deleted:
             raise NotFoundError("Participant not found.")
 
-        next_status, auto_advanced = await _maybe_auto_advance_to_reviewing(
-            conn, session_id,
-        )
+        if session_row["status"] == "active":
+            next_status, auto_advanced = await _maybe_auto_advance_to_reviewing(
+                conn, session_id,
+            )
+        else:
+            next_status, auto_advanced = str(session_row["status"]), False
 
         await audit_repo.record_audit_event(
             conn=conn,

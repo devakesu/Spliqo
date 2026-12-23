@@ -10,6 +10,7 @@ abstract final class AppRoutes {
   static const String home = '/';
   static const String activity = '/activity';
   static const String foodBill = '/food/bill';
+  static const String travelTransit = '/travel/transit';
   static const String join = '/join';
   static const String profile = '/profile';
 

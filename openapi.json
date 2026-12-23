@@ -86,6 +86,134 @@
         }
       }
     },
+    "/v1/sessions/parse-travel": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Parse Travel Tickets",
+        "description": "Upload and parse Bus / Metro / Train ticket image(s) or PDF with duplicate checks.",
+        "operationId": "parse_travel_tickets_v1_sessions_parse_travel_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_parse_travel_tickets_v1_sessions_parse_travel_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParseTravelTicketsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{session_id}/assignments": {
+      "put": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Update Ticket Assignments",
+        "description": "Host action to assign travel tickets and optionally sync shared fee claims.",
+        "operationId": "update_ticket_assignments_v1_sessions__session_id__assignments_put",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTicketAssignmentsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateTicketAssignmentsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/sessions/draft": {
       "post": {
         "tags": [
@@ -837,6 +965,75 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CreateInviteResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sessions/{session_id}/participants/placeholders": {
+      "post": {
+        "tags": [
+          "Participants"
+        ],
+        "summary": "Create Placeholder Participants",
+        "description": "Host action to add named placeholder participants (display name only).",
+        "operationId": "create_placeholder_participants_v1_sessions__session_id__participants_placeholders_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlaceholdersRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatePlaceholdersResponse"
                 }
               }
             }
@@ -1713,6 +1910,134 @@
         }
       }
     },
+    "/api/v1/sessions/parse-travel": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Parse Travel Tickets",
+        "description": "Upload and parse Bus / Metro / Train ticket image(s) or PDF with duplicate checks.",
+        "operationId": "parse_travel_tickets_api_v1_sessions_parse_travel_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_parse_travel_tickets_api_v1_sessions_parse_travel_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParseTravelTicketsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/assignments": {
+      "put": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Update Ticket Assignments",
+        "description": "Host action to assign travel tickets and optionally sync shared fee claims.",
+        "operationId": "update_ticket_assignments_api_v1_sessions__session_id__assignments_put",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTicketAssignmentsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateTicketAssignmentsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sessions/draft": {
       "post": {
         "tags": [
@@ -2464,6 +2789,75 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CreateInviteResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/participants/placeholders": {
+      "post": {
+        "tags": [
+          "Participants"
+        ],
+        "summary": "Create Placeholder Participants",
+        "description": "Host action to add named placeholder participants (display name only).",
+        "operationId": "create_placeholder_participants_api_v1_sessions__session_id__participants_placeholders_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlaceholdersRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatePlaceholdersResponse"
                 }
               }
             }
@@ -3283,6 +3677,11 @@
           "price_paise": {
             "type": "integer",
             "title": "Price Paise"
+          },
+          "item_kind": {
+            "type": "string",
+            "title": "Item Kind",
+            "default": "standard"
           }
         },
         "type": "object",
@@ -3372,6 +3771,94 @@
         "type": "object",
         "title": "Body_parse_receipt_session_v1_sessions_parse_post"
       },
+      "Body_parse_travel_tickets_api_v1_sessions_parse_travel_post": {
+        "properties": {
+          "file": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "contentMediaType": "application/octet-stream"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files"
+          },
+          "existing_fingerprints": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Existing Fingerprints"
+          }
+        },
+        "type": "object",
+        "title": "Body_parse_travel_tickets_api_v1_sessions_parse_travel_post"
+      },
+      "Body_parse_travel_tickets_v1_sessions_parse_travel_post": {
+        "properties": {
+          "file": {
+            "anyOf": [
+              {
+                "type": "string",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "contentMediaType": "application/octet-stream"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files"
+          },
+          "existing_fingerprints": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Existing Fingerprints"
+          }
+        },
+        "type": "object",
+        "title": "Body_parse_travel_tickets_v1_sessions_parse_travel_post"
+      },
       "ConfirmPaymentRequest": {
         "properties": {
           "action": {
@@ -3415,6 +3902,16 @@
             "minimum": 0.0,
             "title": "Position",
             "default": 0
+          },
+          "item_kind": {
+            "type": "string",
+            "enum": [
+              "standard",
+              "ticket",
+              "shared_fee"
+            ],
+            "title": "Item Kind",
+            "default": "standard"
           }
         },
         "additionalProperties": false,
@@ -3433,6 +3930,15 @@
             "maxLength": 80,
             "minLength": 1,
             "title": "Title"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "food",
+              "travel_transit"
+            ],
+            "title": "Category",
+            "default": "food"
           },
           "subtotal_paise": {
             "type": "integer",
@@ -3510,12 +4016,51 @@
             "type": "boolean",
             "title": "Revoke Previous",
             "default": false
+          },
+          "target_item_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Item Id"
+          },
+          "target_participant_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Participant Id"
+          },
+          "max_uses": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 30.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Uses"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "CreateInviteRequest",
-        "description": "Optional request body for minting a new session invite token."
+        "description": "Optional request body for minting a new session or ticket-slot invite token."
       },
       "CreateInviteResponse": {
         "properties": {
@@ -3530,6 +4075,28 @@
           "expires_at": {
             "type": "string",
             "title": "Expires At"
+          },
+          "target_item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Item Id"
+          },
+          "target_participant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Participant Id"
           }
         },
         "type": "object",
@@ -3540,6 +4107,65 @@
         ],
         "title": "CreateInviteResponse",
         "description": "Response DTO containing a newly generated session invite token."
+      },
+      "CreatePlaceholderParticipantItem": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Display Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "display_name"
+        ],
+        "title": "CreatePlaceholderParticipantItem",
+        "description": "Single named placeholder participant (display name only; never phone numbers)."
+      },
+      "CreatePlaceholdersRequest": {
+        "properties": {
+          "participants": {
+            "items": {
+              "$ref": "#/components/schemas/CreatePlaceholderParticipantItem"
+            },
+            "type": "array",
+            "maxItems": 29,
+            "minItems": 1,
+            "title": "Participants"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "participants"
+        ],
+        "title": "CreatePlaceholdersRequest",
+        "description": "Request payload to add one or more contact/manual placeholder participants."
+      },
+      "CreatePlaceholdersResponse": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "participants": {
+            "items": {
+              "$ref": "#/components/schemas/ParticipantResponse"
+            },
+            "type": "array",
+            "title": "Participants"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "participants"
+        ],
+        "title": "CreatePlaceholdersResponse",
+        "description": "Response DTO containing the newly created placeholder participants."
       },
       "FinalizeSessionRequest": {
         "properties": {
@@ -3687,6 +4313,44 @@
           "already_joined": {
             "type": "boolean",
             "title": "Already Joined"
+          },
+          "session_category": {
+            "type": "string",
+            "title": "Session Category",
+            "default": "food"
+          },
+          "slot_item_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot Item Name"
+          },
+          "slot_item_price_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot Item Price Paise"
+          },
+          "slot_participant_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot Participant Name"
           }
         },
         "type": "object",
@@ -3805,6 +4469,60 @@
         "title": "ParseReceiptResponse",
         "description": "Response payload returned when receipt image or PDF OCR completes."
       },
+      "ParseTravelTicketsResponse": {
+        "properties": {
+          "tickets": {
+            "items": {
+              "$ref": "#/components/schemas/ParsedTravelTicketResponse"
+            },
+            "type": "array",
+            "title": "Tickets"
+          },
+          "image_fingerprints": {
+            "items": {
+              "$ref": "#/components/schemas/TicketFingerprintResponse"
+            },
+            "type": "array",
+            "title": "Image Fingerprints"
+          },
+          "duplicate_warnings": {
+            "items": {
+              "$ref": "#/components/schemas/TravelDuplicateWarningResponse"
+            },
+            "type": "array",
+            "title": "Duplicate Warnings"
+          },
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Flags"
+          },
+          "needs_review": {
+            "type": "boolean",
+            "title": "Needs Review",
+            "default": true
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tickets"
+        ],
+        "title": "ParseTravelTicketsResponse",
+        "description": "Response payload returned when Bus/Metro/Train ticket OCR completes."
+      },
       "ParsedGroupItemResponse": {
         "properties": {
           "name": {
@@ -3834,6 +4552,160 @@
         "title": "ParsedGroupItemResponse",
         "description": "Pre-expansion grouped line item returned for editing with quantity stepper."
       },
+      "ParsedTravelPassengerResponse": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "fare_paise": {
+            "type": "integer",
+            "title": "Fare Paise"
+          },
+          "seat_or_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seat Or Class"
+          },
+          "booking_status": {
+            "type": "string",
+            "title": "Booking Status",
+            "default": "confirmed"
+          },
+          "ticket_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket Ref"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fare_paise"
+        ],
+        "title": "ParsedTravelPassengerResponse",
+        "description": "Extracted passenger or unnamed bus/metro ticket row."
+      },
+      "ParsedTravelTicketResponse": {
+        "properties": {
+          "operator_name": {
+            "type": "string",
+            "title": "Operator Name"
+          },
+          "transit_mode": {
+            "type": "string",
+            "title": "Transit Mode"
+          },
+          "route_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Summary"
+          },
+          "ticket_type": {
+            "type": "string",
+            "title": "Ticket Type"
+          },
+          "pnr_or_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pnr Or Ref"
+          },
+          "journey_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journey Date"
+          },
+          "passengers": {
+            "items": {
+              "$ref": "#/components/schemas/ParsedTravelPassengerResponse"
+            },
+            "type": "array",
+            "title": "Passengers"
+          },
+          "flat_fees_paise": {
+            "type": "integer",
+            "title": "Flat Fees Paise",
+            "default": 0
+          },
+          "pg_charges_paise": {
+            "type": "integer",
+            "title": "Pg Charges Paise",
+            "default": 0
+          },
+          "gst_paise": {
+            "type": "integer",
+            "title": "Gst Paise",
+            "default": 0
+          },
+          "discount_paise": {
+            "type": "integer",
+            "title": "Discount Paise",
+            "default": 0
+          },
+          "round_off_paise": {
+            "type": "integer",
+            "title": "Round Off Paise",
+            "default": 0
+          },
+          "total_paise": {
+            "type": "integer",
+            "title": "Total Paise"
+          },
+          "bill_metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Bill Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "operator_name",
+          "transit_mode",
+          "ticket_type",
+          "passengers",
+          "total_paise"
+        ],
+        "title": "ParsedTravelTicketResponse",
+        "description": "Extracted Bus / Metro / Train ticket payload."
+      },
       "ParticipantResponse": {
         "properties": {
           "id": {
@@ -3845,7 +4717,14 @@
             "title": "Session Id"
           },
           "user_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "User Id"
           },
           "role": {
@@ -3866,19 +4745,23 @@
               }
             ],
             "title": "Selection Completed At"
+          },
+          "is_placeholder": {
+            "type": "boolean",
+            "title": "Is Placeholder",
+            "default": false
           }
         },
         "type": "object",
         "required": [
           "id",
           "session_id",
-          "user_id",
           "role",
           "display_name",
           "selection_completed_at"
         ],
         "title": "ParticipantResponse",
-        "description": "Response DTO for session participant."
+        "description": "Response DTO for session participant (authenticated or named placeholder)."
       },
       "PatchDraftSessionRequest": {
         "properties": {
@@ -4241,6 +5124,11 @@
             "type": "string",
             "title": "Title"
           },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "default": "food"
+          },
           "currency": {
             "type": "string",
             "title": "Currency"
@@ -4350,6 +5238,95 @@
         ],
         "title": "SettlementResponse",
         "description": "Response DTO for participant settlement state."
+      },
+      "TicketAssignmentEntry": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "participant_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Participant Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "item_id"
+        ],
+        "title": "TicketAssignmentEntry",
+        "description": "Host assignment mapping one bill item to zero or more participants."
+      },
+      "TicketFingerprintResponse": {
+        "properties": {
+          "image_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Sha256"
+          },
+          "image_dhash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Dhash"
+          }
+        },
+        "type": "object",
+        "title": "TicketFingerprintResponse",
+        "description": "Fingerprint metadata for each uploaded ticket document."
+      },
+      "TravelDuplicateWarningResponse": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "ticket_index": {
+            "type": "integer",
+            "title": "Ticket Index"
+          },
+          "matched_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Ref"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "ticket_index"
+        ],
+        "title": "TravelDuplicateWarningResponse",
+        "description": "Non-blocking duplicate warning emitted during travel ticket parsing."
       },
       "UpdateDraftSessionRequest": {
         "properties": {
@@ -4484,6 +5461,54 @@
         ],
         "title": "UpdateProfileRequest",
         "description": "Strict DTO for creating or updating the authenticated user's profile."
+      },
+      "UpdateTicketAssignmentsRequest": {
+        "properties": {
+          "assignments": {
+            "items": {
+              "$ref": "#/components/schemas/TicketAssignmentEntry"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Assignments"
+          },
+          "sync_shared_fees": {
+            "type": "boolean",
+            "title": "Sync Shared Fees",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "assignments"
+        ],
+        "title": "UpdateTicketAssignmentsRequest",
+        "description": "Request payload for host-managed travel ticket assignments."
+      },
+      "UpdateTicketAssignmentsResponse": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "assigned_item_count": {
+            "type": "integer",
+            "title": "Assigned Item Count"
+          },
+          "total_claim_count": {
+            "type": "integer",
+            "title": "Total Claim Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "assigned_item_count",
+          "total_claim_count"
+        ],
+        "title": "UpdateTicketAssignmentsResponse",
+        "description": "Response payload after updating host-managed travel ticket assignments."
       },
       "UserProfileResponse": {
         "properties": {

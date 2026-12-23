@@ -10,6 +10,8 @@ from app.core.security.auth import get_current_user_id
 from app.schemas.participants import (
     CreateInviteRequest,
     CreateInviteResponse,
+    CreatePlaceholdersRequest,
+    CreatePlaceholdersResponse,
     InvitePreviewRequest,
     InvitePreviewResponse,
     JoinSessionRequest,
@@ -42,6 +44,25 @@ async def create_invite(
         user_id=user_id,
         session_id=session_id,
         revoke_previous=revoke_previous,
+        request_data=data,
+    )
+
+
+@router.post(
+    "/{session_id}/participants/placeholders",
+    response_model=CreatePlaceholdersResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_placeholder_participants(
+    session_id: str,
+    data: CreatePlaceholdersRequest,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+) -> CreatePlaceholdersResponse:
+    """Host action to add named placeholder participants (display name only)."""
+    return await participants_service.create_placeholders(
+        user_id=user_id,
+        session_id=session_id,
+        items=data.participants,
     )
 
 

@@ -48,8 +48,13 @@ void main() {
         expect(find.text('Join an active Split Session'), findsOneWidget);
         expect(find.text('Enter a 6-character table code'), findsNothing);
 
-        // Non-food category tiles are currently no-op buttons and must not throw or navigate.
+        // Tapping Travel opens the TravelCategoryDialog.
         await tester.tap(find.text(AppStrings.categoryTravel));
+        await tester.pumpAndSettle();
+        expect(find.text(AppStrings.travelDialogTitle), findsOneWidget);
+        expect(find.text(AppStrings.travelSubTransitTitle), findsOneWidget);
+        expect(find.text(AppStrings.travelSubAutoTitle), findsOneWidget);
+        await tester.tap(find.byTooltip(AppStrings.travelDialogCloseTooltip));
         await tester.pumpAndSettle();
         expect(find.byType(HomeScreen), findsOneWidget);
 

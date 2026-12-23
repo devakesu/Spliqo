@@ -195,7 +195,12 @@ async def test_join_session_existing_member_resumes_idempotently(
     monkeypatch.setattr(
         participants_service.invites_repo,
         "get_active_invite",
-        AsyncMock(return_value={"session_id": _SESSION_ID}),
+        AsyncMock(return_value={"id": "inv-1", "session_id": _SESSION_ID}),
+    )
+    monkeypatch.setattr(
+        participants_service.invites_repo,
+        "lock_active_invite",
+        AsyncMock(return_value={"id": "inv-1", "session_id": _SESSION_ID}),
     )
     monkeypatch.setattr(
         participants_service.sessions_repo,
@@ -227,7 +232,12 @@ async def test_join_session_rejects_cancelled_for_existing_and_reviewing_for_new
     monkeypatch.setattr(
         participants_service.invites_repo,
         "get_active_invite",
-        AsyncMock(return_value={"session_id": _SESSION_ID}),
+        AsyncMock(return_value={"id": "inv-1", "session_id": _SESSION_ID}),
+    )
+    monkeypatch.setattr(
+        participants_service.invites_repo,
+        "lock_active_invite",
+        AsyncMock(return_value={"id": "inv-1", "session_id": _SESSION_ID}),
     )
 
     # Cancelled rejects even existing member

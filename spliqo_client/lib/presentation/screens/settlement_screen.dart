@@ -1206,28 +1206,31 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                   ),
                   const SizedBox(height: AppSpacing.sm + 2),
 
-                  // Primary Option 2: Pay Directly to Restaurant
-                  ElevatedButton.icon(
-                    onPressed: _isLoading
-                        ? null
-                        : () => _startPayRestaurant(state),
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
-                      backgroundColor: colors.infoFg,
-                      foregroundColor: AppColors.white,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: AppRadius.roundedLg,
+                  if (state.session?.category !=
+                      SessionCategory.travelTransit) ...[
+                    // Primary Option 2: Pay Directly to Restaurant
+                    ElevatedButton.icon(
+                      onPressed: _isLoading
+                          ? null
+                          : () => _startPayRestaurant(state),
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(52),
+                        backgroundColor: colors.infoFg,
+                        foregroundColor: AppColors.white,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppRadius.roundedLg,
+                        ),
+                      ),
+                      icon: const Icon(Icons.restaurant_rounded, size: 20),
+                      label: const Text(
+                        'Pay Directly to Restaurant',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
                       ),
                     ),
-                    icon: const Icon(Icons.restaurant_rounded, size: 20),
-                    label: const Text(
-                      'Pay Directly to Restaurant',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                      ),
-                    ),
-                  ),
+                  ],
 
                   if (payPref != PayPreference.payLater) ...[
                     const SizedBox(height: AppSpacing.md),
@@ -1509,9 +1512,7 @@ class _HostParticipantCard extends StatelessWidget {
               child: Row(
                 children: [
                   ParticipantAvatar(
-                    seed: participant.userId.isNotEmpty
-                        ? participant.userId
-                        : participant.id,
+                    seed: participant.avatarSeed,
                     displayName: participant.displayName,
                     isHost: isHostRow,
                     radius: 17,
@@ -1550,6 +1551,26 @@ class _HostParticipantCard extends StatelessWidget {
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w800,
                                     color: colors.warningFg,
+                                  ),
+                                ),
+                              ),
+                            if (participant.isPlaceholder)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colors.infoSoftBg,
+                                  borderRadius: AppRadius.roundedSm,
+                                  border: Border.all(color: colors.infoBorder),
+                                ),
+                                child: Text(
+                                  'Contact · Not on Spliqo',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: colors.infoFg,
                                   ),
                                 ),
                               ),
@@ -1788,9 +1809,7 @@ class _GuestParticipantRow extends StatelessWidget {
             child: Row(
               children: [
                 ParticipantAvatar(
-                  seed: participant.userId.isNotEmpty
-                      ? participant.userId
-                      : participant.id,
+                  seed: participant.avatarSeed,
                   displayName: participant.displayName,
                   isHost: isHostRow,
                   radius: 19,

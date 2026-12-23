@@ -356,4 +356,64 @@ abstract final class AppStrings {
       'Item claims and your display name are visible to session members to enable shared splits.';
   static const String rateLimitNotice =
       'Too many attempts. Please wait a moment before trying again.';
+
+  // Travel (Bus / Metro / Train)
+  static const String travelDialogTitle = 'Split Travel';
+  static const String travelDialogSubtitle =
+      'Choose how you travelled together.';
+  static const String travelDialogCloseTooltip = 'Close travel dialog';
+  static const String travelSubTransitTitle = 'Bus / Metro / Train';
+  static const String travelSubTransitSubtitle =
+      'IRCTC, RedBus, KSRTC strips & Metro QR tickets';
+  static const String travelSubAutoTitle = 'Auto / Taxi';
+  static const String travelSubAutoSubtitle =
+      'Cab & auto ride splitting is coming soon';
+  static const String comingSoonBadge = 'Coming soon';
+  static const String travelEntryTitle = 'Add Tickets';
+  static const String travelEntrySubtitle =
+      'Scan one or multiple tickets — we check for duplicates automatically.';
+  static const String travelOptionScanTitle = 'Scan Tickets';
+  static const String travelOptionScanSubtitle =
+      'Use camera to scan paper bus strips, Metro QRs or printouts';
+  static const String travelOptionImportTitle = 'Import Tickets';
+  static const String travelOptionImportSubtitle =
+      'Pick multiple screenshots or a PDF e-ticket';
+  static const String travelOptionImportGallery = 'Gallery Photos (multi)';
+  static const String travelOptionImportGalleryHint =
+      'Up to 5 ticket images at once';
+  static const String travelOptionImportPdf = 'PDF E-Ticket';
+  static const String travelOptionImportPdfHint = 'IRCTC / RedBus PDF ticket';
+  static const String travelOptionManualTitle = 'Enter Manually';
+  static const String travelOptionManualSubtitle =
+      'Add ticket fares or passenger rows yourself';
+  static const String travelDefaultTitle = 'Transit Trip';
+  static const String travelModeByTicket = 'By Ticket';
+  static const String travelModeEqual = 'Equal';
+  static const String travelAddTicketCTA = 'Add Ticket';
+  static const String travelAssignToPrompt = 'Assign to...';
+  static const String travelAutoMatchedBadge = 'Matched';
+  static const String travelWaitlistedBadge = 'WL';
+  static const String travelCancelledBadge = 'CAN';
+  static const String travelMultiTicketToggle = 'Multiple tickets per person';
+  static const String travelFeeModeTitle = 'Fee Split';
+  static const String travelFeeSmart = 'Smart';
+  static const String travelFeeEqual = 'Equal';
+  static const String travelFeeProportional = 'Proportional';
+  static const String travelFeeSmartHint =
+      'Flat convenience fees split equally; PG & GST split by fare.';
+  static const String travelFeeEqualHint =
+      'All fees and taxes split equally across ticket holders.';
+  static const String travelFeeProportionalHint =
+      'All fees and taxes split proportionally by ticket fare.';
+  static const String travelDuplicateTitle = 'Possible Duplicate Ticket';
+  static const String travelDuplicateSkip = 'Skip Duplicate';
+  static const String travelDuplicateKeep = 'Keep Anyway';
+  static const String travelContactBadge = 'Contact';
+  static const String travelAddContactsCTA = 'Contacts';
+  static const String travelAddNameCTA = 'Add Name';
+  static const String travelOpenRoomCTA = 'Open Room';
+  static const String travelReviewFinalizeCTA = 'Review & Finalize';
+  static const String travelSlotInviteTooltip = 'Share invite for this ticket';
+  static const String travelPlaceholderNote =
+      'Only display names are added. Phone numbers stay on your device.';
 }

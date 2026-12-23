@@ -350,6 +350,42 @@ class ReceiptCaptureService {
     }
   }
 
+  /// Picks up to [maxImages] ticket/receipt photos from the photo gallery.
+  Future<ReceiptUploadBundle?> pickMultipleGalleryImages({
+    int maxImages = maxReceiptPages,
+  }) async {
+    try {
+      final picker = ImagePicker();
+      final pickedList = await picker.pickMultiImage(
+        maxWidth: 1280,
+        maxHeight: 2560,
+        imageQuality: 85,
+        limit: maxImages,
+      );
+      if (pickedList.isEmpty) {
+        return null;
+      }
+      final capped = pickedList.length > maxImages
+          ? pickedList.sublist(0, maxImages)
+          : pickedList;
+      final documents = <ReceiptDocumentFile>[];
+      for (final picked in capped) {
+        final bytes = await picked.readAsBytes();
+        documents.add(
+          imageService.validateDocumentBytes(bytes, filename: picked.name),
+        );
+      }
+      return ReceiptUploadBundle(documents: documents);
+    } on Failure {
+      rethrow;
+    } on Object catch (e) {
+      throw Failure(
+        code: 'gallery_pick_failed',
+        message: 'Could not load images from gallery: $e',
+      );
+    }
+  }
+
   /// Picks a single PDF bill from device storage and validates `%PDF-` magic bytes.
   Future<ReceiptUploadBundle?> pickPdfReceipt() async {
     try {

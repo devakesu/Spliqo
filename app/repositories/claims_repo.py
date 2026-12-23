@@ -44,3 +44,58 @@ async def bulk_insert_host_claims(
             item_id,
             participant_id,
         )
+
+
+async def replace_item_claims_host(
+    conn: asyncpg.Connection,
+    session_id: str,
+    item_id: str,
+    participant_ids: list[str],
+) -> None:
+    """Replace all claims on one session-scoped item with host_assigned claims."""
+    await conn.execute(
+        """
+        DELETE FROM public.item_claims
+        WHERE session_id = $1 AND item_id = $2;
+        """,
+        session_id,
+        item_id,
+    )
+    seen: set[str] = set()
+    for pid in participant_ids:
+        if pid in seen:
+            continue
+        seen.add(pid)
+        await conn.execute(
+            """
+            INSERT INTO public.item_claims (
+              session_id, item_id, participant_id, source
+            ) VALUES ($1, $2, $3, 'host_assigned')
+            ON CONFLICT (item_id, participant_id) DO NOTHING;
+            """,
+            session_id,
+            item_id,
+            pid,
+        )
+
+
+async def insert_single_claim(
+    conn: asyncpg.Connection,
+    session_id: str,
+    item_id: str,
+    participant_id: str,
+    source: str = "self",
+) -> None:
+    """Insert a single idempotent claim scoped to session_id."""
+    await conn.execute(
+        """
+        INSERT INTO public.item_claims (
+          session_id, item_id, participant_id, source
+        ) VALUES ($1, $2, $3, $4::public.claim_source)
+        ON CONFLICT (item_id, participant_id) DO NOTHING;
+        """,
+        session_id,
+        item_id,
+        participant_id,
+        source,
+    )

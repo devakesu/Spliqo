@@ -3,7 +3,7 @@
 import re
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 from app.schemas.sessions import normalize_clean_text
 
@@ -20,11 +20,14 @@ def _validate_invite_token_value(v: str) -> str:
 
 
 class CreateInviteRequest(BaseModel):
-    """Optional request body for minting a new session invite token."""
+    """Optional request body for minting a new session or ticket-slot invite token."""
 
     model_config = ConfigDict(extra="forbid")
 
     revoke_previous: bool = False
+    target_item_id: str | None = Field(default=None, min_length=1, max_length=64)
+    target_participant_id: str | None = Field(default=None, min_length=1, max_length=64)
+    max_uses: StrictInt | None = Field(default=None, ge=1, le=30)
 
 
 class CreateInviteResponse(BaseModel):
@@ -33,11 +36,18 @@ class CreateInviteResponse(BaseModel):
     invite_token: str
     session_id: str
     expires_at: str
+    target_item_id: str | None = None
+    target_participant_id: str | None = None
 
     @field_validator("session_id", mode="before")
     @classmethod
     def stringify_uuid(cls, v: Any) -> str:
         return str(v)
+
+    @field_validator("target_item_id", "target_participant_id", mode="before")
+    @classmethod
+    def stringify_optional_uuid(cls, v: Any) -> str | None:
+        return None if v is None else str(v)
 
 
 class RevokeInvitesResponse(BaseModel):
@@ -66,6 +76,10 @@ class InvitePreviewResponse(BaseModel):
     session_title: str
     session_status: str
     already_joined: bool
+    session_category: str = "food"
+    slot_item_name: str | None = None
+    slot_item_price_paise: int | None = None
+    slot_participant_name: str | None = None
 
 
 class JoinSessionRequest(BaseModel):
@@ -88,19 +102,56 @@ class JoinSessionRequest(BaseModel):
 
 
 class ParticipantResponse(BaseModel):
-    """Response DTO for session participant."""
+    """Response DTO for session participant (authenticated or named placeholder)."""
 
     id: str
     session_id: str
-    user_id: str
+    user_id: str | None = None
     role: str
     display_name: str
     selection_completed_at: str | None
+    is_placeholder: bool = False
 
-    @field_validator("id", "session_id", "user_id", mode="before")
+    @field_validator("id", "session_id", mode="before")
     @classmethod
     def stringify_uuid(cls, v: Any) -> str:
         return str(v)
+
+    @field_validator("user_id", mode="before")
+    @classmethod
+    def stringify_optional_user_id(cls, v: Any) -> str | None:
+        # SECURITY: Return None verbatim so placeholders never become the string "None".
+        return None if v is None else str(v)
+
+
+class CreatePlaceholderParticipantItem(BaseModel):
+    """Single named placeholder participant (display name only; never phone numbers)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str = Field(..., min_length=1, max_length=40)
+
+    @field_validator("display_name")
+    @classmethod
+    def clean_display_name(cls, v: str) -> str:
+        return normalize_clean_text(v)
+
+
+class CreatePlaceholdersRequest(BaseModel):
+    """Request payload to add one or more contact/manual placeholder participants."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    participants: list[CreatePlaceholderParticipantItem] = Field(
+        ..., min_length=1, max_length=29,
+    )
+
+
+class CreatePlaceholdersResponse(BaseModel):
+    """Response DTO containing the newly created placeholder participants."""
+
+    session_id: str
+    participants: list[ParticipantResponse]
 
 
 class LeaveSessionResponse(BaseModel):

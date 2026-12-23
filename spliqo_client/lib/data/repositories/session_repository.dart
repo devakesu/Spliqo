@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:spliqo/core/errors/failures.dart';
 import 'package:spliqo/core/utils/receipt_image_service.dart';
 import 'package:spliqo/data/datasources/api_client.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/payment_intent.dart';
 import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Repository managing sessions, bill items, item claims, and participants.
@@ -15,12 +18,12 @@ class SessionRepository {
   final SupabaseClient _supabaseClient;
 
   static const String _sessionColumns =
-      'id, host_id, title, currency, subtotal_paise, tax_paise, '
+      'id, host_id, title, category, currency, subtotal_paise, tax_paise, '
       'service_charge_paise, discount_paise, round_off_paise, '
       'total_paise, status, revision, bill_metadata, created_at, updated_at';
 
   static const String _itemColumns =
-      'id, session_id, position, name, price_paise';
+      'id, session_id, position, name, price_paise, item_kind';
 
   static const String _participantColumns =
       'id, session_id, user_id, role, display_name, selection_completed_at, joined_at';
@@ -59,6 +62,63 @@ class SessionRepository {
     return ParseReceiptResult.fromJson(response);
   }
 
+  /// Parse one or more Bus / Metro / Train ticket images or a PDF with duplicate checks.
+  Future<ParseTravelTicketsResult> parseTravelTickets({
+    required List<ReceiptDocumentFile> documents,
+    List<Map<String, dynamic>> existingFingerprints = const [],
+    String? idempotencyKey,
+  }) async {
+    final fields = existingFingerprints.isEmpty
+        ? const <String, String>{}
+        : {'existing_fingerprints': _encodeFingerprints(existingFingerprints)};
+    final response = await _apiClient.postMultipartFiles(
+      '/sessions/parse-travel',
+      files: documents
+          .map(
+            (doc) => MultipartUploadFile(
+              bytes: doc.bytes,
+              filename: doc.filename,
+              mimeType: doc.mimeType,
+            ),
+          )
+          .toList(),
+      fields: fields,
+      idempotencyKey: idempotencyKey,
+    );
+    return ParseTravelTicketsResult.fromJson(response);
+  }
+
+  /// Adds named placeholder participants (display names ONLY; never phone numbers).
+  Future<List<ParticipantModel>> createPlaceholderParticipants({
+    required String sessionId,
+    required List<String> displayNames,
+  }) async {
+    final response = await _apiClient.post(
+      '/sessions/$sessionId/participants/placeholders',
+      body: {
+        'participants': [
+          for (final name in displayNames) {'display_name': name},
+        ],
+      },
+    );
+    final rawList = response['participants'] as List<dynamic>? ?? const [];
+    return rawList
+        .map((p) => ParticipantModel.fromJson(p as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Host updates travel ticket assignments and syncs `shared_fee` item claims.
+  Future<Map<String, dynamic>> updateTicketAssignments({
+    required String sessionId,
+    required List<Map<String, dynamic>> assignments,
+    bool syncSharedFees = true,
+  }) async {
+    return await _apiClient.put(
+      '/sessions/$sessionId/assignments',
+      body: {'assignments': assignments, 'sync_shared_fees': syncSharedFees},
+    );
+  }
+
   /// Create a draft session manually (Screen 1 / Food Bill form).
   Future<SessionModel> createDraftSession(
     Map<String, dynamic> draftData, {
@@ -71,6 +131,9 @@ class SessionRepository {
     );
     return SessionModel.fromJson(response);
   }
+
+  static String _encodeFingerprints(List<Map<String, dynamic>> fps) =>
+      jsonEncode(fps);
 
   /// Host updates draft session items and adjustments (Screen 1 / Food Bill form).
   Future<SessionModel> updateDraftSession(
@@ -106,15 +169,24 @@ class SessionRepository {
     return SessionModel.fromJson(response);
   }
 
-  /// Host mints a 256-bit cryptographic invite token for QR/link sharing.
+  /// Host mints a 256-bit cryptographic invite token for room or ticket-slot sharing.
   Future<SessionInviteModel> createInvite(
     String sessionId, {
     bool revokePrevious = false,
+    String? targetItemId,
+    String? targetParticipantId,
+    int? maxUses,
     String? idempotencyKey,
   }) async {
+    final payload = <String, dynamic>{
+      if (revokePrevious) 'revoke_previous': true,
+      'target_item_id': ?targetItemId,
+      'target_participant_id': ?targetParticipantId,
+      'max_uses': ?maxUses,
+    };
     final response = await _apiClient.post(
       '/sessions/$sessionId/invites',
-      body: revokePrevious ? {'revoke_previous': true} : null,
+      body: payload.isEmpty ? null : payload,
       idempotencyKey: idempotencyKey,
     );
     return SessionInviteModel.fromJson(response);

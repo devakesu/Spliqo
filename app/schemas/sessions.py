@@ -16,6 +16,8 @@ from pydantic import (
 from app.schemas.payments import normalize_upi_id, normalize_upi_mobile
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
+SessionCategory = Literal["food", "travel_transit"]
+BillItemKind = Literal["standard", "ticket", "shared_fee"]
 MAX_BILL_METADATA_ENTRIES = 30
 MAX_BILL_METADATA_KEY_LEN = 60
 MAX_BILL_METADATA_VALUE_LEN = 200
@@ -63,6 +65,7 @@ class CreateDraftItemSchema(BaseModel):
     name: str = Field(..., min_length=1, max_length=80)
     price_paise: StrictInt = Field(..., ge=1, le=10_000_000)
     position: StrictInt = Field(0, ge=0)
+    item_kind: BillItemKind = "standard"
 
     @field_validator("name")
     @classmethod
@@ -76,6 +79,7 @@ class CreateDraftSessionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: str = Field(..., min_length=1, max_length=80)
+    category: SessionCategory = "food"
     subtotal_paise: StrictInt = Field(..., ge=1, le=10_000_000)
     tax_paise: StrictInt = Field(0, ge=0)
     service_charge_paise: StrictInt = Field(0, ge=0)
@@ -166,6 +170,7 @@ class BillItemResponse(BaseModel):
     position: int
     name: str
     price_paise: int
+    item_kind: str = "standard"
 
     @field_validator("id", "session_id", mode="before")
     @classmethod
@@ -179,6 +184,7 @@ class SessionResponse(BaseModel):
     id: str
     host_id: str
     title: str
+    category: str = "food"
     currency: str
     subtotal_paise: int
     tax_paise: int
@@ -253,3 +259,101 @@ class ParseReceiptResponse(BaseModel):
     )
     detected_gst_bps: int | None = None
     model_id: str | None = None
+
+
+class ExistingTicketFingerprint(BaseModel):
+    """Fingerprint of an already added travel ticket for duplicate detection."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    image_sha256: str | None = Field(default=None, max_length=128)
+    image_dhash: str | None = Field(default=None, max_length=32)
+    ticket_ref: str | None = Field(default=None, max_length=80)
+    passenger_name: str | None = Field(default=None, max_length=80)
+    fare_paise: StrictInt | None = Field(default=None, ge=0, le=10_000_000)
+
+
+class ParsedTravelPassengerResponse(BaseModel):
+    """Extracted passenger or unnamed bus/metro ticket row."""
+
+    name: str | None = None
+    fare_paise: int
+    seat_or_class: str | None = None
+    booking_status: str = "confirmed"
+    ticket_ref: str | None = None
+
+
+class ParsedTravelTicketResponse(BaseModel):
+    """Extracted Bus / Metro / Train ticket payload."""
+
+    operator_name: str
+    transit_mode: str
+    route_summary: str | None = None
+    ticket_type: str
+    pnr_or_ref: str | None = None
+    journey_date: str | None = None
+    passengers: list[ParsedTravelPassengerResponse]
+    flat_fees_paise: int = 0
+    pg_charges_paise: int = 0
+    gst_paise: int = 0
+    discount_paise: int = 0
+    round_off_paise: int = 0
+    total_paise: int
+    bill_metadata: dict[str, str] = Field(default_factory=dict[str, str])
+
+
+class TravelDuplicateWarningResponse(BaseModel):
+    """Non-blocking duplicate warning emitted during travel ticket parsing."""
+
+    code: str
+    message: str
+    ticket_index: int
+    matched_ref: str | None = None
+
+
+class TicketFingerprintResponse(BaseModel):
+    """Fingerprint metadata for each uploaded ticket document."""
+
+    image_sha256: str | None = None
+    image_dhash: str | None = None
+
+
+class ParseTravelTicketsResponse(BaseModel):
+    """Response payload returned when Bus/Metro/Train ticket OCR completes."""
+
+    tickets: list[ParsedTravelTicketResponse]
+    image_fingerprints: list[TicketFingerprintResponse] = Field(
+        default_factory=list[TicketFingerprintResponse],
+    )
+    duplicate_warnings: list[TravelDuplicateWarningResponse] = Field(
+        default_factory=list[TravelDuplicateWarningResponse],
+    )
+    flags: list[str] = Field(default_factory=list[str])
+    needs_review: bool = True
+    model_id: str | None = None
+
+
+class TicketAssignmentEntry(BaseModel):
+    """Host assignment mapping one bill item to zero or more participants."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: str = Field(..., min_length=1, max_length=64)
+    participant_ids: list[str] = Field(default_factory=list, max_length=30)
+
+
+class UpdateTicketAssignmentsRequest(BaseModel):
+    """Request payload for host-managed travel ticket assignments."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    assignments: list[TicketAssignmentEntry] = Field(..., max_length=200)
+    sync_shared_fees: bool = True
+
+
+class UpdateTicketAssignmentsResponse(BaseModel):
+    """Response payload after updating host-managed travel ticket assignments."""
+
+    session_id: str
+    assigned_item_count: int
+    total_claim_count: int

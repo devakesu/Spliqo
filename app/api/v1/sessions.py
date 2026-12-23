@@ -1,8 +1,10 @@
 """FastAPI router for session management and lifecycle."""
 
+import json
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
+from pydantic import ValidationError
 
 from app.core.config import settings
 from app.core.errors import SpliqoBaseError
@@ -11,13 +13,17 @@ from app.core.security.auth import get_current_user_id
 from app.integrations.gemini import ReceiptUploadPart
 from app.schemas.sessions import (
     CreateDraftSessionRequest,
+    ExistingTicketFingerprint,
     FinalizeSessionRequest,
     FinalizeSessionResponse,
     ParseReceiptResponse,
+    ParseTravelTicketsResponse,
     PatchDraftSessionRequest,
     ResolveUnclaimedRequest,
     SessionResponse,
     UpdateDraftSessionRequest,
+    UpdateTicketAssignmentsRequest,
+    UpdateTicketAssignmentsResponse,
 )
 from app.services import sessions_service
 
@@ -61,6 +67,85 @@ async def parse_receipt_session(
         user_id=user_id,
         documents=documents,
         host_display_name=host_display_name,
+    )
+
+
+def _parse_existing_fingerprints_form(
+    raw: str | None,
+) -> list[ExistingTicketFingerprint]:
+    if not raw or not raw.strip():
+        return []
+    try:
+        decoded: Any = json.loads(raw)
+        if not isinstance(decoded, list) or len(decoded) > 50:  # pyright: ignore[reportUnknownArgumentType]
+            raise ValueError("existing_fingerprints must be a list of at most 50 items.")
+        return [ExistingTicketFingerprint.model_validate(item) for item in decoded]  # pyright: ignore[reportUnknownVariableType]
+    except (json.JSONDecodeError, ValidationError, ValueError) as exc:
+        raise SpliqoBaseError(
+            code="invalid_fingerprints",
+            message="Invalid existing_fingerprints payload.",
+            status_code=400,
+        ) from exc
+
+
+@router.post(
+    "/parse-travel",
+    response_model=ParseTravelTicketsResponse,
+    status_code=status.HTTP_200_OK,
+)
+@limiter.limit(settings.rate_limit_parse)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
+async def parse_travel_tickets(
+    request: Request,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+    file: Annotated[UploadFile | None, File()] = None,
+    files: Annotated[list[UploadFile] | None, File()] = None,
+    existing_fingerprints: Annotated[str | None, Form()] = None,
+) -> ParseTravelTicketsResponse:
+    """Upload and parse Bus / Metro / Train ticket image(s) or PDF with duplicate checks."""
+    _ = request
+    uploads: list[UploadFile] = []
+    if files:
+        uploads.extend(files)
+    elif file is not None:
+        uploads.append(file)
+    if not uploads:
+        raise SpliqoBaseError(
+            code="missing_file",
+            message="At least one ticket image or PDF is required.",
+            status_code=400,
+        )
+
+    documents: list[ReceiptUploadPart] = []
+    for upload in uploads:
+        data = await upload.read()
+        content_type = (
+            (upload.content_type or "image/jpeg").split(";")[0].strip().lower()
+        )
+        documents.append(ReceiptUploadPart(data=data, content_type=content_type))
+
+    parsed_fps = _parse_existing_fingerprints_form(existing_fingerprints)
+    return await sessions_service.parse_travel_tickets(
+        user_id=user_id,
+        documents=documents,
+        existing_fingerprints=parsed_fps,
+    )
+
+
+@router.put(
+    "/{session_id}/assignments",
+    response_model=UpdateTicketAssignmentsResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def update_ticket_assignments(
+    session_id: str,
+    data: UpdateTicketAssignmentsRequest,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+) -> UpdateTicketAssignmentsResponse:
+    """Host action to assign travel tickets and optionally sync shared fee claims."""
+    return await sessions_service.update_ticket_assignments(
+        user_id=user_id,
+        session_id=session_id,
+        data=data,
     )
 
 

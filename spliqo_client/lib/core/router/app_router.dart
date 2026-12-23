@@ -5,6 +5,7 @@ import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/router/session_navigation.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
+import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/activity_screen.dart';
 import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
@@ -17,6 +18,7 @@ import 'package:spliqo/presentation/screens/profile_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
 import 'package:spliqo/presentation/screens/signup_screen.dart';
 import 'package:spliqo/presentation/screens/splash_screen.dart';
+import 'package:spliqo/presentation/screens/travel_transit_screen.dart';
 import 'package:spliqo/presentation/widgets/main_shell_scaffold.dart';
 import 'package:spliqo/state/auth_provider.dart';
 
@@ -244,6 +246,46 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
           return CustomTransitionPage<void>(
             key: state.pageKey,
             child: FoodBillFormScreen(args: args),
+            transitionDuration: disableAnimations
+                ? Duration.zero
+                : const Duration(milliseconds: 260),
+            transitionsBuilder:
+                (context, animation, secondaryAnimation, child) {
+                  if (disableAnimations) {
+                    return child;
+                  }
+                  final curved = CurvedAnimation(
+                    parent: animation,
+                    curve: Curves.easeOutCubic,
+                  );
+                  return FadeTransition(
+                    opacity: curved,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.04),
+                        end: Offset.zero,
+                      ).animate(curved),
+                      child: child,
+                    ),
+                  );
+                },
+          );
+        },
+      ),
+
+      // Travel Transit Split Flow (/travel/transit)
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.travelTransit,
+        pageBuilder: (context, state) {
+          final args = state.extra is TravelTransitRouteArgs
+              ? state.extra! as TravelTransitRouteArgs
+              : const TravelTransitRouteArgs(mode: TravelEntryMode.manual);
+          final disableAnimations =
+              MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+          return CustomTransitionPage<void>(
+            key: state.pageKey,
+            child: TravelTransitScreen(args: args),
             transitionDuration: disableAnimations
                 ? Duration.zero
                 : const Duration(milliseconds: 260),

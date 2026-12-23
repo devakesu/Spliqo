@@ -12,19 +12,27 @@ async def create_invite(
     token_hash: str,
     created_by: str,
     expires_at: datetime,
+    *,
+    target_item_id: str | None = None,
+    target_participant_id: str | None = None,
+    max_uses: int | None = None,
 ) -> dict[str, Any]:
-    """Store hashed session invite token."""
+    """Store hashed session or ticket-slot invite token."""
     row = await conn.fetchrow(
         """
         INSERT INTO public.session_invites (
-          session_id, token_hash, created_by, expires_at
-        ) VALUES ($1, $2, $3, $4)
+          session_id, token_hash, created_by, expires_at,
+          target_item_id, target_participant_id, max_uses
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)
         RETURNING *;
         """,
         session_id,
         token_hash,
         created_by,
         expires_at,
+        target_item_id,
+        target_participant_id,
+        max_uses,
     )
     if not row:
         raise RuntimeError("Failed to create invite.")
@@ -46,6 +54,43 @@ async def get_active_invite(
         token_hash,
     )
     return dict(row) if row else None
+
+
+async def lock_active_invite(
+    conn: asyncpg.Connection,
+    token_hash: str,
+) -> dict[str, Any] | None:
+    """Lock and return a valid, non-expired, non-revoked invite row FOR UPDATE."""
+    row = await conn.fetchrow(
+        """
+        SELECT * FROM public.session_invites
+        WHERE token_hash = $1
+          AND is_revoked = false
+          AND expires_at > now()
+        FOR UPDATE;
+        """,
+        token_hash,
+    )
+    return dict(row) if row else None
+
+
+async def increment_invite_use_count(
+    conn: asyncpg.Connection,
+    invite_id: str,
+) -> None:
+    """Atomically increment invite use_count and revoke once max_uses is reached."""
+    await conn.execute(
+        """
+        UPDATE public.session_invites
+        SET use_count = use_count + 1,
+            is_revoked = CASE
+              WHEN max_uses IS NOT NULL AND use_count + 1 >= max_uses THEN true
+              ELSE is_revoked
+            END
+        WHERE id = $1;
+        """,
+        invite_id,
+    )
 
 
 async def revoke_active_invites(
@@ -71,7 +116,7 @@ async def add_participant(
     user_id: str,
     display_name: str,
 ) -> dict[str, Any]:
-    """Add a new participant to a session."""
+    """Add a new authenticated participant to a session."""
     row = await conn.fetchrow(
         """
         INSERT INTO public.session_participants (
@@ -86,6 +131,77 @@ async def add_participant(
     if not row:
         raise RuntimeError("Failed to add participant.")
     return dict(row)
+
+
+async def add_placeholder_participant(
+    conn: asyncpg.Connection,
+    session_id: str,
+    display_name: str,
+) -> dict[str, Any]:
+    """Add a host-created named placeholder participant (user_id IS NULL)."""
+    # Placeholders are marked selection_completed_at = now() so they never block auto-advance.
+    row = await conn.fetchrow(
+        """
+        INSERT INTO public.session_participants (
+          session_id, user_id, role, display_name, selection_completed_at
+        ) VALUES ($1, NULL, 'participant', $2, now())
+        RETURNING *;
+        """,
+        session_id,
+        display_name,
+    )
+    if not row:
+        raise RuntimeError("Failed to add placeholder participant.")
+    return dict(row)
+
+
+async def claim_placeholder_participant(
+    conn: asyncpg.Connection,
+    session_id: str,
+    placeholder_id: str,
+    user_id: str,
+    display_name: str,
+) -> dict[str, Any] | None:
+    """Upgrade an unlinked placeholder row to an authenticated participant."""
+    row = await conn.fetchrow(
+        """
+        UPDATE public.session_participants
+        SET user_id = $3,
+            display_name = $4,
+            selection_completed_at = NULL
+        WHERE session_id = $1
+          AND id = $2
+          AND user_id IS NULL
+          AND role = 'participant'
+        RETURNING *;
+        """,
+        session_id,
+        placeholder_id,
+        user_id,
+        display_name,
+    )
+    return dict(row) if row else None
+
+
+async def transfer_participant_claims(
+    conn: asyncpg.Connection,
+    session_id: str,
+    from_participant_id: str,
+    to_participant_id: str,
+) -> None:
+    """Copy claims from a placeholder participant to an existing authenticated participant."""
+    await conn.execute(
+        """
+        INSERT INTO public.item_claims (session_id, item_id, participant_id, source)
+        SELECT session_id, item_id, $3, source
+        FROM public.item_claims
+        WHERE session_id = $1 AND participant_id = $2
+        ON CONFLICT (item_id, participant_id) DO NOTHING;
+        """,
+        session_id,
+        from_participant_id,
+        to_participant_id,
+    )
 
 
 async def count_participants(
