@@ -24,12 +24,13 @@ void replaceSessionRoute(
   BuildContext context, {
   required String goRoutePath,
   required WidgetBuilder fallbackBuilder,
+  Object? extra,
 }) {
   final nav = Navigator.of(context)..popUntil((route) => route is! PopupRoute);
 
   final router = GoRouter.maybeOf(context);
   if (router != null) {
-    unawaited(router.pushReplacement(goRoutePath));
+    unawaited(router.pushReplacement(goRoutePath, extra: extra));
   } else {
     unawaited(
       nav.pushReplacement(MaterialPageRoute<void>(builder: fallbackBuilder)),

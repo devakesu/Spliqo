@@ -18,6 +18,7 @@ class ParticipantItemsSheet extends StatefulWidget {
     required this.isFinalized,
     this.summaryTotalPaise,
     this.showSummary = true,
+    this.isTravel = false,
     super.key,
   });
 
@@ -28,6 +29,7 @@ class ParticipantItemsSheet extends StatefulWidget {
   final bool isFinalized;
   final int? summaryTotalPaise;
   final bool showSummary;
+  final bool isTravel;
 
   /// Computes itemized integer-paise shares using `splitExact` and presents the sheet.
   static Future<void> show(
@@ -69,6 +71,7 @@ class ParticipantItemsSheet extends StatefulWidget {
       (sum, entry) => sum + entry.sharePaise,
     );
 
+    final isTravel = session.category == SessionCategory.travelTransit;
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -81,6 +84,7 @@ class ParticipantItemsSheet extends StatefulWidget {
         isFinalized: isFinalized,
         summaryTotalPaise: summaryTotalPaise,
         showSummary: showSummary,
+        isTravel: isTravel,
       ),
     );
   }
@@ -228,7 +232,9 @@ class _ParticipantItemsSheetState extends State<ParticipantItemsSheet> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${items.length} ${items.length == 1 ? "item" : "items"} claimed',
+                            widget.isTravel
+                                ? '${items.where((e) => !e.item.isSharedFee).length} ${items.where((e) => !e.item.isSharedFee).length == 1 ? "ticket" : "tickets"} assigned'
+                                : '${items.length} ${items.length == 1 ? "item" : "items"} claimed',
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: colors.textSecondary,
                               fontWeight: FontWeight.w600,
@@ -264,13 +270,17 @@ class _ParticipantItemsSheetState extends State<ParticipantItemsSheet> {
                     child: Column(
                       children: [
                         Icon(
-                          Icons.restaurant_menu_rounded,
+                          widget.isTravel
+                              ? Icons.confirmation_number_outlined
+                              : Icons.restaurant_menu_rounded,
                           size: 32,
                           color: colors.textMuted,
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         Text(
-                          'No items claimed yet',
+                          widget.isTravel
+                              ? 'No tickets assigned yet'
+                              : 'No items claimed yet',
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: colors.textPrimary,
@@ -278,7 +288,9 @@ class _ParticipantItemsSheetState extends State<ParticipantItemsSheet> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Items claimed by or assigned to this participant will appear here.',
+                          widget.isTravel
+                              ? 'Tickets claimed by or assigned to this traveller will appear here.'
+                              : 'Items claimed by or assigned to this participant will appear here.',
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colors.textSecondary,
@@ -481,7 +493,9 @@ class _ParticipantItemsSheetState extends State<ParticipantItemsSheet> {
                     child: Column(
                       children: [
                         _SummaryLine(
-                          label: 'Items Subtotal',
+                          label: widget.isTravel
+                              ? 'Tickets & Fees Subtotal'
+                              : 'Items Subtotal',
                           amountPaise: itemsSubtotalPaise,
                         ),
                         const SizedBox(height: 6),

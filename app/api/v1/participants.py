@@ -122,6 +122,22 @@ async def join_session(
 
 
 @router.post(
+    "/{session_id}/accept",
+    response_model=ParticipantResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def accept_invitation(
+    session_id: str,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+) -> ParticipantResponse:
+    """Participant action to accept a host-added split invitation."""
+    return await participants_service.accept_invitation(
+        user_id=user_id,
+        session_id=session_id,
+    )
+
+
+@router.post(
     "/{session_id}/leave",
     response_model=LeaveSessionResponse,
     status_code=status.HTTP_200_OK,

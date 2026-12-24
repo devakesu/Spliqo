@@ -153,6 +153,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     if (currentSettlement == null || _isLoading) {
       return;
     }
+    final isTravel = state.session?.category == SessionCategory.travelTransit;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -176,7 +177,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
       setState(() => _isLoading = false);
       final amountPaise = currentSettlement.finalAmountPaise ?? 0;
       final referenceCode = buildPaymentReference(widget.sessionId);
-      // Start pinned Live-Activity payment reminder as soon as user chooses Pay Restaurant.
+      // Start pinned Live-Activity payment reminder as soon as user chooses direct pay.
       if (amountPaise > 0) {
         unawaited(
           ref
@@ -187,9 +188,12 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                   isPayToHost: false,
                   payeeName: state.hostDisplayName,
                   referenceCode: referenceCode,
+                  isTravel: isTravel,
                 ),
                 formattedAmount: CurrencyFormatter.formatPaise(amountPaise),
-                subtitle: 'Enter exact amount in your UPI app at restaurant',
+                subtitle: isTravel
+                    ? 'Enter exact amount in your UPI app for transit provider'
+                    : 'Enter exact amount in your UPI app at restaurant',
               ),
         );
       }
@@ -201,12 +205,15 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
         referenceCode: referenceCode,
         payeeName: state.hostDisplayName,
         onMarkPaid: _markPaid,
+        isTravel: isTravel,
       );
     } on Object catch (e) {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'Could not select restaurant payment: $e';
+          _errorMessage = isTravel
+              ? 'Could not select provider payment: $e'
+              : 'Could not select restaurant payment: $e';
         });
       }
     }
@@ -369,12 +376,15 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     int amountPaise, {
     PayPreference? payPreference,
     bool isPendingConfirmation = false,
+    bool isTravel = false,
   }) async {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final subtitle = isPendingConfirmation
         ? (payPreference == PayPreference.payRestaurant
-              ? 'Confirm they paid the restaurant directly.'
+              ? (isTravel
+                    ? 'Confirm they paid the transit provider directly.'
+                    : 'Confirm they paid the restaurant directly.')
               : 'Confirm this amount arrived in your account.')
         : 'Confirm you received this via cash or offline transfer.';
     final confirmed = await _showActionDialog(
@@ -668,6 +678,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isTravel = session.category == SessionCategory.travelTransit;
     final payoutState = ref.watch(payoutProfileProvider);
     final missingPayout =
         payoutState.profile != null &&
@@ -738,7 +749,11 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          allSettled ? 'All Shares Settled' : 'Bill Finalised',
+                          allSettled
+                              ? 'All Shares Settled'
+                              : (isTravel
+                                    ? 'Split Finalised'
+                                    : 'Bill Finalised'),
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w800,
                             color: allSettled
@@ -900,6 +915,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                 settlement: settlement,
                 isSelf: isSelf,
                 isLoading: _isLoading,
+                isTravel: isTravel,
                 onTap: () => unawaited(
                   ParticipantItemsSheet.show(
                     context,
@@ -917,6 +933,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                   settlement?.finalAmountPaise ?? 0,
                   payPreference: settlement?.payPreference,
                   isPendingConfirmation: true,
+                  isTravel: isTravel,
                 ),
                 onReject: () =>
                     _showRejectDialog(participant.id, participant.displayName),
@@ -924,6 +941,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                   participant.id,
                   participant.displayName,
                   settlement?.finalAmountPaise ?? 0,
+                  isTravel: isTravel,
                 ),
               );
             },
@@ -946,6 +964,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final isTravel = session.category == SessionCategory.travelTransit;
     final currentParticipant = state.currentParticipant;
     final currentSettlement = state.currentSettlement;
     final myFinalAmountPaise = currentSettlement?.finalAmountPaise ?? 0;
@@ -990,7 +1009,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Bill Finalised',
+                      isTravel ? 'Split Finalised' : 'Bill Finalised',
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w800,
                         color: colors.successFg,
@@ -1133,7 +1152,9 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                               const SizedBox(height: 3),
                               Text(
                                 payPref == PayPreference.payRestaurant
-                                    ? 'You marked that you paid the restaurant directly. Any pinned reminder clears automatically once ${state.hostDisplayName} confirms.'
+                                    ? (isTravel
+                                          ? 'You marked that you paid the transit provider directly. Any pinned reminder clears automatically once ${state.hostDisplayName} confirms.'
+                                          : 'You marked that you paid the restaurant directly. Any pinned reminder clears automatically once ${state.hostDisplayName} confirms.')
                                     : 'You marked that you paid ${state.hostDisplayName}. Any pinned reminder clears automatically once confirmed.',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: colors.textPrimary,
@@ -1206,31 +1227,35 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                   ),
                   const SizedBox(height: AppSpacing.sm + 2),
 
-                  if (state.session?.category !=
-                      SessionCategory.travelTransit) ...[
-                    // Primary Option 2: Pay Directly to Restaurant
-                    ElevatedButton.icon(
-                      onPressed: _isLoading
-                          ? null
-                          : () => _startPayRestaurant(state),
-                      style: ElevatedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                        backgroundColor: colors.infoFg,
-                        foregroundColor: AppColors.white,
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: AppRadius.roundedLg,
-                        ),
-                      ),
-                      icon: const Icon(Icons.restaurant_rounded, size: 20),
-                      label: const Text(
-                        'Pay Directly to Restaurant',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
-                        ),
+                  // Primary Option 2: Pay Directly to Provider (Travel) / Restaurant (Food)
+                  ElevatedButton.icon(
+                    onPressed: _isLoading
+                        ? null
+                        : () => _startPayRestaurant(state),
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                      backgroundColor: colors.infoFg,
+                      foregroundColor: AppColors.white,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: AppRadius.roundedLg,
                       ),
                     ),
-                  ],
+                    icon: Icon(
+                      isTravel
+                          ? Icons.directions_transit_rounded
+                          : Icons.restaurant_rounded,
+                      size: 20,
+                    ),
+                    label: Text(
+                      isTravel
+                          ? 'Pay Directly to Provider'
+                          : 'Pay Directly to Restaurant',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
 
                   if (payPref != PayPreference.payLater) ...[
                     const SizedBox(height: AppSpacing.md),
@@ -1290,7 +1315,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
         // or payment statuses; Host is explicitly badged Paid Restaurant.
         _SectionTitle(
           icon: Icons.groups_rounded,
-          title: 'Table Participants',
+          title: isTravel ? 'Trip Travellers' : 'Table Participants',
           trailing: '${state.participants.length} people',
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -1303,6 +1328,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
               return _GuestParticipantRow(
                 participant: participant,
                 isSelf: isSelf,
+                isTravel: isTravel,
                 ownSettlement: isSelf ? currentSettlement : null,
                 onTap: () => unawaited(
                   ParticipantItemsSheet.show(
@@ -1445,12 +1471,14 @@ class _HostParticipantCard extends StatelessWidget {
     required this.onConfirmPaid,
     required this.onReject,
     required this.onMarkOfflinePaid,
+    this.isTravel = false,
   });
 
   final ParticipantModel participant;
   final SettlementModel? settlement;
   final bool isSelf;
   final bool isLoading;
+  final bool isTravel;
   final VoidCallback onTap;
   final VoidCallback onConfirmPaid;
   final VoidCallback onReject;
@@ -1468,14 +1496,15 @@ class _HostParticipantCard extends StatelessWidget {
     final amountPaise = settlement?.finalAmountPaise ?? 0;
 
     final String methodLabel;
+    final directPaidLabel = isTravel ? 'Paid Provider' : 'Paid Restaurant';
     if (isHostRow) {
-      methodLabel = 'Paid Restaurant';
+      methodLabel = directPaidLabel;
     } else {
       switch (payPref) {
         case PayPreference.payToHost:
           methodLabel = 'Pay to Host';
         case PayPreference.payRestaurant:
-          methodLabel = 'Paid Restaurant';
+          methodLabel = directPaidLabel;
         case PayPreference.payLater:
           methodLabel = 'Pay Later';
         case PayPreference.undecided:
@@ -1592,7 +1621,7 @@ class _HostParticipantCard extends StatelessWidget {
                             ),
                             _StatusBadge(
                               label: isPaid
-                                  ? (isHostRow ? 'Paid Restaurant' : 'Paid')
+                                  ? (isHostRow ? directPaidLabel : 'Paid')
                                   : isPending
                                   ? 'Pending Confirmation'
                                   : payPref == PayPreference.payLater
@@ -1684,7 +1713,9 @@ class _HostParticipantCard extends StatelessWidget {
                 AppSpacing.xs + 2,
               ),
               child: Text(
-                'Claimed direct restaurant payment',
+                isTravel
+                    ? 'Claimed direct provider payment'
+                    : 'Claimed direct restaurant payment',
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: colors.infoFg,
                   fontWeight: FontWeight.w700,
@@ -1741,12 +1772,14 @@ class _GuestParticipantRow extends StatelessWidget {
     required this.isSelf,
     required this.onTap,
     this.ownSettlement,
+    this.isTravel = false,
   });
 
   final ParticipantModel participant;
   final bool isSelf;
   final VoidCallback onTap;
   final SettlementModel? ownSettlement;
+  final bool isTravel;
 
   @override
   Widget build(BuildContext context) {
@@ -1757,7 +1790,7 @@ class _GuestParticipantRow extends StatelessWidget {
     Widget? trailingBadge;
     if (isHostRow) {
       trailingBadge = _StatusBadge(
-        label: 'Paid Restaurant',
+        label: isTravel ? 'Paid Provider' : 'Paid Restaurant',
         bgColor: colors.successSoftBg,
         fgColor: colors.successFg,
       );
@@ -1789,7 +1822,9 @@ class _GuestParticipantRow extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: 'View items claimed by ${participant.displayName}',
+      label: isTravel
+          ? 'View tickets assigned to ${participant.displayName}'
+          : 'View items claimed by ${participant.displayName}',
       child: Material(
         color: colors.surface,
         shape: RoundedRectangleBorder(

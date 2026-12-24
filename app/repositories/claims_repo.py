@@ -52,20 +52,55 @@ async def replace_item_claims_host(
     item_id: str,
     participant_ids: list[str],
 ) -> None:
-    """Replace all claims on one session-scoped item with host_assigned claims."""
-    await conn.execute(
+    """Reconcile claims on one item, preserving existing 'self' claim sources."""
+    target_ids = list(dict.fromkeys(participant_ids))
+    target_set = set(target_ids)
+
+    existing_rows = await conn.fetch(
         """
-        DELETE FROM public.item_claims
+        SELECT participant_id
+        FROM public.item_claims
         WHERE session_id = $1 AND item_id = $2;
         """,
         session_id,
         item_id,
     )
-    seen: set[str] = set()
-    for pid in participant_ids:
-        if pid in seen:
+    existing_ids = {str(r["participant_id"]) for r in existing_rows}
+
+    removed_ids = [pid for pid in existing_ids if pid not in target_set]
+    if removed_ids:
+        # SECURITY: authenticated has zero UPDATE grant on item_claims; only the
+        # authorized Backend host-assignment path promotes removed 'self' rows
+        # before deleting them so trg_guard_item_claim() allows replacing locked
+        # claims (e.g. reviewing state or participant pressed Confirm Ticket).
+        await conn.execute(
+            """
+            UPDATE public.item_claims
+            SET source = 'host_assigned'
+            WHERE session_id = $1
+              AND item_id = $2
+              AND source = 'self'
+              AND participant_id = ANY($3::uuid[]);
+            """,
+            session_id,
+            item_id,
+            removed_ids,
+        )
+        await conn.execute(
+            """
+            DELETE FROM public.item_claims
+            WHERE session_id = $1
+              AND item_id = $2
+              AND participant_id = ANY($3::uuid[]);
+            """,
+            session_id,
+            item_id,
+            removed_ids,
+        )
+
+    for pid in target_ids:
+        if pid in existing_ids:
             continue
-        seen.add(pid)
         await conn.execute(
             """
             INSERT INTO public.item_claims (

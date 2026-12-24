@@ -26,7 +26,7 @@ class SessionRepository {
       'id, session_id, position, name, price_paise, item_kind';
 
   static const String _participantColumns =
-      'id, session_id, user_id, role, display_name, selection_completed_at, joined_at';
+      'id, session_id, user_id, role, display_name, selection_completed_at, accepted_at, joined_at';
 
   static const String _claimColumns =
       'id, session_id, item_id, participant_id, source, created_at';
@@ -225,6 +225,12 @@ class SessionRepository {
     return ParticipantModel.fromJson(response);
   }
 
+  /// Participant confirms and accepts a host-added split invitation.
+  Future<ParticipantModel> acceptSessionInvitation(String sessionId) async {
+    final response = await _apiClient.post('/sessions/$sessionId/accept');
+    return ParticipantModel.fromJson(response);
+  }
+
   /// Non-host participant leaves an active session and releases their claims.
   Future<void> leaveSession(String sessionId) async {
     await _apiClient.post('/sessions/$sessionId/leave');
@@ -402,13 +408,17 @@ class SessionRepository {
       final sessionIds = sessions.map((s) => s.id).toList();
       final participantRows = await _supabaseClient
           .from('session_participants')
-          .select('id, session_id, user_id, role, selection_completed_at')
+          .select(
+            'id, session_id, user_id, role, display_name, selection_completed_at, accepted_at',
+          )
           .inFilter('session_id', sessionIds);
 
       final totalBySession = <String, int>{};
       final completedBySession = <String, int>{};
       final myRoleBySession = <String, ParticipantRole>{};
       final myDoneBySession = <String, bool>{};
+      final myAcceptedBySession = <String, bool>{};
+      final hostNameBySession = <String, String>{};
       final myParticipantIdBySession = <String, String>{};
       final nonHostParticipantIdsBySession = <String, List<String>>{};
 
@@ -424,12 +434,19 @@ class SessionRepository {
         if (done) {
           completedBySession[sid] = (completedBySession[sid] ?? 0) + 1;
         }
-        if (role != ParticipantRole.host) {
+        if (role == ParticipantRole.host) {
+          final rawName = row['display_name'] as String?;
+          if (rawName != null && rawName.trim().isNotEmpty) {
+            hostNameBySession[sid] = rawName.trim();
+          }
+        } else {
           (nonHostParticipantIdsBySession[sid] ??= <String>[]).add(pid);
         }
         if (row['user_id'] == userId) {
           myRoleBySession[sid] = role;
           myDoneBySession[sid] = done;
+          myAcceptedBySession[sid] =
+              role == ParticipantRole.host || row['accepted_at'] != null;
           myParticipantIdBySession[sid] = pid;
         }
       }
@@ -441,11 +458,13 @@ class SessionRepository {
           .map((s) => s.id)
           .toList();
       final settlementByParticipantId =
-          <String, ({PayPreference pref, PayStatus status})>{};
+          <String, ({PayPreference pref, PayStatus status, int? amount})>{};
       if (finalizedIds.isNotEmpty) {
         final settlementRows = await _supabaseClient
             .from('participant_settlements')
-            .select('participant_id, session_id, pay_preference, pay_status')
+            .select(
+              'participant_id, session_id, final_amount_paise, pay_preference, pay_status',
+            )
             .inFilter('session_id', finalizedIds);
 
         for (final raw in settlementRows as List<dynamic>) {
@@ -458,7 +477,54 @@ class SessionRepository {
             status: PayStatus.fromString(
               row['pay_status'] as String? ?? 'unpaid',
             ),
+            amount: row['final_amount_paise'] as int?,
           );
+        }
+      }
+
+      // Fetch assigned ticket names for unaccepted Travel invitations so the
+      // Home card and confirmation sheet show the assigned ticket immediately.
+      final pendingTravelIds = <String>[
+        for (final s in sessions)
+          if (s.category == SessionCategory.travelTransit &&
+              (myRoleBySession[s.id] ?? ParticipantRole.participant) !=
+                  ParticipantRole.host &&
+              !(myAcceptedBySession[s.id] ?? true))
+            s.id,
+      ];
+      final assignedTicketNamesBySession = <String, List<String>>{};
+      if (pendingTravelIds.isNotEmpty) {
+        final myPendingPids = <String>[
+          for (final sid in pendingTravelIds)
+            if (myParticipantIdBySession[sid] != null)
+              myParticipantIdBySession[sid]!,
+        ];
+        if (myPendingPids.isNotEmpty) {
+          final previewResults = await Future.wait<dynamic>([
+            _supabaseClient
+                .from('item_claims')
+                .select('session_id, item_id, participant_id')
+                .inFilter('session_id', pendingTravelIds)
+                .inFilter('participant_id', myPendingPids),
+            _supabaseClient
+                .from('bill_items')
+                .select('id, session_id, name, item_kind')
+                .inFilter('session_id', pendingTravelIds)
+                .eq('item_kind', 'ticket'),
+          ]);
+          final itemNameById = <String, String>{};
+          for (final raw in previewResults[1] as List<dynamic>) {
+            final row = raw as Map<String, dynamic>;
+            itemNameById[row['id'] as String] = row['name'] as String;
+          }
+          for (final raw in previewResults[0] as List<dynamic>) {
+            final row = raw as Map<String, dynamic>;
+            final sid = row['session_id'] as String;
+            final name = itemNameById[row['item_id'] as String];
+            if (name != null) {
+              (assignedTicketNamesBySession[sid] ??= <String>[]).add(name);
+            }
+          }
         }
       }
 
@@ -516,6 +582,11 @@ class SessionRepository {
             myPayStatus: myStatus,
             unsettledCount: unsettledCount,
             pendingConfirmationCount: pendingConfirmationCount,
+            myAccepted: isHost || (myAcceptedBySession[s.id] ?? true),
+            hostDisplayName: hostNameBySession[s.id],
+            myAssignedItemNames:
+                assignedTicketNamesBySession[s.id] ?? const <String>[],
+            myFinalAmountPaise: mySettlement?.amount,
           ),
         );
       }
@@ -536,7 +607,14 @@ class SessionRepository {
           .from('sessions')
           .select(_sessionColumns)
           .eq('id', sessionId)
-          .single();
+          .maybeSingle();
+
+      if (sessionRow == null) {
+        throw const Failure(
+          code: 'session_not_found',
+          message: 'This split was deleted by the host.',
+        );
+      }
 
       final itemsRows = await _supabaseClient
           .from('bill_items')
@@ -547,6 +625,8 @@ class SessionRepository {
       final fullData = Map<String, dynamic>.from(sessionRow);
       fullData['items'] = itemsRows;
       return SessionModel.fromJson(fullData);
+    } on Failure {
+      rethrow;
     } catch (e) {
       throw Failure(
         code: 'session_fetch_failed',

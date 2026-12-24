@@ -9,12 +9,13 @@ BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgtap;
 
-SELECT plan(15);
+SELECT plan(21);
 
 -- 1. Columns exist
 SELECT has_column('public', 'sessions', 'category', 'Column sessions.category exists');
 SELECT has_column('public', 'bill_items', 'item_kind', 'Column bill_items.item_kind exists');
 SELECT has_column('public', 'session_participants', 'phone_number_bidx', 'Column session_participants.phone_number_bidx exists');
+SELECT has_column('public', 'session_participants', 'accepted_at', 'Column session_participants.accepted_at exists');
 SELECT has_column('public', 'session_invites', 'target_item_id', 'Column session_invites.target_item_id exists');
 SELECT has_column('public', 'session_invites', 'target_participant_id', 'Column session_invites.target_participant_id exists');
 SELECT has_column('public', 'session_invites', 'max_uses', 'Column session_invites.max_uses exists');
@@ -171,6 +172,53 @@ SELECT lives_ok(
     );
   $$,
   'Direct-path self claim on ticket item succeeds for active open host'
+);
+
+-- 6. accepted_at column grant allows authenticated SELECT; phone_number_bidx remains denied
+SELECT lives_ok(
+  $$ SELECT accepted_at FROM public.session_participants WHERE session_id = '20000000-0000-0000-0000-000000000001'; $$,
+  'authenticated role can SELECT session_participants.accepted_at'
+);
+
+SELECT throws_ok(
+  $$ SELECT phone_number_bidx FROM public.session_participants WHERE session_id = '20000000-0000-0000-0000-000000000001'; $$,
+  '42501',
+  NULL,
+  'authenticated role cannot SELECT Backend-only session_participants.phone_number_bidx'
+);
+
+-- 7. Strict category isolation triggers (P0010 & P0011)
+RESET role;
+
+SELECT throws_ok(
+  $$
+    UPDATE public.sessions
+    SET category = 'food'
+    WHERE id = '20000000-0000-0000-0000-000000000001';
+  $$,
+  'P0010',
+  NULL,
+  'Changing sessions.category after creation is rejected'
+);
+
+SELECT throws_ok(
+  $$
+    INSERT INTO public.bill_items (session_id, position, name, price_paise, item_kind)
+    VALUES ('20000000-0000-0000-0000-000000000002', 5, 'Bad Ticket In Food', 5000, 'ticket');
+  $$,
+  'P0011',
+  NULL,
+  'Inserting ticket item into food session is rejected'
+);
+
+SELECT throws_ok(
+  $$
+    INSERT INTO public.bill_items (session_id, position, name, price_paise, item_kind)
+    VALUES ('20000000-0000-0000-0000-000000000001', 5, 'Bad Standard In Travel', 5000, 'standard');
+  $$,
+  'P0011',
+  NULL,
+  'Inserting standard item into travel_transit session is rejected'
 );
 
 SELECT * FROM finish();

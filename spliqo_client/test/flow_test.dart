@@ -310,6 +310,21 @@ class FakeSessionRepository implements SessionRepository {
     );
   }
 
+  bool acceptedInvitation = false;
+
+  @override
+  Future<ParticipantModel> acceptSessionInvitation(String sessionId) async {
+    acceptedInvitation = true;
+    return ParticipantModel(
+      id: 'part-accepted',
+      sessionId: sessionId,
+      userId: 'user-joined',
+      role: ParticipantRole.participant,
+      displayName: 'Guest',
+      acceptedAt: DateTime.now().toUtc(),
+    );
+  }
+
   @override
   Future<void> leaveSession(String sessionId) async {
     leftSession = true;

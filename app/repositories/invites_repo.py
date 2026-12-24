@@ -115,22 +115,64 @@ async def add_participant(
     session_id: str,
     user_id: str,
     display_name: str,
+    *,
+    accepted: bool = True,
 ) -> dict[str, Any]:
     """Add a new authenticated participant to a session."""
     row = await conn.fetchrow(
         """
         INSERT INTO public.session_participants (
-          session_id, user_id, role, display_name
-        ) VALUES ($1, $2, 'participant', $3)
+          session_id, user_id, role, display_name, accepted_at
+        ) VALUES ($1, $2, 'participant', $3, CASE WHEN $4 THEN now() ELSE NULL END)
         RETURNING *;
         """,
         session_id,
         user_id,
         display_name,
+        accepted,
     )
     if not row:
         raise RuntimeError("Failed to add participant.")
     return dict(row)
+
+
+async def accept_participant_invitation(
+    conn: asyncpg.Connection,
+    session_id: str,
+    user_id: str,
+) -> dict[str, Any] | None:
+    """Idempotently mark an invited participant as having accepted the split."""
+    row = await conn.fetchrow(
+        """
+        UPDATE public.session_participants
+        SET accepted_at = COALESCE(accepted_at, now())
+        WHERE session_id = $1 AND user_id = $2
+        RETURNING *;
+        """,
+        session_id,
+        user_id,
+    )
+    return dict(row) if row else None
+
+
+async def get_placeholder_by_phone_bidx(
+    conn: asyncpg.Connection,
+    session_id: str,
+    phone_number_bidx: str,
+) -> dict[str, Any] | None:
+    """Return an existing placeholder row for the given session and phone blind index."""
+    row = await conn.fetchrow(
+        """
+        SELECT * FROM public.session_participants
+        WHERE session_id = $1
+          AND user_id IS NULL
+          AND phone_number_bidx = $2
+        LIMIT 1;
+        """,
+        session_id,
+        phone_number_bidx,
+    )
+    return dict(row) if row else None
 
 
 async def add_placeholder_participant(
@@ -147,15 +189,24 @@ async def add_placeholder_participant(
         INSERT INTO public.session_participants (
           session_id, user_id, role, display_name, selection_completed_at, phone_number_bidx
         ) VALUES ($1, NULL, 'participant', $2, now(), $3)
+        ON CONFLICT (session_id, phone_number_bidx)
+          WHERE user_id IS NULL AND phone_number_bidx IS NOT NULL
+        DO NOTHING
         RETURNING *;
         """,
         session_id,
         display_name,
         phone_number_bidx,
     )
-    if not row:
-        raise RuntimeError("Failed to add placeholder participant.")
-    return dict(row)
+    if row:
+        return dict(row)
+    if phone_number_bidx is not None:
+        existing = await get_placeholder_by_phone_bidx(
+            conn, session_id, phone_number_bidx,
+        )
+        if existing is not None:
+            return existing
+    raise RuntimeError("Failed to add placeholder participant.")
 
 
 async def claim_placeholders_by_phone_bidx(
@@ -201,7 +252,8 @@ async def claim_placeholder_participant(
         UPDATE public.session_participants
         SET user_id = $3,
             display_name = $4,
-            selection_completed_at = NULL
+            selection_completed_at = NULL,
+            accepted_at = COALESCE(accepted_at, now())
         WHERE session_id = $1
           AND id = $2
           AND user_id IS NULL

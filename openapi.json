@@ -1230,6 +1230,65 @@
         }
       }
     },
+    "/v1/sessions/{session_id}/accept": {
+      "post": {
+        "tags": [
+          "Participants"
+        ],
+        "summary": "Accept Invitation",
+        "description": "Participant action to accept a host-added split invitation.",
+        "operationId": "accept_invitation_v1_sessions__session_id__accept_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParticipantResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/sessions/{session_id}/leave": {
       "post": {
         "tags": [
@@ -3054,6 +3113,65 @@
         }
       }
     },
+    "/api/v1/sessions/{session_id}/accept": {
+      "post": {
+        "tags": [
+          "Participants"
+        ],
+        "summary": "Accept Invitation",
+        "description": "Participant action to accept a host-added split invitation.",
+        "operationId": "accept_invitation_api_v1_sessions__session_id__accept_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParticipantResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sessions/{session_id}/leave": {
       "post": {
         "tags": [
@@ -4797,10 +4915,26 @@
             ],
             "title": "Selection Completed At"
           },
+          "accepted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted At"
+          },
           "is_placeholder": {
             "type": "boolean",
             "title": "Is Placeholder",
             "default": false
+          },
+          "session_category": {
+            "type": "string",
+            "title": "Session Category",
+            "default": "food"
           }
         },
         "type": "object",

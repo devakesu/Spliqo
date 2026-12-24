@@ -10,8 +10,10 @@ import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/domain/allocation/allocation.dart';
 import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
+import 'package:spliqo/presentation/screens/travel_transit_screen.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
 import 'package:spliqo/presentation/widgets/participant_items_sheet.dart';
 import 'package:spliqo/presentation/widgets/resolve_unclaimed_sheet.dart';
@@ -44,6 +46,9 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
   Future<void> _confirmReopenRoom() async {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
+    final isTravel =
+        ref.read(sessionRoomProvider(widget.sessionId)).session?.category ==
+        SessionCategory.travelTransit;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -100,7 +105,9 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
           ],
         ),
         content: Text(
-          'Reopening the room moves the session back to active selection and allows participants to modify their item claims (STANDARDS.md §3.3).',
+          isTravel
+              ? 'Reopening the trip moves the session back to active selection and allows travellers to modify their ticket assignments (STANDARDS.md §3.3).'
+              : 'Reopening the room moves the session back to active selection and allows participants to modify their item claims (STANDARDS.md §3.3).',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: colors.textSecondary,
             height: 1.4,
@@ -152,12 +159,28 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
             .refresh();
         ref.invalidate(activeSessionsProvider);
         if (mounted) {
-          replaceSessionRoute(
-            context,
-            goRoutePath: AppRoutes.room(widget.sessionId),
-            fallbackBuilder: (_) =>
-                ActiveRoomScreen(sessionId: widget.sessionId),
-          );
+          final refreshed = ref
+              .read(sessionRoomProvider(widget.sessionId))
+              .session;
+          if (refreshed?.category == SessionCategory.travelTransit) {
+            final args = TravelTransitRouteArgs(
+              mode: TravelEntryMode.manual,
+              initialSession: refreshed,
+            );
+            replaceSessionRoute(
+              context,
+              goRoutePath: AppRoutes.travelTransit,
+              extra: args,
+              fallbackBuilder: (_) => TravelTransitScreen(args: args),
+            );
+          } else {
+            replaceSessionRoute(
+              context,
+              goRoutePath: AppRoutes.room(widget.sessionId),
+              fallbackBuilder: (_) =>
+                  ActiveRoomScreen(sessionId: widget.sessionId),
+            );
+          }
         }
       } on Object catch (e) {
         if (mounted) {
@@ -173,8 +196,9 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
   Future<void> _openResolveModal(
     List<BillItemModel> unclaimedItems,
     List<ParticipantModel> participants,
-    String? currentParticipantId,
-  ) async {
+    String? currentParticipantId, {
+    required bool isTravel,
+  }) async {
     String? resolutionMessage;
     final result = await showModalBottomSheet<bool>(
       context: context,
@@ -185,6 +209,7 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
           unclaimedItems: unclaimedItems,
           participants: participants,
           currentParticipantId: currentParticipantId,
+          isTravel: isTravel,
           onResolve: ({required action, targetParticipantId, itemIds}) async {
             final repo = ref.read(sessionRepositoryProvider);
             await repo.resolveUnclaimed(
@@ -200,10 +225,12 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                 .refresh();
 
             final count = itemIds?.length ?? unclaimedItems.length;
-            final unit = count == 1 ? 'item' : 'items';
+            final unit = isTravel
+                ? (count == 1 ? 'ticket' : 'tickets')
+                : (count == 1 ? 'item' : 'items');
             resolutionMessage = switch (action) {
               'split_all' =>
-                'Split $count $unit equally among all participants.',
+                'Split $count $unit equally among all ${isTravel ? "travellers" : "participants"}.',
               'host_absorb' => 'Assigned $count $unit to host.',
               'assign_to_participant' => () {
                 final target = participants
@@ -331,6 +358,8 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
       );
     }
 
+    final isTravel = session.category == SessionCategory.travelTransit;
+
     // Partition claimed vs unclaimed items (integer paise only).
     final claimedItemIds = state.claims.map((c) => c.itemId).toSet();
     final unclaimedItems = session.items
@@ -344,8 +373,14 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
     final allocatedSubtotalPaise =
         session.subtotalPaise - unclaimedSubtotalPaise;
     final adjustmentsPaise = session.totalPaise - session.subtotalPaise;
-    final itemCount = session.items.length;
-    final claimedCount = itemCount - unclaimedItems.length;
+    final countableItems = isTravel
+        ? session.items.where((i) => !i.isSharedFee).toList()
+        : session.items;
+    final countableUnclaimed = countableItems
+        .where((i) => !claimedItemIds.contains(i.id))
+        .length;
+    final itemCount = countableItems.length;
+    final claimedCount = itemCount - countableUnclaimed;
     final progress = itemCount > 0 ? claimedCount / itemCount : 0.0;
 
     final itemsPaiseByParticipant = _computeParticipantItemsPaise(
@@ -480,7 +515,9 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                'Total Bill ${CurrencyFormatter.formatPaise(session.totalPaise)}',
+                                isTravel
+                                    ? 'Total Trip ${CurrencyFormatter.formatPaise(session.totalPaise)}'
+                                    : 'Total Bill ${CurrencyFormatter.formatPaise(session.totalPaise)}',
                                 textAlign: TextAlign.end,
                                 style: theme.textTheme.labelMedium?.copyWith(
                                   fontWeight: FontWeight.w800,
@@ -500,7 +537,9 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              '$claimedCount/$itemCount items allocated',
+                              isTravel
+                                  ? '$claimedCount/$itemCount tickets assigned'
+                                  : '$claimedCount/$itemCount items allocated',
                               style: theme.textTheme.labelSmall?.copyWith(
                                 fontWeight: FontWeight.w700,
                                 color: hasUnclaimed
@@ -607,7 +646,9 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                             const SizedBox(width: AppSpacing.sm + 2),
                             Expanded(
                               child: Text(
-                                'Unresolved Items (${unclaimedItems.length})',
+                                isTravel
+                                    ? 'Unassigned Tickets (${unclaimedItems.length})'
+                                    : 'Unresolved Items (${unclaimedItems.length})',
                                 style: theme.textTheme.titleSmall?.copyWith(
                                   fontWeight: FontWeight.w800,
                                   color: colors.warningFg,
@@ -618,7 +659,9 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                         ),
                         const SizedBox(height: AppSpacing.xs + 2),
                         Text(
-                          'You cannot finalise the bill until all items are allocated. Choose how to distribute ${CurrencyFormatter.formatPaise(unclaimedSubtotalPaise)}.',
+                          isTravel
+                              ? 'You cannot finalise the trip until all tickets are assigned. Choose how to distribute ${CurrencyFormatter.formatPaise(unclaimedSubtotalPaise)}.'
+                              : 'You cannot finalise the bill until all items are allocated. Choose how to distribute ${CurrencyFormatter.formatPaise(unclaimedSubtotalPaise)}.',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colors.textPrimary,
                             height: 1.4,
@@ -630,14 +673,17 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                             unclaimedItems,
                             state.participants,
                             state.currentParticipantId,
+                            isTravel: isTravel,
                           ),
                           icon: const Icon(
                             Icons.auto_fix_high_rounded,
                             size: 19,
                           ),
-                          label: const Text(
-                            'Resolve Unclaimed Items',
-                            style: TextStyle(fontWeight: FontWeight.w800),
+                          label: Text(
+                            isTravel
+                                ? 'Resolve Unassigned Tickets'
+                                : 'Resolve Unclaimed Items',
+                            style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
                           style: ElevatedButton.styleFrom(
                             minimumSize: const Size.fromHeight(48),
@@ -657,8 +703,11 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                 // 3. Participant Allocation Preview
                 _SectionHeader(
                   icon: Icons.groups_rounded,
-                  title: 'Participant Allocation Preview',
-                  trailing: '${state.participants.length} people',
+                  title: isTravel
+                      ? 'Traveller Allocation Preview'
+                      : 'Participant Allocation Preview',
+                  trailing:
+                      '${state.participants.length} ${isTravel ? "travellers" : "people"}',
                   iconBg: colors.primarySoftBg,
                   iconFg: colors.primaryFg,
                   iconBorder: colors.primaryBorder,
@@ -673,11 +722,13 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                           participant.id == state.currentParticipantId;
                       final claimedCount = session.items
                           .where(
-                            (item) => state.claims.any(
-                              (c) =>
-                                  c.itemId == item.id &&
-                                  c.participantId == participant.id,
-                            ),
+                            (item) =>
+                                (!isTravel || !item.isSharedFee) &&
+                                state.claims.any(
+                                  (c) =>
+                                      c.itemId == item.id &&
+                                      c.participantId == participant.id,
+                                ),
                           )
                           .length;
                       final estSharePaise = _estimateFor(
@@ -689,6 +740,7 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                         isYou: isYou,
                         claimedCount: claimedCount,
                         estimatedSharePaise: estSharePaise,
+                        isTravel: isTravel,
                         onTap: () => _openParticipantItemsSheet(
                           participant: participant,
                           isYou: isYou,
@@ -703,10 +755,10 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
 
                 const SizedBox(height: AppSpacing.lg),
 
-                // 4. Bill Reconciliation Card
+                // 4. Bill Reconciliation / Trip Summary Card
                 _SectionHeader(
                   icon: Icons.receipt_long_rounded,
-                  title: 'Bill Reconciliation',
+                  title: isTravel ? 'Trip Summary' : 'Bill Reconciliation',
                   iconBg: colors.infoSoftBg,
                   iconFg: colors.infoFg,
                   iconBorder: colors.infoBorder,
@@ -820,7 +872,9 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                             const SizedBox(width: 6),
                             Flexible(
                               child: Text(
-                                'Resolve ${unclaimedItems.length} unclaimed ${unclaimedItems.length == 1 ? "item" : "items"} to enable finalisation',
+                                isTravel
+                                    ? 'Assign ${unclaimedItems.length} remaining ${unclaimedItems.length == 1 ? "ticket" : "tickets"} to enable finalisation'
+                                    : 'Resolve ${unclaimedItems.length} unclaimed ${unclaimedItems.length == 1 ? "item" : "items"} to enable finalisation',
                                 textAlign: TextAlign.center,
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: colors.warningFg,
@@ -842,9 +896,11 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                         ),
                       ),
                       icon: const Icon(Icons.verified_rounded, size: 20),
-                      label: const Text(
-                        'Finalise Bill & Generate Shares',
-                        style: TextStyle(
+                      label: Text(
+                        isTravel
+                            ? 'Finalise Trip & Generate Shares'
+                            : 'Finalise Bill & Generate Shares',
+                        style: const TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 15,
                         ),
@@ -1036,6 +1092,7 @@ class _ParticipantPreviewCard extends StatelessWidget {
     required this.claimedCount,
     required this.estimatedSharePaise,
     required this.onTap,
+    this.isTravel = false,
   });
 
   final ParticipantModel participant;
@@ -1043,6 +1100,7 @@ class _ParticipantPreviewCard extends StatelessWidget {
   final int claimedCount;
   final int estimatedSharePaise;
   final VoidCallback onTap;
+  final bool isTravel;
 
   @override
   Widget build(BuildContext context) {
@@ -1053,8 +1111,9 @@ class _ParticipantPreviewCard extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label:
-          'View items claimed by ${participant.displayName}, $claimedCount items',
+      label: isTravel
+          ? 'View tickets assigned to ${participant.displayName}, $claimedCount tickets'
+          : 'View items claimed by ${participant.displayName}, $claimedCount items',
       child: Material(
         color: colors.surface,
         shape: RoundedRectangleBorder(
@@ -1125,7 +1184,9 @@ class _ParticipantPreviewCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '$claimedCount ${claimedCount == 1 ? "item" : "items"} claimed · Est. ${CurrencyFormatter.formatPaise(estimatedSharePaise)}',
+                        isTravel
+                            ? '$claimedCount ${claimedCount == 1 ? "ticket" : "tickets"} assigned · Est. ${CurrencyFormatter.formatPaise(estimatedSharePaise)}'
+                            : '$claimedCount ${claimedCount == 1 ? "item" : "items"} claimed · Est. ${CurrencyFormatter.formatPaise(estimatedSharePaise)}',
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: colors.textSecondary,
                           fontFeatures: const [FontFeature.tabularFigures()],

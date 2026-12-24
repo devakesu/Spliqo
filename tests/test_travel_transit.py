@@ -246,6 +246,10 @@ async def test_create_placeholders_returns_null_user_id() -> None:
             new=AsyncMock(return_value=None),
         ),
         patch(
+            "app.repositories.invites_repo.get_placeholder_by_phone_bidx",
+            new=AsyncMock(return_value=None),
+        ),
+        patch(
             "app.repositories.invites_repo.add_placeholder_participant",
             new=add_placeholder_mock,
         ),
@@ -274,6 +278,85 @@ async def test_create_placeholders_returns_null_user_id() -> None:
 
 
 @pytest.mark.asyncio
+async def test_create_placeholders_skips_existing_and_adds_new_in_same_batch() -> None:
+    conn = _make_conn()
+    session_row = {
+        "id": SESSION_ID,
+        "host_id": HOST_ID,
+        "status": "active",
+        "category": "travel_transit",
+    }
+    existing_placeholder = {
+        "id": PLACEHOLDER_ID,
+        "session_id": SESSION_ID,
+        "user_id": None,
+        "role": "participant",
+        "display_name": "Karthik R",
+        "selection_completed_at": None,
+    }
+    new_placeholder_id = "60000000-0000-0000-0000-000000000099"
+    new_placeholder = {
+        "id": new_placeholder_id,
+        "session_id": SESSION_ID,
+        "user_id": None,
+        "role": "participant",
+        "display_name": "Meera S",
+        "selection_completed_at": None,
+    }
+    get_placeholder_mock = AsyncMock(side_effect=[existing_placeholder, None])
+    add_placeholder_mock = AsyncMock(return_value=new_placeholder)
+    audit_mock = AsyncMock()
+
+    with (
+        patch("app.services.participants_service.get_db_connection", _mock_db_conn(conn)),
+        patch(
+            "app.repositories.sessions_repo.lock_session_for_update",
+            new=AsyncMock(return_value=session_row),
+        ),
+        patch(
+            "app.repositories.invites_repo.count_participants",
+            new=AsyncMock(return_value=2),
+        ),
+        patch(
+            "app.repositories.users_repo.get_user_by_phone_bidx",
+            new=AsyncMock(return_value=None),
+        ),
+        patch(
+            "app.repositories.invites_repo.get_placeholder_by_phone_bidx",
+            new=get_placeholder_mock,
+        ),
+        patch(
+            "app.repositories.invites_repo.add_placeholder_participant",
+            new=add_placeholder_mock,
+        ),
+        patch("app.repositories.audit_repo.record_audit_event", new=audit_mock),
+    ):
+        async with _http_client() as client:
+            resp = await client.post(
+                f"/v1/sessions/{SESSION_ID}/participants/placeholders",
+                headers=_auth_header(HOST_ID),
+                json={
+                    "participants": [
+                        {"display_name": "Karthik Duplicate", "phone_number": "9876543210"},
+                        {"display_name": "Meera S", "phone_number": "+91 9876543212"},
+                        # Same phone repeated in the same request batch:
+                        {"display_name": "Meera Again", "phone_number": "9876543212"},
+                    ],
+                },
+            )
+            assert resp.status_code == 201
+            body = resp.json()
+
+    assert len(body["participants"]) == 2
+    assert {p["id"] for p in body["participants"]} == {PLACEHOLDER_ID, new_placeholder_id}
+    # Only the genuinely new phone number triggered an INSERT.
+    add_placeholder_mock.assert_awaited_once()
+    audit_after = audit_mock.await_args.kwargs["after_state"]
+    assert audit_after["added_count"] == 1
+    assert audit_after["duplicate_skipped_count"] == 2
+
+
+@pytest.mark.asyncio
 async def test_create_placeholders_links_existing_spliqo_user_by_phone() -> None:
     conn = _make_conn()
     session_row = {
@@ -290,7 +373,9 @@ async def test_create_placeholders_links_existing_spliqo_user_by_phone() -> None
         "role": "participant",
         "display_name": "Guest Spliqo",
         "selection_completed_at": None,
+        "accepted_at": None,
     }
+    add_part_mock = AsyncMock(return_value=linked_row)
 
     with (
         patch("app.services.participants_service.get_db_connection", _mock_db_conn(conn)),
@@ -312,7 +397,7 @@ async def test_create_placeholders_links_existing_spliqo_user_by_phone() -> None
         ),
         patch(
             "app.repositories.invites_repo.add_participant",
-            new=AsyncMock(return_value=linked_row),
+            new=add_part_mock,
         ),
         patch("app.repositories.audit_repo.record_audit_event", new=AsyncMock()),
     ):
@@ -332,6 +417,10 @@ async def test_create_placeholders_links_existing_spliqo_user_by_phone() -> None
     assert p["user_id"] == GUEST_ID
     assert p["is_placeholder"] is False
     assert p["display_name"] == "Guest Spliqo"
+    assert p["accepted_at"] is None
+    assert p["session_category"] == "travel_transit"
+    assert add_part_mock.await_args is not None
+    assert add_part_mock.await_args.kwargs["accepted"] is False
 
 
 @pytest.mark.asyncio
@@ -580,6 +669,7 @@ async def test_slot_invite_preview_and_join_upgrades_placeholder() -> None:
             assert jbody["user_id"] == GUEST_ID
             assert jbody["is_placeholder"] is False
             insert_claim_mock.assert_awaited_once()
+            assert insert_claim_mock.await_args.kwargs["source"] == "host_assigned"
             increment_mock.assert_awaited_once()
 
 
@@ -602,3 +692,341 @@ def test_reconcile_strips_generic_placeholder_names_for_platform_tickets() -> No
     assert "total_mismatch" not in flags
     assert ticket.ticket_type == "unnamed"
     assert all(p.name is None for p in ticket.passengers)
+
+
+@pytest.mark.asyncio
+async def test_accept_invitation_success_idempotent_non_member_and_cancelled() -> None:
+    from datetime import UTC, datetime
+
+    conn = _make_conn()
+    now_dt = datetime.now(UTC)
+    active_session = {
+        "id": SESSION_ID,
+        "host_id": HOST_ID,
+        "status": "active",
+        "category": "travel_transit",
+    }
+    unaccepted_row = {
+        "id": GUEST_PARTICIPANT_ID,
+        "session_id": SESSION_ID,
+        "user_id": GUEST_ID,
+        "role": "participant",
+        "display_name": "Guest",
+        "selection_completed_at": None,
+        "accepted_at": None,
+    }
+    accepted_row = {**unaccepted_row, "accepted_at": now_dt}
+    audit_mock = AsyncMock()
+
+    # 1. Success (records audit once)
+    with (
+        patch("app.services.participants_service.get_db_connection", _mock_db_conn(conn)),
+        patch(
+            "app.repositories.sessions_repo.lock_session_for_update",
+            new=AsyncMock(return_value=active_session),
+        ),
+        patch(
+            "app.repositories.sessions_repo.get_participant",
+            new=AsyncMock(return_value=unaccepted_row),
+        ),
+        patch(
+            "app.repositories.invites_repo.accept_participant_invitation",
+            new=AsyncMock(return_value=accepted_row),
+        ),
+        patch("app.repositories.audit_repo.record_audit_event", new=audit_mock),
+    ):
+        async with _http_client() as client:
+            resp = await client.post(
+                f"/v1/sessions/{SESSION_ID}/accept",
+                headers=_auth_header(GUEST_ID),
+            )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["accepted_at"] is not None
+    assert body["session_category"] == "travel_transit"
+    audit_mock.assert_awaited_once()
+
+    # 2. Idempotent repeat (no duplicate audit event)
+    audit_mock.reset_mock()
+    with (
+        patch("app.services.participants_service.get_db_connection", _mock_db_conn(conn)),
+        patch(
+            "app.repositories.sessions_repo.lock_session_for_update",
+            new=AsyncMock(return_value=active_session),
+        ),
+        patch(
+            "app.repositories.sessions_repo.get_participant",
+            new=AsyncMock(return_value=accepted_row),
+        ),
+        patch(
+            "app.repositories.invites_repo.accept_participant_invitation",
+            new=AsyncMock(return_value=accepted_row),
+        ),
+        patch("app.repositories.audit_repo.record_audit_event", new=audit_mock),
+    ):
+        async with _http_client() as client:
+            resp = await client.post(
+                f"/v1/sessions/{SESSION_ID}/accept",
+                headers=_auth_header(GUEST_ID),
+            )
+    assert resp.status_code == 200
+    audit_mock.assert_not_awaited()
+
+    # 3. Non-member -> 404
+    with (
+        patch("app.services.participants_service.get_db_connection", _mock_db_conn(conn)),
+        patch(
+            "app.repositories.sessions_repo.lock_session_for_update",
+            new=AsyncMock(return_value=active_session),
+        ),
+        patch(
+            "app.repositories.sessions_repo.get_participant",
+            new=AsyncMock(return_value=None),
+        ),
+    ):
+        async with _http_client() as client:
+            resp = await client.post(
+                f"/v1/sessions/{SESSION_ID}/accept",
+                headers=_auth_header(GUEST_ID),
+            )
+    assert resp.status_code == 404
+
+    # 4. Cancelled session -> 409
+    cancelled_session = {**active_session, "status": "cancelled"}
+    with (
+        patch("app.services.participants_service.get_db_connection", _mock_db_conn(conn)),
+        patch(
+            "app.repositories.sessions_repo.lock_session_for_update",
+            new=AsyncMock(return_value=cancelled_session),
+        ),
+        patch(
+            "app.repositories.sessions_repo.get_participant",
+            new=AsyncMock(return_value=unaccepted_row),
+        ),
+    ):
+        async with _http_client() as client:
+            resp = await client.post(
+                f"/v1/sessions/{SESSION_ID}/accept",
+                headers=_auth_header(GUEST_ID),
+            )
+    assert resp.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_update_draft_allows_active_only_for_travel_and_enforces_item_kind() -> None:
+    from app.core.errors import ConflictError, SpliqoBaseError
+    from app.schemas.sessions import CreateDraftItemSchema, UpdateDraftSessionRequest
+    from app.services import sessions_service
+
+    conn = _make_conn()
+    travel_active = {
+        "id": SESSION_ID,
+        "host_id": HOST_ID,
+        "title": "Train Trip",
+        "category": "travel_transit",
+        "currency": "INR",
+        "subtotal_paise": 5000,
+        "tax_paise": 0,
+        "service_charge_paise": 0,
+        "discount_paise": 0,
+        "round_off_paise": 0,
+        "total_paise": 5000,
+        "status": "active",
+        "revision": 1,
+        "bill_metadata": {},
+    }
+    food_active = {**travel_active, "category": "food"}
+
+    ticket_req = UpdateDraftSessionRequest(
+        title="Train Trip",
+        subtotal_paise=5000,
+        total_paise=5000,
+        items=[
+            CreateDraftItemSchema(
+                name="Ticket 1", price_paise=5000, position=0, item_kind="ticket",
+            ),
+        ],
+    )
+    returned_item = {
+        "id": ITEM_1_ID,
+        "session_id": SESSION_ID,
+        "position": 0,
+        "name": "Ticket 1",
+        "price_paise": 5000,
+        "item_kind": "ticket",
+    }
+
+    # Travel active update succeeds
+    with (
+        patch("app.services.sessions_service.get_db_connection", _mock_db_conn(conn)),
+        patch(
+            "app.repositories.sessions_repo.lock_session_for_update",
+            new=AsyncMock(return_value=travel_active),
+        ),
+        patch(
+            "app.repositories.sessions_repo.update_draft_session_with_items",
+            new=AsyncMock(return_value=(travel_active, [returned_item])),
+        ),
+        patch("app.repositories.audit_repo.record_audit_event", new=AsyncMock()),
+    ):
+        updated = await sessions_service.update_draft(HOST_ID, SESSION_ID, ticket_req)
+    assert updated.category == "travel_transit"
+
+    # Food active update rejected with ConflictError
+    food_req = UpdateDraftSessionRequest(
+        title="Dinner",
+        subtotal_paise=5000,
+        total_paise=5000,
+        items=[
+            CreateDraftItemSchema(
+                name="Dosa", price_paise=5000, position=0, item_kind="standard",
+            ),
+        ],
+    )
+    with (
+        patch("app.services.sessions_service.get_db_connection", _mock_db_conn(conn)),
+        patch(
+            "app.repositories.sessions_repo.lock_session_for_update",
+            new=AsyncMock(return_value=food_active),
+        ),
+        pytest.raises(ConflictError),
+    ):
+        await sessions_service.update_draft(HOST_ID, SESSION_ID, food_req)
+
+    # Mismatched item_kind rejected
+    with (
+        patch("app.services.sessions_service.get_db_connection", _mock_db_conn(conn)),
+        patch(
+            "app.repositories.sessions_repo.lock_session_for_update",
+            new=AsyncMock(return_value=travel_active),
+        ),
+        pytest.raises(SpliqoBaseError, match="ticket and shared_fee"),
+    ):
+        await sessions_service.update_draft(HOST_ID, SESSION_ID, food_req)
+
+
+@pytest.mark.asyncio
+async def test_reconcile_bill_items_preserves_tickets_on_charge_changes() -> None:
+    from app.repositories import sessions_repo
+
+    existing_tickets = [
+        {
+            "id": ITEM_1_ID,
+            "session_id": SESSION_ID,
+            "position": 0,
+            "name": "ALLP → EKM",
+            "price_paise": 3000,
+            "item_kind": "ticket",
+        },
+        {
+            "id": ITEM_2_ID,
+            "session_id": SESSION_ID,
+            "position": 1,
+            "name": "ALLP → EKM",
+            "price_paise": 5000,
+            "item_kind": "ticket",
+        },
+    ]
+    conn = _make_conn()
+    conn.execute = AsyncMock()
+    with patch.object(
+        sessions_repo,
+        "get_session_items",
+        new=AsyncMock(return_value=existing_tickets),
+    ):
+        await sessions_repo._reconcile_bill_items(
+            conn,
+            SESSION_ID,
+            [
+                {"position": 0, "name": "ALLP → EKM", "price_paise": 3000, "item_kind": "ticket"},
+                {"position": 1, "name": "ALLP → EKM", "price_paise": 5000, "item_kind": "ticket"},
+                {"position": 2, "name": "Convenience Fee", "price_paise": 1770, "item_kind": "shared_fee"},
+            ],
+        )
+
+    sql_calls = [str(call.args[0]) for call in conn.execute.await_args_list]
+    # Zero DELETEs and zero UPDATEs on existing tickets; only 1 INSERT for shared_fee.
+    assert len(sql_calls) == 1
+    assert "INSERT INTO public.bill_items" in sql_calls[0]
+    assert conn.execute.await_args_list[0].args[5] == "shared_fee"
+
+
+@pytest.mark.asyncio
+async def test_reconcile_bill_items_shifts_position_safely_on_delete_first_ticket() -> None:
+    from app.repositories import sessions_repo
+
+    existing_tickets = [
+        {
+            "id": ITEM_1_ID,
+            "session_id": SESSION_ID,
+            "position": 0,
+            "name": "Ticket A",
+            "price_paise": 3000,
+            "item_kind": "ticket",
+        },
+        {
+            "id": ITEM_2_ID,
+            "session_id": SESSION_ID,
+            "position": 1,
+            "name": "Ticket B",
+            "price_paise": 5000,
+            "item_kind": "ticket",
+        },
+    ]
+    conn = _make_conn()
+    conn.execute = AsyncMock()
+    with patch.object(
+        sessions_repo,
+        "get_session_items",
+        new=AsyncMock(return_value=existing_tickets),
+    ):
+        await sessions_repo._reconcile_bill_items(
+            conn,
+            SESSION_ID,
+            [
+                {"position": 0, "name": "Ticket B", "price_paise": 5000, "item_kind": "ticket"},
+            ],
+        )
+
+    # Delete ITEM_1 only, shift ITEM_2 to temp position, then update ITEM_2 to position 0.
+    calls = conn.execute.await_args_list
+    assert len(calls) == 3
+    assert "DELETE FROM public.bill_items" in calls[0].args[0]
+    assert calls[0].args[2] == [ITEM_1_ID]
+    assert calls[1].args[2] == ITEM_2_ID
+    assert calls[1].args[3] >= 100
+    assert calls[2].args[2] == ITEM_2_ID
+    assert calls[2].args[3] == 0
+
+
+@pytest.mark.asyncio
+async def test_replace_item_claims_host_preserves_existing_self_claims() -> None:
+    from app.repositories import claims_repo
+
+    kept_id = GUEST_ID
+    removed_id = PLACEHOLDER_ID
+    added_id = "60000000-0000-0000-0000-000000000055"
+    conn = _make_conn()
+    conn.fetch = AsyncMock(
+        return_value=[
+            {"participant_id": kept_id},
+            {"participant_id": removed_id},
+        ],
+    )
+    conn.execute = AsyncMock()
+
+    await claims_repo.replace_item_claims_host(
+        conn, SESSION_ID, ITEM_1_ID, [kept_id, added_id],
+    )
+
+    calls = conn.execute.await_args_list
+    assert len(calls) == 3
+    # 1. Promote ONLY the removed participant before delete.
+    assert "UPDATE public.item_claims" in calls[0].args[0]
+    assert calls[0].args[3] == [removed_id]
+    # 2. Delete ONLY the removed participant.
+    assert "DELETE FROM public.item_claims" in calls[1].args[0]
+    assert calls[1].args[3] == [removed_id]
+    # 3. Insert ONLY the newly added participant as host_assigned.
+    assert "INSERT INTO public.item_claims" in calls[2].args[0]
+    assert calls[2].args[3] == added_id

@@ -389,7 +389,6 @@ abstract final class AppStrings {
   static const String travelOptionManualTitle = 'Enter Manually';
   static const String travelOptionManualSubtitle =
       'Add ticket fares or passenger rows yourself';
-  static const String travelDefaultTitle = 'Transit Trip';
   static const String travelAddTicketCTA = 'Add Ticket';
   static const String travelAssignToPrompt = 'Assign to...';
   static const String travelAutoMatchedBadge = 'Matched';
@@ -417,4 +416,10 @@ abstract final class AppStrings {
   static const String travelSlotInviteTooltip = 'Share invite for this ticket';
   static const String travelPlaceholderNote =
       'Only display names are added. Phone numbers stay on your device.';
+  static const String activeSplitNotAcceptedPill = 'Not accepted yet';
+  static const String travelCategoryBadge = 'Travel';
+  static const String travelQrInviteCTA = 'QR';
+  static const String travelInviteSheetTitle = 'Trip Split Invitation';
+  static const String travelParticipantWaitingTitle = 'Waiting for host';
+  static const String travelPayProviderCTA = 'Pay Directly to Provider';
 }

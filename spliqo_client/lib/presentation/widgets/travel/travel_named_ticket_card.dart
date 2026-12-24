@@ -162,18 +162,24 @@ class TravelNamedTicketCard extends StatelessWidget {
                         if (ticket.routeLabel != null)
                           Row(
                             mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                Icons.route_rounded,
-                                size: 13,
-                                color: colors.infoFg,
+                              Padding(
+                                padding: const EdgeInsets.only(top: 1.5),
+                                child: Icon(
+                                  Icons.route_rounded,
+                                  size: 13,
+                                  color: colors.infoFg,
+                                ),
                               ),
                               const SizedBox(width: 2),
-                              Text(
-                                ticket.routeLabel!,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colors.infoFg,
-                                  fontWeight: FontWeight.w700,
+                              Flexible(
+                                child: Text(
+                                  ticket.routeLabel!,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.infoFg,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ],
@@ -684,12 +690,6 @@ class _AssignParticipantRow extends StatelessWidget {
                         label: 'Invite to Spliqo',
                         bg: colors.warningSoftBg,
                         fg: colors.warningFg,
-                      )
-                    else
-                      _StatusChip(
-                        label: 'On Spliqo',
-                        bg: colors.primarySoftBg,
-                        fg: colors.primaryFg,
                       ),
                   ],
                 ),

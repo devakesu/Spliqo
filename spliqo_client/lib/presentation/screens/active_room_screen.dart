@@ -14,8 +14,11 @@ import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
+import 'package:spliqo/presentation/screens/travel_participant_screen.dart';
+import 'package:spliqo/presentation/screens/travel_transit_screen.dart';
 import 'package:spliqo/presentation/widgets/bill_item_tile.dart';
 import 'package:spliqo/presentation/widgets/connection_status_pill.dart';
 import 'package:spliqo/presentation/widgets/estimated_share_footer.dart';
@@ -67,6 +70,57 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
   bool _hasShownInitialInvite = false;
   bool _hasNavigatedToSettlement = false;
   bool _hasAutoNavigatedToReview = false;
+  bool _hasRedirectedToTravel = false;
+  bool _hasShownDeletedDialog = false;
+
+  void _scheduleSplitDeletedDialog() {
+    if (_hasShownDeletedDialog) {
+      return;
+    }
+    _hasShownDeletedDialog = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final route = ModalRoute.of(context);
+      if (route != null && !route.isActive) {
+        return;
+      }
+      unawaited(_showSplitDeletedDialog());
+    });
+  }
+
+  Future<void> _showSplitDeletedDialog() async {
+    final colors = AppSemanticColors.of(context);
+    await showSpliqoDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => SpliqoDialog(
+        title: 'Split Deleted',
+        icon: Icons.delete_outline_rounded,
+        iconColor: colors.errorFg,
+        iconBgColor: colors.errorSoftBg,
+        iconBorderColor: colors.errorBorder,
+        content: Text(
+          'The host deleted this split. You will be returned to Home.',
+          style: TextStyle(color: colors.textSecondary, height: 1.4),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              _goToHome();
+            },
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.brandPrimary,
+              foregroundColor: AppColors.white,
+            ),
+            child: const Text(AppStrings.backToHomeCTA),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -195,6 +249,9 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
       prev,
       next,
     ) {
+      if (!_hasShownDeletedDialog && next.isDeletedByHost) {
+        _scheduleSplitDeletedDialog();
+      }
       if (prev?.session == null && next.session != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
@@ -247,6 +304,47 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
         });
       }
     });
+
+    if (!_hasShownDeletedDialog && state.isDeletedByHost) {
+      _scheduleSplitDeletedDialog();
+    }
+
+    // Defensive isolation: Travel sessions must never render in the Food room.
+    final loadedSession = state.session;
+    if (!_hasRedirectedToTravel &&
+        loadedSession != null &&
+        loadedSession.category == SessionCategory.travelTransit &&
+        loadedSession.status != SessionStatus.finalized) {
+      _hasRedirectedToTravel = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          return;
+        }
+        final route = ModalRoute.of(context);
+        if (route != null && !route.isActive) {
+          return;
+        }
+        if (state.isHost) {
+          final args = TravelTransitRouteArgs(
+            mode: TravelEntryMode.manual,
+            initialSession: loadedSession,
+          );
+          replaceSessionRoute(
+            context,
+            goRoutePath: AppRoutes.travelTransit,
+            extra: args,
+            fallbackBuilder: (_) => TravelTransitScreen(args: args),
+          );
+        } else {
+          replaceSessionRoute(
+            context,
+            goRoutePath: AppRoutes.travelSession(widget.sessionId),
+            fallbackBuilder: (_) =>
+                TravelParticipantScreen(sessionId: widget.sessionId),
+          );
+        }
+      });
+    }
 
     // Also handle pre-loaded finalized state on first build (e.g. direct navigation).
     if (!_hasNavigatedToSettlement &&

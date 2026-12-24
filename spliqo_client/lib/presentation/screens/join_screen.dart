@@ -12,7 +12,9 @@ import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
+import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
+import 'package:spliqo/presentation/screens/travel_participant_screen.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/state/auth_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
@@ -91,14 +93,24 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
           .joinSession(inviteToken: code, displayName: name);
 
       final sessionId = participant.sessionId;
+      final isTravel =
+          participant.sessionCategory == SessionCategory.travelTransit;
       ref.invalidate(activeSessionsProvider);
       if (mounted) {
         if (GoRouter.maybeOf(context) != null) {
-          unawaited(context.push(AppRoutes.room(sessionId)));
+          unawaited(
+            context.push(
+              isTravel
+                  ? AppRoutes.travelSession(sessionId)
+                  : AppRoutes.room(sessionId),
+            ),
+          );
         } else {
           await Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => ActiveRoomScreen(sessionId: sessionId),
+              builder: (_) => isTravel
+                  ? TravelParticipantScreen(sessionId: sessionId)
+                  : ActiveRoomScreen(sessionId: sessionId),
             ),
           );
         }

@@ -96,11 +96,18 @@ class _SettlementShareSheetState extends State<SettlementShareSheet> {
   }
 
   String _generateSummaryText() {
+    final isTravel = session.category == SessionCategory.travelTransit;
     final buffer = StringBuffer()
-      ..writeln('🧾 *Spliqo Bill Settlement*')
+      ..writeln(
+        isTravel
+            ? '🧾 *Spliqo Trip Settlement*'
+            : '🧾 *Spliqo Bill Settlement*',
+      )
       ..writeln('📍 *${session.title}*')
       ..writeln(
-        '💵 Total Bill: ${CurrencyFormatter.formatPaise(session.totalPaise)}',
+        isTravel
+            ? '💵 Total Trip: ${CurrencyFormatter.formatPaise(session.totalPaise)}'
+            : '💵 Total Bill: ${CurrencyFormatter.formatPaise(session.totalPaise)}',
       );
 
     final hostParticipant = participants.cast<ParticipantModel?>().firstWhere(
@@ -142,14 +149,16 @@ class _SettlementShareSheetState extends State<SettlementShareSheet> {
         collectedPaise += amountPaise;
       }
 
+      final isTravel = session.category == SessionCategory.travelTransit;
+      final payeeLabel = isTravel ? 'Provider' : 'Restaurant';
       final String statusTag;
       if (isHost) {
-        statusTag = '[Host · Paid Restaurant]';
+        statusTag = '[Host · Paid $payeeLabel]';
       } else if (s?.payStatus == PayStatus.paid) {
         statusTag = '[Paid ✓]';
       } else if (s?.payStatus == PayStatus.pending) {
         statusTag = s?.payPreference == PayPreference.payRestaurant
-            ? '[Pending · Paid Restaurant]'
+            ? '[Pending · Paid $payeeLabel]'
             : '[Pending Host Confirmation]';
       } else if (s?.payPreference == PayPreference.payLater) {
         statusTag = '[Pay Later]';

@@ -27,6 +27,9 @@ typedef JoinQrScannerBuilder = Widget Function(
   void Function(String rawValue) onRawValue,
 );
 
+/// Result returned when a user joins a split via [JoinRoomSheet].
+typedef JoinRoomResult = ({String sessionId, SessionCategory category});
+
 /// Modal bottom sheet for joining an active split session via live Spliqo QR scan
 /// or invite code entry.
 class JoinRoomSheet extends ConsumerStatefulWidget {
@@ -43,9 +46,12 @@ class JoinRoomSheet extends ConsumerStatefulWidget {
   final Duration previewDebounceDuration;
 
   /// Presents the sheet above the shell bottom navigation bar using the root navigator.
-  /// Returns the joined `sessionId` when the user joins successfully.
-  static Future<String?> show(BuildContext context, {String? initialToken}) {
-    return showModalBottomSheet<String>(
+  /// Returns the joined `sessionId` and `category` when the user joins successfully.
+  static Future<JoinRoomResult?> show(
+    BuildContext context, {
+    String? initialToken,
+  }) {
+    return showModalBottomSheet<JoinRoomResult>(
       context: context,
       useRootNavigator: true,
       useSafeArea: true,
@@ -456,20 +462,27 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
           .joinSession(inviteToken: normalizedCode, displayName: displayName);
 
       final sessionId = participant.sessionId;
+      final category = participant.sessionCategory;
       ref.invalidate(activeSessionsProvider);
       if (!mounted) {
         return;
       }
 
-      // Return the joined sessionId to modal callers (e.g. HomeScreen) so
-      // navigation runs on the caller's live BuildContext after closing.
+      // Return the joined sessionId + category to modal callers (e.g. HomeScreen)
+      // so navigation runs on the caller's live BuildContext after closing.
       final nav = Navigator.of(context);
       if (nav.canPop()) {
-        nav.pop(sessionId);
+        nav.pop<JoinRoomResult>((sessionId: sessionId, category: category));
         return;
       }
       if (GoRouter.maybeOf(context) != null) {
-        unawaited(context.push(AppRoutes.room(sessionId)));
+        unawaited(
+          context.push(
+            category == SessionCategory.travelTransit
+                ? AppRoutes.travelSession(sessionId)
+                : AppRoutes.room(sessionId),
+          ),
+        );
       } else {
         await nav.push(
           MaterialPageRoute<void>(

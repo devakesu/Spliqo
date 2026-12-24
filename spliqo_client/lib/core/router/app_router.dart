@@ -18,6 +18,7 @@ import 'package:spliqo/presentation/screens/profile_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
 import 'package:spliqo/presentation/screens/signup_screen.dart';
 import 'package:spliqo/presentation/screens/splash_screen.dart';
+import 'package:spliqo/presentation/screens/travel_participant_screen.dart';
 import 'package:spliqo/presentation/screens/travel_transit_screen.dart';
 import 'package:spliqo/presentation/widgets/main_shell_scaffold.dart';
 import 'package:spliqo/state/auth_provider.dart';
@@ -310,6 +311,16 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
                   );
                 },
           );
+        },
+      ),
+
+      // Travel Participant Room (/travel/room/:id)
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.travelRoom,
+        builder: (context, state) {
+          final id = state.pathParameters['id'] ?? '';
+          return TravelParticipantScreen(sessionId: id);
         },
       ),
 

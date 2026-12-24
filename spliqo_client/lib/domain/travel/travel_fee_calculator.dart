@@ -100,9 +100,16 @@ abstract final class TravelFeeCalculator {
     var pos = 0;
 
     for (final t in activeTickets) {
-      final numberedLabel = t.displayLabelAt(pos + 1).trim();
       final route = t.routeLabel;
-      final rawName = route != null ? '$numberedLabel ($route)' : numberedLabel;
+      final String rawName;
+      if (t.isNamed) {
+        final namedLabel = t.displayLabelAt(pos + 1).trim();
+        rawName = route != null ? '$namedLabel ($route)' : namedLabel;
+      } else {
+        // Unnamed tickets use their boarding → destination route directly
+        // (matching the host bucket card) without "Ticket 1 / Ticket 2" prefixes.
+        rawName = route ?? 'Ticket';
+      }
       final name = rawName.length > 80 ? rawName.substring(0, 80) : rawName;
       billItems.add({
         'name': name,

@@ -80,6 +80,7 @@ class SessionRoomState {
     this.isInviteLoading = false,
     this.pendingItemIds = const <String>{},
     this.isRemovedFromSession = false,
+    this.isDeletedByHost = false,
     this.errorMessage,
   });
 
@@ -95,6 +96,7 @@ class SessionRoomState {
   final bool isInviteLoading;
   final Set<String> pendingItemIds;
   final bool isRemovedFromSession;
+  final bool isDeletedByHost;
   final String? errorMessage;
 
   ParticipantModel? get currentParticipant {
@@ -273,6 +275,7 @@ class SessionRoomState {
     bool? isInviteLoading,
     Set<String>? pendingItemIds,
     bool? isRemovedFromSession,
+    bool? isDeletedByHost,
     Object? errorMessage = _sentinel,
   }) {
     return SessionRoomState(
@@ -292,6 +295,7 @@ class SessionRoomState {
       isInviteLoading: isInviteLoading ?? this.isInviteLoading,
       pendingItemIds: pendingItemIds ?? this.pendingItemIds,
       isRemovedFromSession: isRemovedFromSession ?? this.isRemovedFromSession,
+      isDeletedByHost: isDeletedByHost ?? this.isDeletedByHost,
       errorMessage: identical(errorMessage, _sentinel)
           ? this.errorMessage
           : errorMessage as String?,
@@ -492,6 +496,12 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
           callback: (_) => _onInvalidationSignal(),
         )
         .onPostgresChanges(
+          event: PostgresChangeEvent.delete,
+          schema: 'public',
+          table: 'sessions',
+          callback: (_) => _onInvalidationSignal(),
+        )
+        .onPostgresChanges(
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'participant_settlements',
@@ -641,9 +651,16 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
           connectionStatus: RealtimeConnectionStatus.live,
         );
         _cancelNotificationIfConfirmedPaid();
-      } on Failure {
+      } on Failure catch (f) {
         _rlsResyncNeeded = false;
         if (_isDisposed) {
+          return;
+        }
+        if (f.code == 'session_not_found' && state.session != null) {
+          state = state.copyWith(
+            isDeletedByHost: true,
+            connectionStatus: RealtimeConnectionStatus.live,
+          );
           return;
         }
         // If membership was revoked by removal/cancel, verify cleanly without crashing.
@@ -842,6 +859,10 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
         state = state.copyWith(
           pendingItemIds: <String>{...state.pendingItemIds}..remove(itemId),
         );
+        // Safety fallback when Realtime is degraded so peers converge promptly.
+        if (state.connectionStatus != RealtimeConnectionStatus.live) {
+          _onInvalidationSignal();
+        }
       }
     } on Object {
       if (_isDisposed) {

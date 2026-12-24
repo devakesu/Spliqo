@@ -46,12 +46,12 @@ async def create_session_with_items(
     if not session_row:
         raise RuntimeError("Failed to insert session row.")
 
-    # 2. Insert host as participant
+    # 2. Insert host as participant (host is always accepted)
     await conn.execute(
         """
         INSERT INTO public.session_participants (
-          session_id, user_id, role, display_name
-        ) VALUES ($1, $2, 'host', $3);
+          session_id, user_id, role, display_name, accepted_at
+        ) VALUES ($1, $2, 'host', $3, now());
         """,
         session_row["id"],
         host_id,
@@ -80,6 +80,166 @@ async def create_session_with_items(
     return dict(session_row), inserted_items
 
 
+def _match_bill_items(
+    existing_rows: list[dict[str, Any]],
+    incoming_items: list[dict[str, Any]],
+) -> tuple[dict[int, int], list[int]]:
+    """Match incoming items to existing bill_items to preserve UUIDs and claims.
+
+    Pass 1 pairs exact (item_kind, name, price_paise) matches (preferring same
+    position). Pass 2 pairs remaining items of the same item_kind for in-place
+    updates. Returns (incoming_idx -> existing_idx, unmatched_existing_indices).
+    """
+    unmatched = list(range(len(existing_rows)))
+    matched: dict[int, int] = {}
+
+    for i, item in enumerate(incoming_items):
+        key = (item["item_kind"], item["name"], item["price_paise"])
+        same_pos = [
+            j
+            for j in unmatched
+            if (
+                str(existing_rows[j].get("item_kind", "standard")),
+                str(existing_rows[j]["name"]),
+                int(existing_rows[j]["price_paise"]),
+            )
+            == key
+            and int(existing_rows[j]["position"]) == item["position"]
+        ]
+        exact = same_pos or [
+            j
+            for j in unmatched
+            if (
+                str(existing_rows[j].get("item_kind", "standard")),
+                str(existing_rows[j]["name"]),
+                int(existing_rows[j]["price_paise"]),
+            )
+            == key
+        ]
+        if exact:
+            j = exact[0]
+            matched[i] = j
+            unmatched.remove(j)
+
+    for i, item in enumerate(incoming_items):
+        if i in matched:
+            continue
+        same_kind = [
+            j
+            for j in unmatched
+            if str(existing_rows[j].get("item_kind", "standard")) == item["item_kind"]
+        ]
+        if same_kind:
+            j = same_kind[0]
+            matched[i] = j
+            unmatched.remove(j)
+
+    return matched, unmatched
+
+
+async def _apply_bill_item_updates(
+    conn: asyncpg.Connection,
+    session_id: str,
+    existing_rows: list[dict[str, Any]],
+    incoming: list[dict[str, Any]],
+    matched: dict[int, int],
+) -> None:
+    """Update changed matched bill_items in place without unique-position collisions."""
+    changed_pairs: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    pos_changes: list[dict[str, Any]] = []
+    for i, j in matched.items():
+        old_row = existing_rows[j]
+        new_item = incoming[i]
+        is_changed = (
+            int(old_row["position"]) != new_item["position"]
+            or str(old_row["name"]) != new_item["name"]
+            or int(old_row["price_paise"]) != new_item["price_paise"]
+            or str(old_row.get("item_kind", "standard")) != new_item["item_kind"]
+        )
+        if not is_changed:
+            continue
+        changed_pairs.append((old_row, new_item))
+        if int(old_row["position"]) != new_item["position"]:
+            pos_changes.append(old_row)
+
+    if pos_changes:
+        max_existing = max((int(r["position"]) for r in existing_rows), default=0)
+        max_incoming = max((it["position"] for it in incoming), default=0)
+        temp_base = max_existing + max_incoming + 100
+        for offset, old_row in enumerate(pos_changes):
+            await conn.execute(
+                "UPDATE public.bill_items SET position = $3 WHERE session_id = $1 AND id = $2;",
+                session_id,
+                old_row["id"],
+                temp_base + offset,
+            )
+
+    for old_row, new_item in changed_pairs:
+        await conn.execute(
+            """
+            UPDATE public.bill_items
+            SET position = $3, name = $4, price_paise = $5, item_kind = $6
+            WHERE session_id = $1 AND id = $2;
+            """,
+            session_id,
+            old_row["id"],
+            new_item["position"],
+            new_item["name"],
+            new_item["price_paise"],
+            new_item["item_kind"],
+        )
+
+
+async def _reconcile_bill_items(
+    conn: asyncpg.Connection,
+    session_id: str,
+    raw_items: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Reconcile bill_items in place so unchanged tickets keep UUIDs and claims."""
+    existing_rows = await get_session_items(conn, session_id)
+    incoming = [
+        {
+            "position": int(item.get("position", idx)),
+            "name": str(item["name"]),
+            "price_paise": int(item["price_paise"]),
+            "item_kind": str(item.get("item_kind", "standard")),
+        }
+        for idx, item in enumerate(raw_items)
+    ]
+    matched, unmatched_existing = _match_bill_items(existing_rows, incoming)
+
+    # 1. Delete only genuinely removed items first (frees their unique positions).
+    if unmatched_existing:
+        delete_ids = [existing_rows[j]["id"] for j in unmatched_existing]
+        await conn.execute(
+            "DELETE FROM public.bill_items WHERE session_id = $1 AND id = ANY($2::uuid[]);",
+            session_id,
+            delete_ids,
+        )
+
+    # 2. Update changed matched rows in place.
+    await _apply_bill_item_updates(conn, session_id, existing_rows, incoming, matched)
+
+    # 3. Insert only genuinely new items.
+    for i, new_item in enumerate(incoming):
+        if i in matched:
+            continue
+        await conn.execute(
+            """
+            INSERT INTO public.bill_items (
+              session_id, position, name, price_paise, item_kind
+            ) VALUES ($1, $2, $3, $4, $5);
+            """,
+            session_id,
+            new_item["position"],
+            new_item["name"],
+            new_item["price_paise"],
+            new_item["item_kind"],
+        )
+
+    return await get_session_items(conn, session_id)
+
+
 async def update_draft_session_with_items(
     conn: asyncpg.Connection,
     session_id: str,
@@ -93,7 +253,7 @@ async def update_draft_session_with_items(
     items: list[dict[str, Any]],
     bill_metadata: dict[str, str] | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Update draft session adjustments and replace line items atomically."""
+    """Update draft session adjustments and reconcile line items preserving IDs & claims."""
     update_query = """
         UPDATE public.sessions
         SET title = COALESCE($2, title),
@@ -124,29 +284,8 @@ async def update_draft_session_with_items(
     if not row:
         raise ValueError(f"Session {session_id} not found.")
 
-    # Delete existing items for draft session
-    await conn.execute("DELETE FROM public.bill_items WHERE session_id = $1;", session_id)
-
-    # Insert updated line items
-    inserted_items: list[dict[str, Any]] = []
-    for idx, item in enumerate(items):
-        item_row = await conn.fetchrow(
-            """
-            INSERT INTO public.bill_items (
-              session_id, position, name, price_paise, item_kind
-            ) VALUES ($1, $2, $3, $4, $5)
-            RETURNING *;
-            """,
-            session_id,
-            item.get("position", idx),
-            item["name"],
-            item["price_paise"],
-            item.get("item_kind", "standard"),
-        )
-        if item_row:
-            inserted_items.append(dict(item_row))
-
-    return dict(row), inserted_items
+    reconciled_items = await _reconcile_bill_items(conn, session_id, items)
+    return dict(row), reconciled_items
 
 
 async def patch_draft_session(

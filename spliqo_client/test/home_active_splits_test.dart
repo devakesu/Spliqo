@@ -189,4 +189,75 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'Unaccepted Travel invite shows Travel + Not accepted yet badges and opens confirmation sheet',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const travelSession = SessionModel(
+        id: 'travel-1',
+        hostId: 'u-host',
+        title: 'Kochi Express',
+        category: SessionCategory.travelTransit,
+        currency: 'INR',
+        subtotalPaise: 90000,
+        taxPaise: 0,
+        serviceChargePaise: 0,
+        discountPaise: 0,
+        roundOffPaise: 0,
+        totalPaise: 90000,
+        status: SessionStatus.active,
+        revision: 1,
+        billMetadata: {'transit_type': 'train'},
+      );
+
+      final fakeRepo = FakeSessionRepository()
+        ..sessionsById = {'travel-1': travelSession}
+        ..activeSessionSummaries = const [
+          ActiveSessionSummary(
+            session: travelSession,
+            myRole: ParticipantRole.participant,
+            participantCount: 2,
+            completedCount: 1,
+            mySelectionCompleted: false,
+            myAccepted: false,
+            hostDisplayName: 'Deva',
+            myAssignedItemNames: ['ALLP → EKLM'],
+          ),
+        ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sessionRepositoryProvider.overrideWithValue(fakeRepo)],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const HomeScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kochi Express'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('active_split_card_travel-1')),
+          matching: find.text(AppStrings.travelCategoryBadge),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(AppStrings.activeSplitNotAcceptedPill), findsOneWidget);
+      expect(find.text('ALLP → EKLM'), findsOneWidget);
+
+      await tester.tap(find.text('Kochi Express'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(AppStrings.travelInviteSheetTitle), findsOneWidget);
+      expect(find.text('Hosted by Deva'), findsOneWidget);
+      expect(find.text('Accept & Continue'), findsOneWidget);
+    },
+  );
 }

@@ -165,66 +165,18 @@ class TravelFareBucketCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 2),
-          // Row 2: Fare/subtotal + compact Qty stepper.
+          // Row 2: Fare/subtotal (Qty is edited from the Edit sheet).
           Padding(
             padding: const EdgeInsets.only(right: AppSpacing.xs),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    bucket.totalCount > 1
-                        ? '${CurrencyFormatter.formatPaise(bucket.farePaise)} each · ${CurrencyFormatter.formatPaise(bucket.farePaise * bucket.totalCount)}'
-                        : CurrencyFormatter.formatPaise(bucket.farePaise),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.textSecondary,
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-                Text(
-                  'Qty',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colors.textMuted,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Remove one ticket from bucket',
-                  onPressed: onRemoveCount,
-                  style: IconButton.styleFrom(
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size(36, 34),
-                    foregroundColor: colors.textSecondary,
-                  ),
-                  icon: const Icon(
-                    Icons.remove_circle_outline_rounded,
-                    size: 20,
-                  ),
-                ),
-                Text(
-                  '${bucket.totalCount}',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Add one ticket to bucket',
-                  onPressed: onAddCount,
-                  style: IconButton.styleFrom(
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size(36, 34),
-                    foregroundColor: colors.infoFg,
-                  ),
-                  icon: const Icon(Icons.add_circle_outline_rounded, size: 20),
-                ),
-              ],
+            child: Text(
+              bucket.totalCount > 1
+                  ? '${CurrencyFormatter.formatPaise(bucket.farePaise)} each · ${CurrencyFormatter.formatPaise(bucket.farePaise * bucket.totalCount)}'
+                  : CurrencyFormatter.formatPaise(bucket.farePaise),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.textSecondary,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
           const SizedBox(height: 6),
@@ -824,22 +776,16 @@ class _BucketParticipantRow extends StatelessWidget {
                         color: colors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      isHost
-                          ? 'Host · You'
-                          : (participant.isPlaceholder
-                                ? 'Invite to Spliqo'
-                                : 'On Spliqo'),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: isHost
-                            ? colors.warningFg
-                            : (participant.isPlaceholder
-                                  ? colors.textMuted
-                                  : colors.primaryFg),
-                        fontWeight: FontWeight.w700,
+                    if (isHost || participant.isPlaceholder) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        isHost ? 'Host · You' : 'Invite to Spliqo',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: isHost ? colors.warningFg : colors.textMuted,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),

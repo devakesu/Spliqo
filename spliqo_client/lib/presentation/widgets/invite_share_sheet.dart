@@ -25,18 +25,27 @@ class InviteShareSheet extends ConsumerStatefulWidget {
     required this.sessionId,
     required this.sessionTitle,
     this.isInitialLaunch = false,
+    this.isTravel = false,
+    this.initialInvite,
+    this.onInviteCreated,
     super.key,
   });
 
   final String sessionId;
   final String sessionTitle;
   final bool isInitialLaunch;
+  final bool isTravel;
+  final SessionInviteModel? initialInvite;
+  final ValueChanged<SessionInviteModel>? onInviteCreated;
 
   static Future<void> show(
     BuildContext context, {
     required String sessionId,
     required String sessionTitle,
     bool isInitialLaunch = false,
+    bool isTravel = false,
+    SessionInviteModel? initialInvite,
+    ValueChanged<SessionInviteModel>? onInviteCreated,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -48,6 +57,9 @@ class InviteShareSheet extends ConsumerStatefulWidget {
         sessionId: sessionId,
         sessionTitle: sessionTitle,
         isInitialLaunch: isInitialLaunch,
+        isTravel: isTravel,
+        initialInvite: initialInvite,
+        onInviteCreated: onInviteCreated,
       ),
     );
   }
@@ -66,6 +78,11 @@ class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
+      }
+      final notifier = ref.read(sessionRoomProvider(widget.sessionId).notifier);
+      final seeded = widget.initialInvite;
+      if (seeded != null) {
+        notifier.setInitialInvite(seeded);
       }
       final currentInvite = ref
           .read(sessionRoomProvider(widget.sessionId))
@@ -91,6 +108,9 @@ class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
         .ensureInvite(revokePrevious: revokePrevious);
     if (!mounted) {
       return;
+    }
+    if (invite != null) {
+      widget.onInviteCreated?.call(invite);
     }
     setState(() {
       _isResetting = false;
@@ -288,7 +308,9 @@ class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
             ),
             const SizedBox(height: AppSpacing.xs + 4),
             Text(
-              AppStrings.inviteSheetSubtitle,
+              widget.isTravel
+                  ? 'Friends can scan this QR code with Spliqo to join the trip, pick their ticket, or wait while you assign.'
+                  : AppStrings.inviteSheetSubtitle,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.textSecondary,
                 height: 1.35,
@@ -530,9 +552,11 @@ class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
                 size: 20,
               ),
               label: Text(
-                widget.isInitialLaunch
-                    ? AppStrings.inviteStartClaimingCTA
-                    : AppStrings.inviteBackToSplitCTA,
+                widget.isTravel
+                    ? 'Back to Trip'
+                    : (widget.isInitialLaunch
+                          ? AppStrings.inviteStartClaimingCTA
+                          : AppStrings.inviteBackToSplitCTA),
               ),
             ),
           ],

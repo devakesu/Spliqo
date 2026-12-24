@@ -19,9 +19,12 @@ String buildPaymentNotificationHeader({
   required bool isPayToHost,
   required String payeeName,
   required String referenceCode,
+  bool isTravel = false,
 }) {
   if (!isPayToHost) {
-    return 'PAY RESTAURANT • REF $referenceCode';
+    return isTravel
+        ? 'PAY PROVIDER • REF $referenceCode'
+        : 'PAY RESTAURANT • REF $referenceCode';
   }
   final cleanPayee = payeeName.trim().isEmpty ? 'host' : payeeName.trim();
   return 'PAY TO $cleanPayee • REF $referenceCode';

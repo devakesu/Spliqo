@@ -337,11 +337,14 @@ class ParticipantModel {
     required this.displayName,
     this.userId,
     this.selectionCompletedAt,
+    this.acceptedAt,
     this.isPlaceholderFlag,
+    this.sessionCategory = SessionCategory.food,
   });
 
   factory fromJson(Map<String, dynamic> json) {
     final completedAtStr = json['selection_completed_at'] as String?;
+    final acceptedAtStr = json['accepted_at'] as String?;
     final rawUserId = json['user_id'] as String?;
     return ParticipantModel(
       id: json['id'] as String,
@@ -354,7 +357,11 @@ class ParticipantModel {
       selectionCompletedAt: completedAtStr != null
           ? DateTime.parse(completedAtStr)
           : null,
+      acceptedAt: acceptedAtStr != null ? DateTime.parse(acceptedAtStr) : null,
       isPlaceholderFlag: json['is_placeholder'] as bool?,
+      sessionCategory: SessionCategory.fromString(
+        json['session_category'] as String? ?? 'food',
+      ),
     );
   }
 
@@ -364,9 +371,14 @@ class ParticipantModel {
   final ParticipantRole role;
   final String displayName;
   final DateTime? selectionCompletedAt;
+  final DateTime? acceptedAt;
   final bool? isPlaceholderFlag;
+  final SessionCategory sessionCategory;
 
   bool get isSelectionCompleted => selectionCompletedAt != null;
+
+  /// True for hosts and participants who accepted the invitation or joined via QR/link.
+  bool get isAccepted => role == ParticipantRole.host || acceptedAt != null;
 
   /// True for host-added contact/manual placeholders not yet linked to a Spliqo account.
   bool get isPlaceholder =>
@@ -383,7 +395,9 @@ class ParticipantModel {
     ParticipantRole? role,
     String? displayName,
     DateTime? selectionCompletedAt,
+    DateTime? acceptedAt,
     bool? isPlaceholderFlag,
+    SessionCategory? sessionCategory,
   }) {
     return ParticipantModel(
       id: id ?? this.id,
@@ -392,7 +406,9 @@ class ParticipantModel {
       role: role ?? this.role,
       displayName: displayName ?? this.displayName,
       selectionCompletedAt: selectionCompletedAt ?? this.selectionCompletedAt,
+      acceptedAt: acceptedAt ?? this.acceptedAt,
       isPlaceholderFlag: isPlaceholderFlag ?? this.isPlaceholderFlag,
+      sessionCategory: sessionCategory ?? this.sessionCategory,
     );
   }
 
@@ -404,7 +420,9 @@ class ParticipantModel {
       'role': role.name,
       'display_name': displayName,
       'selection_completed_at': selectionCompletedAt?.toIso8601String(),
+      'accepted_at': acceptedAt?.toIso8601String(),
       'is_placeholder': isPlaceholder,
+      'session_category': sessionCategory.toApiString(),
     };
   }
 }
@@ -547,6 +565,10 @@ class ActiveSessionSummary {
     this.myPayStatus = PayStatus.unpaid,
     this.unsettledCount = 0,
     this.pendingConfirmationCount = 0,
+    this.myAccepted = true,
+    this.hostDisplayName,
+    this.myAssignedItemNames = const <String>[],
+    this.myFinalAmountPaise,
   });
 
   final SessionModel session;
@@ -558,6 +580,10 @@ class ActiveSessionSummary {
   final PayStatus myPayStatus;
   final int unsettledCount;
   final int pendingConfirmationCount;
+  final bool myAccepted;
+  final String? hostDisplayName;
+  final List<String> myAssignedItemNames;
+  final int? myFinalAmountPaise;
 
   bool get isHost => myRole == ParticipantRole.host;
   bool get isFinalized => session.status == SessionStatus.finalized;

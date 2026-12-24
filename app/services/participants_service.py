@@ -54,8 +54,13 @@ async def _maybe_auto_advance_to_reviewing(
     return "active", False
 
 
-def _to_participant_response(row: dict[str, Any]) -> ParticipantResponse:
+def _to_participant_response(
+    row: dict[str, Any],
+    *,
+    session_category: str = "food",
+) -> ParticipantResponse:
     completed_at = row.get("selection_completed_at")
+    accepted_at = row.get("accepted_at")
     raw_user_id = row.get("user_id")
     return ParticipantResponse(
         id=str(row["id"]),
@@ -66,7 +71,9 @@ def _to_participant_response(row: dict[str, Any]) -> ParticipantResponse:
         selection_completed_at=(
             completed_at.isoformat() if completed_at is not None else None
         ),
+        accepted_at=(accepted_at.isoformat() if accepted_at is not None else None),
         is_placeholder=raw_user_id is None,
+        session_category=session_category,
     )
 
 
@@ -176,10 +183,10 @@ async def _resolve_contact_participant(
     session_id: str,
     entry: CreatePlaceholderParticipantItem,
     current_count: int,
-) -> tuple[dict[str, Any], bool, int]:
-    """Match contact phone against Spliqo users via blind index, or create placeholder.
+) -> tuple[dict[str, Any], bool, bool, int]:
+    """Match contact phone against Spliqo users or existing placeholders via blind index.
 
-    Returns (participant_row, matched_spliqo, updated_participant_count).
+    Returns (participant_row, matched_spliqo, was_existing, updated_participant_count).
     """
     phone_bidx = compute_blind_index(
         plaintext=entry.phone_number,
@@ -192,7 +199,7 @@ async def _resolve_contact_participant(
             conn, session_id, matched_user_id,
         )
         if existing is not None:
-            return existing, True, current_count
+            return existing, True, True, current_count
         if current_count >= _MAX_PARTICIPANTS_PER_SESSION:
             raise ConflictError(
                 f"Participant limit ({_MAX_PARTICIPANTS_PER_SESSION}) reached for this split.",
@@ -203,8 +210,16 @@ async def _resolve_contact_participant(
             session_id=session_id,
             user_id=matched_user_id,
             display_name=str(matched_user.get("display_name") or entry.display_name),
+            accepted=False,
         )
-        return row, True, current_count + 1
+        return row, True, False, current_count + 1
+
+    # Deduplicate non-Spliqo contacts already saved as placeholders in this session.
+    existing_placeholder = await invites_repo.get_placeholder_by_phone_bidx(
+        conn, session_id, phone_bidx,
+    )
+    if existing_placeholder is not None:
+        return existing_placeholder, False, True, current_count
 
     if current_count >= _MAX_PARTICIPANTS_PER_SESSION:
         raise ConflictError(
@@ -217,7 +232,50 @@ async def _resolve_contact_participant(
         display_name=entry.display_name,
         phone_number_bidx=phone_bidx,
     )
-    return row, False, current_count + 1
+    return row, False, False, current_count + 1
+
+
+async def _resolve_contact_batch(
+    conn: Any,
+    session_id: str,
+    items: list[CreatePlaceholderParticipantItem],
+    current_count: int,
+) -> tuple[list[dict[str, Any]], int, int, int]:
+    """Resolve a batch of contact entries, deduplicating within batch and session."""
+    results: list[dict[str, Any]] = []
+    seen_participant_ids: set[str] = set()
+    seen_phone_bidx: set[str] = set()
+    matched_count = 0
+    placeholder_count = 0
+    skipped_duplicate_count = 0
+
+    for entry in items:
+        phone_bidx = compute_blind_index(
+            plaintext=entry.phone_number,
+            key=settings.fle_blind_index_key,
+        )
+        if phone_bidx in seen_phone_bidx:
+            skipped_duplicate_count += 1
+            continue
+        seen_phone_bidx.add(phone_bidx)
+
+        row, matched, was_existing, current_count = (
+            await _resolve_contact_participant(
+                conn, session_id, entry, current_count,
+            )
+        )
+        pid = str(row["id"])
+        if pid not in seen_participant_ids:
+            seen_participant_ids.add(pid)
+            results.append(row)
+        if was_existing:
+            skipped_duplicate_count += 1
+        elif matched:
+            matched_count += 1
+        else:
+            placeholder_count += 1
+
+    return results, matched_count, placeholder_count, skipped_duplicate_count
 
 
 async def create_placeholders(
@@ -238,19 +296,9 @@ async def create_placeholders(
             )
 
         current_count = await invites_repo.count_participants(conn, session_id)
-        created: list[dict[str, Any]] = []
-        matched_count = 0
-        placeholder_count = 0
-
-        for entry in items:
-            row, matched, current_count = await _resolve_contact_participant(
-                conn, session_id, entry, current_count,
-            )
-            created.append(row)
-            if matched:
-                matched_count += 1
-            else:
-                placeholder_count += 1
+        results, matched_count, placeholder_count, skipped_duplicate_count = (
+            await _resolve_contact_batch(conn, session_id, items, current_count)
+        )
 
         # SECURITY: Audit counts only; never log phone numbers or blind indexes.
         await audit_repo.record_audit_event(
@@ -260,15 +308,20 @@ async def create_placeholders(
             resource_type="session",
             resource_id=session_id,
             after_state={
-                "added_count": len(created),
+                "added_count": matched_count + placeholder_count,
                 "matched_spliqo_count": matched_count,
                 "placeholder_count": placeholder_count,
+                "duplicate_skipped_count": skipped_duplicate_count,
             },
         )
 
+        session_category = str(session_row.get("category") or "food")
         return CreatePlaceholdersResponse(
             session_id=session_id,
-            participants=[_to_participant_response(r) for r in created],
+            participants=[
+                _to_participant_response(r, session_category=session_category)
+                for r in results
+            ],
         )
 
 
@@ -458,8 +511,14 @@ async def _attach_slot_item_claim(
         return
     items = await sessions_repo.get_session_items(conn, session_id)
     if any(str(i["id"]) == target_item_id for i in items):
+        # SECURITY: Slot-specific invite links represent an explicit host
+        # assignment, so participants cannot release them via self-unclaim.
         await claims_repo.insert_single_claim(
-            conn, session_id, target_item_id, participant_id, source="self",
+            conn,
+            session_id,
+            target_item_id,
+            participant_id,
+            source="host_assigned",
         )
 
 
@@ -506,13 +565,16 @@ async def join_session(
         )
 
         # Resume existing membership cleanly for generic links even after active.
+        session_category = str(session_row.get("category") or "food")
         if existing and not target_item_id and not target_participant_id:
             if session_row["status"] == "cancelled":
                 raise ConflictError(
                     "This split was cancelled by the host.",
                     code="session_cancelled",
                 )
-            return _to_participant_response(existing)
+            return _to_participant_response(
+                existing, session_category=session_category,
+            )
 
         if session_row["status"] != "active":
             raise ConflictError(
@@ -549,7 +611,53 @@ async def join_session(
             },
         )
 
-        return _to_participant_response(participant)
+        return _to_participant_response(
+            participant, session_category=session_category,
+        )
+
+
+async def accept_invitation(
+    user_id: str,
+    session_id: str,
+) -> ParticipantResponse:
+    """Participant action to confirm and accept a host-added split invitation."""
+    async with get_db_connection() as conn, conn.transaction():
+        # Global lock order: sessions -> session_participants (Section 8.7)
+        session_row = await sessions_repo.lock_session_for_update(conn, session_id)
+        if not session_row:
+            raise NotFoundError("Session not found.")
+
+        participant = await sessions_repo.get_participant(conn, session_id, user_id)
+        if not participant:
+            raise NotFoundError("Session not found.")
+
+        if session_row["status"] == "cancelled":
+            raise ConflictError(
+                "This split was cancelled by the host.",
+                code="session_cancelled",
+            )
+
+        already_accepted = participant.get("accepted_at") is not None
+        updated = await invites_repo.accept_participant_invitation(
+            conn, session_id, user_id,
+        )
+        if not updated:
+            raise NotFoundError("Participant not found.")
+
+        if not already_accepted:
+            await audit_repo.record_audit_event(
+                conn=conn,
+                actor_id=user_id,
+                action="participant_accepted",
+                resource_type="session",
+                resource_id=session_id,
+                after_state={"participant_id": str(updated["id"])},
+            )
+
+        return _to_participant_response(
+            updated,
+            session_category=str(session_row.get("category") or "food"),
+        )
 
 
 async def leave_session(

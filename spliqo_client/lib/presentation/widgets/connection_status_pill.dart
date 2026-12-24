@@ -10,11 +10,15 @@ enum RealtimeConnectionStatus { live, reconnecting, offline }
 class ConnectionStatusPill extends StatelessWidget {
   const new({
     this.status = RealtimeConnectionStatus.live,
+    this.liveLabel,
+    this.isWarningTone = false,
     this.onRetry,
     super.key,
   });
 
   final RealtimeConnectionStatus status;
+  final String? liveLabel;
+  final bool isWarningTone;
   final VoidCallback? onRetry;
 
   @override
@@ -32,10 +36,12 @@ class ConnectionStatusPill extends StatelessWidget {
 
     switch (status) {
       case RealtimeConnectionStatus.live:
-        fgColor = colors.successFg;
-        bgColor = colors.successSoftBg;
-        borderColor = colors.successBorder;
-        label = 'Live Sync';
+        fgColor = isWarningTone ? colors.warningFg : colors.successFg;
+        bgColor = isWarningTone ? colors.warningSoftBg : colors.successSoftBg;
+        borderColor = isWarningTone
+            ? colors.warningBorder
+            : colors.successBorder;
+        label = liveLabel ?? 'Live Sync';
         actionIcon = null;
         leading = SizedBox(
           key: const ValueKey('conn_live'),

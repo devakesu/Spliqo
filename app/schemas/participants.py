@@ -111,7 +111,9 @@ class ParticipantResponse(BaseModel):
     role: str
     display_name: str
     selection_completed_at: str | None
+    accepted_at: str | None = None
     is_placeholder: bool = False
+    session_category: str = "food"
 
     @field_validator("id", "session_id", mode="before")
     @classmethod

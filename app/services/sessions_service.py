@@ -286,11 +286,35 @@ async def parse_and_create_draft(
     )
 
 
+def _validate_item_kinds_for_category(
+    category: str,
+    items: list[CreateDraftItemSchema],
+) -> None:
+    """Enforce strict separation between food and travel_transit bill items."""
+    if category == "food":
+        if any(item.item_kind != "standard" for item in items):
+            raise SpliqoBaseError(
+                code="invalid_item_kind_for_category",
+                message="Food splits can only contain standard bill items.",
+                status_code=422,
+            )
+    elif category == "travel_transit" and any(
+        item.item_kind not in ("ticket", "shared_fee") for item in items
+    ):
+        raise SpliqoBaseError(
+            code="invalid_item_kind_for_category",
+            message="Travel splits can only contain ticket and shared_fee items.",
+            status_code=422,
+        )
+
+
 async def create_draft(
     user_id: str,
     data: CreateDraftSessionRequest,
 ) -> SessionResponse:
     """Create a new draft session and line items."""
+    _validate_item_kinds_for_category(data.category, data.items)
+
     # Validate items sum to subtotal_paise
     items_sum = sum(item.price_paise for item in data.items)
     if items_sum != data.subtotal_paise:
@@ -371,10 +395,16 @@ async def update_draft(
         if str(session_row["host_id"]) != user_id:
             raise ForbiddenError("Only the host can update draft session items.")
 
-        if session_row["status"] != "draft":
+        category = str(session_row.get("category") or "food")
+        allowed_statuses = (
+            ("draft", "active") if category == "travel_transit" else ("draft",)
+        )
+        if session_row["status"] not in allowed_statuses:
             raise ConflictError(
                 f"Cannot edit session in '{session_row['status']}' state.",
             )
+
+        _validate_item_kinds_for_category(category, data.items)
 
         updated_row, items = await sessions_repo.update_draft_session_with_items(
             conn=conn,
@@ -389,6 +419,14 @@ async def update_draft(
             items=[item.model_dump() for item in data.items],
             bill_metadata=data.bill_metadata,
         )
+
+        # Keep shared_fee claims aligned when flat convenience fees are added/updated
+        # without disturbing existing ticket claims.
+        if category == "travel_transit" and any(
+            str(i.get("item_kind")) == "shared_fee" for i in items
+        ):
+            participants = await sessions_repo.list_participants(conn, session_id)
+            await _sync_shared_fee_claims(conn, session_id, items, participants)
 
         await audit_repo.record_audit_event(
             conn=conn,
@@ -495,10 +533,17 @@ async def patch_draft(
         if str(session_row["host_id"]) != user_id:
             raise ForbiddenError("Only the host can update draft session items.")
 
-        if session_row["status"] != "draft":
+        category = str(session_row.get("category") or "food")
+        allowed_statuses = (
+            ("draft", "active") if category == "travel_transit" else ("draft",)
+        )
+        if session_row["status"] not in allowed_statuses:
             raise ConflictError(
                 f"Cannot edit session in '{session_row['status']}' state.",
             )
+
+        if data.items is not None:
+            _validate_item_kinds_for_category(category, data.items)
 
         if (
             data.expected_revision is not None

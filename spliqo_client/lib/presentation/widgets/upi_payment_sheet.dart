@@ -31,6 +31,7 @@ class UpiPaymentSheet extends ConsumerStatefulWidget {
     required this.payeeName,
     required this.onMarkPaid,
     this.intent,
+    this.isTravel = false,
     super.key,
   });
 
@@ -41,6 +42,7 @@ class UpiPaymentSheet extends ConsumerStatefulWidget {
   final String payeeName;
   final PaymentIntentModel? intent;
   final Future<void> Function() onMarkPaid;
+  final bool isTravel;
 
   static Future<bool?> show(
     BuildContext context, {
@@ -51,6 +53,7 @@ class UpiPaymentSheet extends ConsumerStatefulWidget {
     required String payeeName,
     required Future<void> Function() onMarkPaid,
     PaymentIntentModel? intent,
+    bool isTravel = false,
   }) {
     return showModalBottomSheet<bool>(
       context: context,
@@ -64,6 +67,7 @@ class UpiPaymentSheet extends ConsumerStatefulWidget {
         payeeName: payeeName,
         intent: intent,
         onMarkPaid: onMarkPaid,
+        isTravel: isTravel,
       ),
     );
   }
@@ -139,6 +143,7 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
       isPayToHost: _isPayToHost,
       payeeName: widget.payeeName,
       referenceCode: widget.referenceCode,
+      isTravel: widget.isTravel,
     );
 
     await ref
@@ -158,7 +163,9 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
     await _postPinnedNotification(
       subtitle: _isPayToHost
           ? 'Amount copied — open your UPI app to pay ${widget.payeeName}'
-          : 'Amount copied — enter exact amount in your UPI app at restaurant',
+          : (widget.isTravel
+                ? 'Amount copied — enter exact amount for transit provider'
+                : 'Amount copied — enter exact amount in your UPI app at restaurant'),
     );
     _showToast(
       'Amount copied · pinned reminder active',
@@ -217,7 +224,9 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
       unawaited(
         Clipboard.setData(ClipboardData(text: _plainAmountForClipboard)),
       );
-      subtitle = 'Enter exact amount in ${app.name} at restaurant';
+      subtitle = widget.isTravel
+          ? 'Enter exact amount in ${app.name} for transit provider'
+          : 'Enter exact amount in ${app.name} at restaurant';
     }
 
     await _postPinnedNotification(subtitle: subtitle);
@@ -237,10 +246,14 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
     final colors = AppSemanticColors.of(context);
     final title = _isPayToHost
         ? 'Notify host you paid?'
-        : 'Confirm restaurant payment?';
+        : (widget.isTravel
+              ? 'Confirm provider payment?'
+              : 'Confirm restaurant payment?');
     final message = _isPayToHost
         ? 'Spliqo does not verify bank transfers. They will confirm once it arrives in their account.'
-        : 'Spliqo does not verify bank transfers. They will confirm once they verify your restaurant payment.';
+        : (widget.isTravel
+              ? 'Spliqo does not verify bank transfers. They will confirm once they verify your provider payment.'
+              : 'Spliqo does not verify bank transfers. They will confirm once they verify your restaurant payment.');
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -484,7 +497,9 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                         child: Icon(
                           _isPayToHost
                               ? Icons.account_balance_wallet_rounded
-                              : Icons.restaurant_rounded,
+                              : (widget.isTravel
+                                    ? Icons.directions_transit_rounded
+                                    : Icons.restaurant_rounded),
                           color: accentColor,
                           size: 20,
                         ),
@@ -497,7 +512,9 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                             Text(
                               _isPayToHost
                                   ? 'Pay to ${widget.payeeName}'
-                                  : 'Pay Restaurant Directly',
+                                  : (widget.isTravel
+                                        ? 'Pay Provider Directly'
+                                        : 'Pay Restaurant Directly'),
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w800,
                                 color: colors.textPrimary,
@@ -506,7 +523,9 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                             Text(
                               _isPayToHost
                                   ? 'Copy UPI details & open any UPI app'
-                                  : 'Pay exact share at the counter via UPI',
+                                  : (widget.isTravel
+                                        ? 'Pay exact share directly to the transit provider via UPI'
+                                        : 'Pay exact share at the counter via UPI'),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colors.textSecondary,
                               ),
@@ -867,7 +886,9 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                     label: Text(
                       _isPayToHost
                           ? "I've Paid Host · Notify Host"
-                          : "I've Paid the Restaurant · Notify Host",
+                          : (widget.isTravel
+                                ? "I've Paid the Provider · Notify Host"
+                                : "I've Paid the Restaurant · Notify Host"),
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                   ),

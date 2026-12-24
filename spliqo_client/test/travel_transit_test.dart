@@ -5,20 +5,33 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
+import 'package:spliqo/core/storage/secure_storage_service.dart';
 import 'package:spliqo/core/theme/app_theme.dart';
 import 'package:spliqo/core/utils/contact_picker_service.dart';
+import 'package:spliqo/core/utils/payment_assist_service.dart';
 import 'package:spliqo/core/utils/sha256_util.dart';
+import 'package:spliqo/data/datasources/supabase_client_provider.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/domain/travel/fuzzy_matcher.dart';
 import 'package:spliqo/domain/travel/travel_fee_calculator.dart';
+import 'package:spliqo/presentation/screens/host_review_screen.dart';
+import 'package:spliqo/presentation/screens/settlement_screen.dart';
+import 'package:spliqo/presentation/screens/travel_participant_screen.dart';
 import 'package:spliqo/presentation/screens/travel_transit_screen.dart';
 import 'package:spliqo/presentation/widgets/contact_picker_sheet.dart';
+import 'package:spliqo/presentation/widgets/participant_items_sheet.dart';
 import 'package:spliqo/presentation/widgets/travel/travel_fare_bucket_card.dart';
 import 'package:spliqo/presentation/widgets/travel/travel_fee_controls_card.dart';
+import 'package:spliqo/presentation/widgets/travel/travel_invite_accept_sheet.dart';
 import 'package:spliqo/presentation/widgets/travel/travel_named_ticket_card.dart';
 import 'package:spliqo/presentation/widgets/travel_category_dialog.dart';
 import 'package:spliqo/presentation/widgets/travel_ticket_entry_dialog.dart';
+import 'package:spliqo/presentation/widgets/upi_payment_sheet.dart';
+import 'package:spliqo/state/session_providers.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'flow_test.dart';
 
 Widget _wrap(Widget child) => MaterialApp(
   theme: AppTheme.lightTheme,
@@ -133,6 +146,30 @@ void main() {
       expect(calc.serviceChargePaise, 2620);
       expect(calc.taxPaise, 500);
       expect(calc.billItems.length, 2);
+    });
+
+    test('unnamed tickets use route directly without Ticket N prefix', () {
+      final calc = TravelFeeCalculator.calculate(
+        tickets: const [
+          DraftTravelTicket(
+            localId: 'u1',
+            farePaise: 3000,
+            isNamed: false,
+            boarding: 'ALLP',
+            destination: 'EKM',
+          ),
+          DraftTravelTicket(localId: 'u2', farePaise: 5000, isNamed: false),
+        ],
+        flatFeesPaise: 0,
+        pgChargesPaise: 0,
+        gstPaise: 0,
+        discountPaise: 0,
+        roundOffPaise: 0,
+        feeMode: TravelFeeMode.smart,
+      );
+
+      expect(calc.billItems[0]['name'], 'ALLP → EKM');
+      expect(calc.billItems[1]['name'], 'Ticket');
     });
 
     test('groupIntoFareBuckets groups by fare, boarding, and destination', () {
@@ -357,7 +394,7 @@ void main() {
         expect(find.text('ALLP → EKLM'), findsOneWidget);
         expect(find.byIcon(Icons.route_rounded), findsOneWidget);
         expect(find.text('Ticket 1'), findsNothing);
-        expect(find.text('Qty'), findsOneWidget);
+        expect(find.text('Qty'), findsNothing);
         // Participant list is kept off the card until opening the sheet.
         expect(find.text('Host'), findsNothing);
         expect(find.text('Riya'), findsNothing);
@@ -594,7 +631,7 @@ void main() {
     );
 
     testWidgets(
-      'ContactPickerSheet renders stacked Add Traveller form cleanly at 360px',
+      'ContactPickerSheet uses compact Contacts/Manual tabs cleanly at 360px',
       (tester) async {
         tester.view.physicalSize = const Size(360, 800);
         tester.view.devicePixelRatio = 1.0;
@@ -616,9 +653,31 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Add Travellers'), findsOneWidget);
+        expect(find.text('Contacts'), findsOneWidget);
+        expect(find.text('Manual'), findsOneWidget);
+        expect(find.text('Load Device Contacts'), findsOneWidget);
+
+        // Switch to Manual tab and add a traveller cleanly.
+        await tester.tap(find.text('Manual'));
+        await tester.pumpAndSettle();
+
         expect(find.text("Friend's name"), findsOneWidget);
         expect(find.text('Phone number'), findsOneWidget);
         expect(find.text('Add Traveller'), findsOneWidget);
+
+        await tester.enterText(
+          find.widgetWithText(TextField, "Friend's name"),
+          'Karthik Rao',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Phone number'),
+          '9876543210',
+        );
+        await tester.tap(find.text('Add Traveller'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Karthik Rao'), findsOneWidget);
+        expect(find.text('Add 1 Person'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -643,16 +702,20 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Host is visible in Travellers from frame 1; Open Room is removed.
+        // Host is visible in Travellers from frame 1; QR button sits beside Contacts; Open Room removed.
         expect(find.text('Travellers (1)'), findsOneWidget);
         expect(find.text('Host (Host)'), findsOneWidget);
+        expect(find.text(AppStrings.travelQrInviteCTA), findsOneWidget);
+        expect(find.text(AppStrings.travelAddContactsCTA), findsOneWidget);
+        expect(
+          tester.getCenter(find.text(AppStrings.travelQrInviteCTA)).dy,
+          tester.getCenter(find.text(AppStrings.travelAddContactsCTA)).dy,
+        );
         expect(find.text(AppStrings.travelOpenRoomCTA), findsNothing);
 
-        // Open manual ticket sheet via Add Ticket -> Enter Manually.
+        // Empty-state Add Ticket button opens manual ticket sheet directly.
         await tester.ensureVisible(find.text(AppStrings.travelAddTicketCTA));
         await tester.tap(find.text(AppStrings.travelAddTicketCTA));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(AppStrings.travelOptionManualTitle));
         await tester.pumpAndSettle();
 
         // Submit the manual ticket sheet for Bus/Metro: no passenger name field, Qty visible.
@@ -700,8 +763,6 @@ void main() {
         expect(find.text('Train'), findsOneWidget);
         await tester.ensureVisible(find.text(AppStrings.travelAddTicketCTA));
         await tester.tap(find.text(AppStrings.travelAddTicketCTA));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(AppStrings.travelOptionManualTitle));
         await tester.pumpAndSettle();
 
         // Passenger name is optional and Qty is shown for platform/counter train tickets.
@@ -803,11 +864,9 @@ void main() {
         expect(find.byType(SegmentedButton<Object>), findsNothing);
         expect(find.text('By Ticket'), findsNothing);
 
-        // Add a named ticket.
+        // Add a named ticket directly from empty-state Add Ticket button.
         await tester.ensureVisible(find.text(AppStrings.travelAddTicketCTA));
         await tester.tap(find.text(AppStrings.travelAddTicketCTA));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(AppStrings.travelOptionManualTitle));
         await tester.pumpAndSettle();
         await tester.enterText(
           find.widgetWithText(TextField, 'Passenger name (optional)'),
@@ -912,5 +971,1231 @@ void main() {
         expect(selected, TravelFeeMode.proportional);
       },
     );
+
+    testWidgets(
+      'TravelInviteAcceptSheet shows assignment details, Final share, and invokes onAccept',
+      (tester) async {
+        var accepted = false;
+        const session = SessionModel(
+          id: 'tr-1',
+          hostId: 'u-host',
+          title: 'Vande Bharat',
+          category: SessionCategory.travelTransit,
+          currency: 'INR',
+          subtotalPaise: 90000,
+          taxPaise: 0,
+          serviceChargePaise: 0,
+          discountPaise: 0,
+          roundOffPaise: 0,
+          totalPaise: 90000,
+          status: SessionStatus.finalized,
+          revision: 2,
+          billMetadata: {'transit_type': 'train'},
+        );
+        const summary = ActiveSessionSummary(
+          session: session,
+          myRole: ParticipantRole.participant,
+          participantCount: 2,
+          completedCount: 2,
+          mySelectionCompleted: true,
+          myAccepted: false,
+          hostDisplayName: 'Deva',
+          myAssignedItemNames: ['ALLP → EKLM'],
+          myFinalAmountPaise: 45000,
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: Scaffold(
+                body: TravelInviteAcceptSheet(
+                  summary: summary,
+                  loadDetails: false,
+                  onAccept: () async => accepted = true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text(AppStrings.travelInviteSheetTitle), findsOneWidget);
+        expect(
+          find.text(AppStrings.activeSplitNotAcceptedPill),
+          findsOneWidget,
+        );
+        expect(find.text('Hosted by Deva'), findsOneWidget);
+        expect(find.text('ALLP → EKLM'), findsOneWidget);
+        expect(find.text('₹450.00'), findsOneWidget);
+        expect(find.text(AppStrings.finalTag), findsOneWidget);
+
+        await tester.tap(find.text('Accept & View Payment'));
+        await tester.pumpAndSettle();
+        expect(accepted, isTrue);
+      },
+    );
+
+    testWidgets(
+      'TravelParticipantScreen shows available tickets, waiting state, and host-assigned lock badge',
+      (tester) async {
+        const travelSession = SessionModel(
+          id: 'tr-room',
+          hostId: 'u-host',
+          title: 'KSRTC Trip',
+          category: SessionCategory.travelTransit,
+          currency: 'INR',
+          subtotalPaise: 6000,
+          taxPaise: 0,
+          serviceChargePaise: 0,
+          discountPaise: 0,
+          roundOffPaise: 0,
+          totalPaise: 6000,
+          status: SessionStatus.active,
+          revision: 1,
+          billMetadata: {'transit_type': 'bus_metro'},
+          items: [
+            BillItemModel(
+              id: 'i1',
+              sessionId: 'tr-room',
+              position: 0,
+              name: 'ALLP → EKM',
+              pricePaise: 3000,
+              itemKind: BillItemKind.ticket,
+            ),
+            BillItemModel(
+              id: 'i2',
+              sessionId: 'tr-room',
+              position: 1,
+              name: 'ALLP → EKM',
+              pricePaise: 3000,
+              itemKind: BillItemKind.ticket,
+            ),
+          ],
+        );
+
+        final testState = SessionRoomState(
+          session: travelSession,
+          participants: const [
+            ParticipantModel(
+              id: 'p-guest',
+              sessionId: 'tr-room',
+              userId: 'u-guest',
+              role: ParticipantRole.participant,
+              displayName: 'Riya',
+            ),
+            ParticipantModel(
+              id: 'p-host',
+              sessionId: 'tr-room',
+              userId: 'u-host',
+              role: ParticipantRole.host,
+              displayName: 'Deva',
+            ),
+          ],
+          claims: const [
+            ClaimModel(
+              id: 'c1',
+              sessionId: 'tr-room',
+              itemId: 'i1',
+              participantId: 'p-guest',
+              source: ClaimSource.hostAssigned,
+            ),
+          ],
+          currentParticipantId: 'p-guest',
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRoomProvider('tr-room').overrideWith(
+                () => TestSessionRoomNotifier('tr-room', testState),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const TravelParticipantScreen(sessionId: 'tr-room'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('KSRTC Trip'), findsOneWidget);
+        expect(find.text('Your Tickets (1)'), findsOneWidget);
+        expect(find.text('Assigned by Host'), findsOneWidget);
+        expect(find.text('Available Tickets (1)'), findsOneWidget);
+        expect(find.text('Select Ticket'), findsOneWidget);
+        expect(find.text(AppStrings.estimatedTag), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'TravelParticipantScreen shows calm waiting state when no tickets are available yet',
+      (tester) async {
+        const travelSession = SessionModel(
+          id: 'tr-wait',
+          hostId: 'u-host',
+          title: 'Evening Metro',
+          category: SessionCategory.travelTransit,
+          currency: 'INR',
+          subtotalPaise: 3000,
+          taxPaise: 0,
+          serviceChargePaise: 0,
+          discountPaise: 0,
+          roundOffPaise: 0,
+          totalPaise: 3000,
+          status: SessionStatus.active,
+          revision: 1,
+          billMetadata: {'transit_type': 'bus_metro'},
+          items: [
+            BillItemModel(
+              id: 'i1',
+              sessionId: 'tr-wait',
+              position: 0,
+              name: 'ALLP → EKM',
+              pricePaise: 3000,
+              itemKind: BillItemKind.ticket,
+            ),
+          ],
+        );
+
+        const waitState = SessionRoomState(
+          session: travelSession,
+          participants: [
+            ParticipantModel(
+              id: 'p-guest',
+              sessionId: 'tr-wait',
+              userId: 'u-guest',
+              role: ParticipantRole.participant,
+              displayName: 'Riya',
+            ),
+            ParticipantModel(
+              id: 'p-host',
+              sessionId: 'tr-wait',
+              userId: 'u-host',
+              role: ParticipantRole.host,
+              displayName: 'Deva',
+            ),
+          ],
+          claims: [
+            ClaimModel(
+              id: 'c1',
+              sessionId: 'tr-wait',
+              itemId: 'i1',
+              participantId: 'p-host',
+              source: ClaimSource.hostAssigned,
+            ),
+          ],
+          currentParticipantId: 'p-guest',
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRoomProvider('tr-wait').overrideWith(
+                () => TestSessionRoomNotifier('tr-wait', waitState),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const TravelParticipantScreen(sessionId: 'tr-wait'),
+            ),
+          ),
+        );
+        // Disable infinite pulse timer by pumping once with MediaQuery.disableAnimations.
+        await tester.pump();
+
+        expect(
+          find.text(AppStrings.travelParticipantWaitingTitle),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Waiting for Deva'), findsOneWidget);
+        expect(find.text('Other Tickets (1)'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Travel SettlementScreen shows all 3 payment methods with Provider copy and zero Restaurant copy',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        const finalizedTravel = SessionModel(
+          id: 'tr-settle',
+          hostId: 'u-host',
+          title: 'Chennai Express',
+          category: SessionCategory.travelTransit,
+          currency: 'INR',
+          subtotalPaise: 45000,
+          taxPaise: 0,
+          serviceChargePaise: 0,
+          discountPaise: 0,
+          roundOffPaise: 0,
+          totalPaise: 45000,
+          status: SessionStatus.finalized,
+          revision: 3,
+        );
+
+        const settleState = SessionRoomState(
+          session: finalizedTravel,
+          participants: [
+            ParticipantModel(
+              id: 'p-guest',
+              sessionId: 'tr-settle',
+              userId: 'u-guest',
+              role: ParticipantRole.participant,
+              displayName: 'Riya',
+            ),
+            ParticipantModel(
+              id: 'p-host',
+              sessionId: 'tr-settle',
+              userId: 'u-host',
+              role: ParticipantRole.host,
+              displayName: 'Deva',
+            ),
+          ],
+          settlements: [
+            SettlementModel(
+              participantId: 'p-guest',
+              sessionId: 'tr-settle',
+              finalAmountPaise: 45000,
+              payPreference: PayPreference.undecided,
+              payStatus: PayStatus.unpaid,
+            ),
+            SettlementModel(
+              participantId: 'p-host',
+              sessionId: 'tr-settle',
+              finalAmountPaise: 0,
+              payPreference: PayPreference.undecided,
+              payStatus: PayStatus.paid,
+            ),
+          ],
+          currentParticipantId: 'p-guest',
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRoomProvider('tr-settle').overrideWith(
+                () => TestSessionRoomNotifier('tr-settle', settleState),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const SettlementScreen(sessionId: 'tr-settle'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Split Finalised'), findsOneWidget);
+        expect(find.text('Pay to Host'), findsOneWidget);
+        expect(find.text('Pay Directly to Provider'), findsOneWidget);
+        expect(find.text('Pay to Host Later'), findsOneWidget);
+        expect(find.text('Trip Travellers'), findsOneWidget);
+        expect(find.text('Paid Provider'), findsOneWidget);
+        expect(find.textContaining('Restaurant'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'TravelParticipantScreen shows Assigning/Reviewing pill instead of Live Sync and breaks down other charges',
+      (tester) async {
+        const travelSession = SessionModel(
+          id: 'tr-charges',
+          hostId: 'u-host',
+          title: 'Vande Bharat',
+          category: SessionCategory.travelTransit,
+          currency: 'INR',
+          subtotalPaise: 91770,
+          taxPaise: 500,
+          serviceChargePaise: 850,
+          discountPaise: 100,
+          roundOffPaise: 0,
+          totalPaise: 93020,
+          status: SessionStatus.active,
+          revision: 1,
+          billMetadata: {'transit_type': 'train'},
+          items: [
+            BillItemModel(
+              id: 'i1',
+              sessionId: 'tr-charges',
+              position: 0,
+              name: 'Riya',
+              pricePaise: 45000,
+              itemKind: BillItemKind.ticket,
+            ),
+            BillItemModel(
+              id: 'i2',
+              sessionId: 'tr-charges',
+              position: 1,
+              name: 'Deva',
+              pricePaise: 45000,
+              itemKind: BillItemKind.ticket,
+            ),
+            BillItemModel(
+              id: 'f1',
+              sessionId: 'tr-charges',
+              position: 2,
+              name: 'Convenience fee',
+              pricePaise: 1770,
+              itemKind: BillItemKind.sharedFee,
+            ),
+          ],
+        );
+
+        const activeState = SessionRoomState(
+          session: travelSession,
+          participants: [
+            ParticipantModel(
+              id: 'p-guest',
+              sessionId: 'tr-charges',
+              userId: 'u-guest',
+              role: ParticipantRole.participant,
+              displayName: 'Riya',
+            ),
+            ParticipantModel(
+              id: 'p-host',
+              sessionId: 'tr-charges',
+              userId: 'u-host',
+              role: ParticipantRole.host,
+              displayName: 'Deva',
+            ),
+          ],
+          claims: [
+            ClaimModel(
+              id: 'c1',
+              sessionId: 'tr-charges',
+              itemId: 'i1',
+              participantId: 'p-guest',
+              source: ClaimSource.hostAssigned,
+            ),
+            ClaimModel(
+              id: 'c2',
+              sessionId: 'tr-charges',
+              itemId: 'i2',
+              participantId: 'p-host',
+              source: ClaimSource.hostAssigned,
+            ),
+            ClaimModel(
+              id: 'cf1',
+              sessionId: 'tr-charges',
+              itemId: 'f1',
+              participantId: 'p-guest',
+              source: ClaimSource.hostAssigned,
+            ),
+            ClaimModel(
+              id: 'cf2',
+              sessionId: 'tr-charges',
+              itemId: 'f1',
+              participantId: 'p-host',
+              source: ClaimSource.hostAssigned,
+            ),
+          ],
+          currentParticipantId: 'p-guest',
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRoomProvider('tr-charges').overrideWith(
+                () => TestSessionRoomNotifier('tr-charges', activeState),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const TravelParticipantScreen(sessionId: 'tr-charges'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Assigning'), findsOneWidget);
+        expect(find.text('Live Sync'), findsNothing);
+        expect(find.text('Convenience fee'), findsOneWidget);
+        expect(find.text('₹17.70'), findsOneWidget);
+        expect(find.text('Trip total (split equally by 2)'), findsOneWidget);
+        expect(find.text('PG / Convenience Fee'), findsOneWidget);
+        expect(find.text('GST / Tax'), findsOneWidget);
+        expect(find.text('Discount'), findsOneWidget);
+        expect(find.text('Your share of taxes & PG'), findsNothing);
+        expect(
+          find.text('Your other charges (${AppStrings.estimatedTag})'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Fares ₹450.00 + charges'), findsOneWidget);
+
+        // Verify Reviewing pill in reviewing status.
+        final reviewingState = SessionRoomState(
+          session: travelSession.copyWith(status: SessionStatus.reviewing),
+          participants: activeState.participants,
+          claims: activeState.claims,
+          currentParticipantId: 'p-guest',
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            key: const ValueKey('reviewing_scope'),
+            overrides: [
+              sessionRoomProvider('tr-charges').overrideWith(
+                () => TestSessionRoomNotifier('tr-charges', reviewingState),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const TravelParticipantScreen(sessionId: 'tr-charges'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Reviewing'), findsOneWidget);
+        expect(find.text('Live Sync'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'UpiPaymentSheet shows Provider copy (never Restaurant) for travel direct payment',
+      (tester) async {
+        final fakeAssist = _StubPaymentAssistService();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              paymentAssistServiceProvider.overrideWithValue(fakeAssist),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: Scaffold(
+                body: UpiPaymentSheet(
+                  sessionId: 'tr-upi',
+                  mode: UpiPaymentSheetMode.payRestaurant,
+                  amountPaise: 45000,
+                  referenceCode: 'SPL-TR01',
+                  payeeName: 'Deva',
+                  isTravel: true,
+                  onMarkPaid: () async {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text("I've Paid the Provider · Notify Host"),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Restaurant'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'TravelTransitScreen persists host assignment immediately before closing bucket sheet',
+      (tester) async {
+        final fakeRepo = _TrackingTravelSessionRepository(
+          session: const SessionModel(
+            id: 'tr-live',
+            hostId: 'u-host',
+            title: 'KSRTC Live',
+            category: SessionCategory.travelTransit,
+            currency: 'INR',
+            subtotalPaise: 6000,
+            taxPaise: 0,
+            serviceChargePaise: 0,
+            discountPaise: 0,
+            roundOffPaise: 0,
+            totalPaise: 6000,
+            status: SessionStatus.active,
+            revision: 1,
+            billMetadata: {'transit_type': 'bus_metro'},
+            items: [
+              BillItemModel(
+                id: 'item-1',
+                sessionId: 'tr-live',
+                position: 0,
+                name: 'Ticket (ALLP → EKM)',
+                pricePaise: 3000,
+                itemKind: BillItemKind.ticket,
+              ),
+              BillItemModel(
+                id: 'item-2',
+                sessionId: 'tr-live',
+                position: 1,
+                name: 'Ticket (ALLP → EKM)',
+                pricePaise: 3000,
+                itemKind: BillItemKind.ticket,
+              ),
+            ],
+          ),
+          participants: const [
+            ParticipantModel(
+              id: 'p-host',
+              sessionId: 'tr-live',
+              userId: 'u-host',
+              role: ParticipantRole.host,
+              displayName: 'Deva',
+            ),
+            ParticipantModel(
+              id: 'p-guest',
+              sessionId: 'tr-live',
+              userId: 'u-guest',
+              role: ParticipantRole.participant,
+              displayName: 'Riya',
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRepositoryProvider.overrideWithValue(fakeRepo),
+              supabaseClientProvider.overrideWithValue(_StubSupabaseClient()),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: TravelTransitScreen(
+                args: TravelTransitRouteArgs(
+                  mode: TravelEntryMode.manual,
+                  transitType: TravelTransitType.busMetro,
+                  initialSession: fakeRepo.session,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Open the bucket assignment sheet.
+        await tester.tap(find.text('Assign (0 / 2)'));
+        await tester.pumpAndSettle();
+
+        // Verify "On Spliqo" text is completely gone.
+        expect(find.textContaining('On Spliqo'), findsNothing);
+
+        // Assign Riya once inside the open sheet (NOT the Travellers chip behind it).
+        await tester.tap(find.text('Riya').last);
+        await tester.pumpAndSettle();
+
+        // Assert ONLY the modified ticket (item-1) was sent so concurrent
+        // participant claims on item-2 are never overwritten.
+        expect(fakeRepo.assignmentCalls, hasLength(1));
+        expect(fakeRepo.assignmentCalls.first['sessionId'], 'tr-live');
+        final sentAssignments =
+            fakeRepo.assignmentCalls.first['assignments']
+                as List<Map<String, dynamic>>;
+        expect(sentAssignments, hasLength(1));
+        expect(sentAssignments.first['item_id'], 'item-1');
+        expect(sentAssignments.first['participant_ids'], ['p-guest']);
+      },
+    );
+
+    testWidgets(
+      'TravelTransitScreen auto-creates draft on first ticket and deletes draft via rounded button',
+      (tester) async {
+        final fakeRepo = _TrackingTravelSessionRepository(
+          session: null,
+          participants: const [
+            ParticipantModel(
+              id: 'p-host',
+              sessionId: 'tr-auto',
+              userId: 'u-host',
+              role: ParticipantRole.host,
+              displayName: 'Deva',
+            ),
+          ],
+        );
+        var popped = false;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRepositoryProvider.overrideWithValue(fakeRepo),
+              supabaseClientProvider.overrideWithValue(_StubSupabaseClient()),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: Builder(
+                builder: (ctx) => Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.of(ctx)
+                            .push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const TravelTransitScreen(
+                                  args: TravelTransitRouteArgs(
+                                    mode: TravelEntryMode.manual,
+                                    transitType: TravelTransitType.busMetro,
+                                  ),
+                                ),
+                              ),
+                            )
+                            .then((_) => popped = true);
+                      },
+                      child: const Text('Open Travel'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open Travel'));
+        await tester.pumpAndSettle();
+
+        // Rounded delete button sits beside Review & Finalize and status starts as Draft.
+        expect(
+          find.byKey(const ValueKey('travel_delete_draft_btn')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('travel_status_pill_unsaved')),
+          findsOneWidget,
+        );
+
+        // Adding the first ticket automatically creates a server draft.
+        await tester.tap(find.text(AppStrings.travelAddTicketCTA));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Fare per ticket'),
+          '40',
+        );
+        await tester.tap(find.text('Add Ticket').last);
+        await tester.pumpAndSettle();
+
+        expect(fakeRepo.createdDraftPayloads, hasLength(1));
+        expect(
+          fakeRepo.createdDraftPayloads.first['category'],
+          'travel_transit',
+        );
+        expect(fakeRepo.createdDraftPayloads.first['total_paise'], 4000);
+        // Saved pill appears once auto-draft finishes syncing.
+        expect(
+          find.byKey(const ValueKey('travel_status_pill_saved')),
+          findsOneWidget,
+        );
+        // Default ticket card view hides inline Qty stepper (edit via Edit sheet).
+        expect(find.text('Qty'), findsNothing);
+
+        // Tap rounded delete button and confirm.
+        await tester.tap(find.byKey(const ValueKey('travel_delete_draft_btn')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('travel_confirm_delete_btn')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(fakeRepo.deletedIds, ['tr-auto']);
+        expect(popped, isTrue);
+      },
+    );
+
+    testWidgets(
+      'ParticipantItemsSheet shows travel ticket empty state (no food icon/copy)',
+      (tester) async {
+        const travelSession = SessionModel(
+          id: 'tr-empty-sheet',
+          hostId: 'u-host',
+          title: 'Metro Ride',
+          category: SessionCategory.travelTransit,
+          currency: 'INR',
+          subtotalPaise: 3000,
+          taxPaise: 0,
+          serviceChargePaise: 0,
+          discountPaise: 0,
+          roundOffPaise: 0,
+          totalPaise: 3000,
+          status: SessionStatus.finalized,
+          revision: 2,
+        );
+        const participant = ParticipantModel(
+          id: 'p-guest',
+          sessionId: 'tr-empty-sheet',
+          userId: 'u-guest',
+          role: ParticipantRole.participant,
+          displayName: 'Riya',
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Builder(
+              builder: (ctx) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () {
+                      ParticipantItemsSheet.show(
+                        ctx,
+                        participant: participant,
+                        isYou: false,
+                        session: travelSession,
+                        claims: const [],
+                        isFinalized: true,
+                      );
+                    },
+                    child: const Text('Open Breakdown'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open Breakdown'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('No tickets assigned yet'), findsOneWidget);
+        expect(find.byIcon(Icons.confirmation_number_outlined), findsOneWidget);
+        expect(find.text('0 tickets assigned'), findsOneWidget);
+        expect(find.text('No items claimed yet'), findsNothing);
+        expect(find.byIcon(Icons.restaurant_menu_rounded), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'TravelParticipantScreen strips legacy Ticket N prefix and shows route icon',
+      (tester) async {
+        const travelSession = SessionModel(
+          id: 'tr-legacy-route',
+          hostId: 'u-host',
+          title: 'KSRTC',
+          category: SessionCategory.travelTransit,
+          currency: 'INR',
+          subtotalPaise: 3000,
+          taxPaise: 0,
+          serviceChargePaise: 0,
+          discountPaise: 0,
+          roundOffPaise: 0,
+          totalPaise: 3000,
+          status: SessionStatus.active,
+          revision: 1,
+          billMetadata: {'transit_type': 'bus_metro'},
+          items: [
+            BillItemModel(
+              id: 'i1',
+              sessionId: 'tr-legacy-route',
+              position: 0,
+              name: 'Ticket 1 (ALLP → EKM)',
+              pricePaise: 3000,
+              itemKind: BillItemKind.ticket,
+            ),
+          ],
+        );
+
+        const roomState = SessionRoomState(
+          session: travelSession,
+          participants: [
+            ParticipantModel(
+              id: 'p-guest',
+              sessionId: 'tr-legacy-route',
+              userId: 'u-guest',
+              role: ParticipantRole.participant,
+              displayName: 'Riya',
+            ),
+            ParticipantModel(
+              id: 'p-host',
+              sessionId: 'tr-legacy-route',
+              userId: 'u-host',
+              role: ParticipantRole.host,
+              displayName: 'Deva',
+            ),
+          ],
+          claims: [
+            ClaimModel(
+              id: 'c1',
+              sessionId: 'tr-legacy-route',
+              itemId: 'i1',
+              participantId: 'p-guest',
+              source: ClaimSource.hostAssigned,
+            ),
+          ],
+          currentParticipantId: 'p-guest',
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRoomProvider('tr-legacy-route').overrideWith(
+                () => TestSessionRoomNotifier('tr-legacy-route', roomState),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const TravelParticipantScreen(sessionId: 'tr-legacy-route'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('ALLP → EKM'), findsOneWidget);
+        expect(find.text('Ticket 1 (ALLP → EKM)'), findsNothing);
+        expect(find.byIcon(Icons.route_rounded), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'TravelParticipantScreen shows Split Deleted dialog when host deletes split',
+      (tester) async {
+        const travelSession = SessionModel(
+          id: 'tr-deleted',
+          hostId: 'u-host',
+          title: 'Evening Metro',
+          category: SessionCategory.travelTransit,
+          currency: 'INR',
+          subtotalPaise: 3000,
+          taxPaise: 0,
+          serviceChargePaise: 0,
+          discountPaise: 0,
+          roundOffPaise: 0,
+          totalPaise: 3000,
+          status: SessionStatus.active,
+          revision: 1,
+          billMetadata: {'transit_type': 'bus_metro'},
+        );
+
+        const deletedState = SessionRoomState(
+          session: travelSession,
+          participants: [
+            ParticipantModel(
+              id: 'p-guest',
+              sessionId: 'tr-deleted',
+              userId: 'u-guest',
+              role: ParticipantRole.participant,
+              displayName: 'Riya',
+            ),
+          ],
+          currentParticipantId: 'p-guest',
+          isDeletedByHost: true,
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRoomProvider('tr-deleted').overrideWith(
+                () => TestSessionRoomNotifier('tr-deleted', deletedState),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: Builder(
+                builder: (ctx) => Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.of(ctx).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const TravelParticipantScreen(
+                              sessionId: 'tr-deleted',
+                            ),
+                          ),
+                        );
+                      },
+                      child: const Text('Open Deleted Trip'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Open Deleted Trip'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+
+        expect(find.text('Split Deleted'), findsOneWidget);
+        expect(
+          find.text(
+            'The host deleted this trip split. You will be returned to Home.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(AppStrings.backToHomeCTA), findsOneWidget);
+
+        await tester.tap(find.text(AppStrings.backToHomeCTA));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+
+        expect(find.text('Open Deleted Trip'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Bus/Metro TravelTransitScreen has empty Trip Name, status pill, dock icon, and delete button',
+      (tester) async {
+        final fakeRepo = _TrackingTravelSessionRepository(
+          session: null,
+          participants: const [
+            ParticipantModel(
+              id: 'p-host',
+              sessionId: 'tr-bus',
+              userId: 'u-host',
+              role: ParticipantRole.host,
+              displayName: 'Deva',
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRepositoryProvider.overrideWithValue(fakeRepo),
+              supabaseClientProvider.overrideWithValue(_StubSupabaseClient()),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const TravelTransitScreen(
+                args: TravelTransitRouteArgs(
+                  mode: TravelEntryMode.manual,
+                  transitType: TravelTransitType.busMetro,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // No default "Transit Trip" placeholder text pre-filled.
+        expect(find.text('Transit Trip'), findsNothing);
+        expect(
+          find.byKey(const ValueKey('travel_status_pill_unsaved')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('travel_delete_draft_btn')),
+          findsOneWidget,
+        );
+        expect(find.byIcon(Icons.confirmation_number_outlined), findsWidgets);
+
+        // Adding a ticket saves draft and switches status pill to Draft saved.
+        await tester.tap(find.text(AppStrings.travelAddTicketCTA));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Fare per ticket'),
+          '35',
+        );
+        await tester.tap(find.text('Add Ticket').last);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('travel_status_pill_saved')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'HostReviewScreen uses Tickets/Trip copy (never Items/Bill) for travel sessions',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        const travelReview = SessionModel(
+          id: 'tr-review',
+          hostId: 'u-host',
+          title: 'Vande Bharat',
+          category: SessionCategory.travelTransit,
+          currency: 'INR',
+          subtotalPaise: 46770,
+          taxPaise: 0,
+          serviceChargePaise: 0,
+          discountPaise: 0,
+          roundOffPaise: 0,
+          totalPaise: 46770,
+          status: SessionStatus.reviewing,
+          revision: 2,
+          billMetadata: {'transit_type': 'train'},
+          items: [
+            BillItemModel(
+              id: 't1',
+              sessionId: 'tr-review',
+              position: 0,
+              name: 'ALLP → EKM',
+              pricePaise: 45000,
+              itemKind: BillItemKind.ticket,
+            ),
+            BillItemModel(
+              id: 'f1',
+              sessionId: 'tr-review',
+              position: 1,
+              name: 'Convenience Fee',
+              pricePaise: 1770,
+              itemKind: BillItemKind.sharedFee,
+            ),
+          ],
+        );
+
+        const reviewState = SessionRoomState(
+          session: travelReview,
+          participants: [
+            ParticipantModel(
+              id: 'p-host',
+              sessionId: 'tr-review',
+              userId: 'u-host',
+              role: ParticipantRole.host,
+              displayName: 'Deva',
+            ),
+            ParticipantModel(
+              id: 'p-guest',
+              sessionId: 'tr-review',
+              userId: 'u-guest',
+              role: ParticipantRole.participant,
+              displayName: 'Riya',
+            ),
+          ],
+          claims: [
+            ClaimModel(
+              id: 'c1',
+              sessionId: 'tr-review',
+              itemId: 't1',
+              participantId: 'p-guest',
+              source: ClaimSource.hostAssigned,
+            ),
+            ClaimModel(
+              id: 'cf1',
+              sessionId: 'tr-review',
+              itemId: 'f1',
+              participantId: 'p-guest',
+              source: ClaimSource.hostAssigned,
+            ),
+          ],
+          currentParticipantId: 'p-host',
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRoomProvider('tr-review').overrideWith(
+                () => TestSessionRoomNotifier('tr-review', reviewState),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const HostReviewScreen(sessionId: 'tr-review'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Traveller Allocation Preview'), findsOneWidget);
+        expect(find.text('1/1 tickets assigned'), findsOneWidget);
+        expect(find.textContaining('1 ticket assigned · Est.'), findsOneWidget);
+        expect(find.text('Trip Summary'), findsOneWidget);
+        expect(find.text('Finalise Trip & Generate Shares'), findsOneWidget);
+        expect(find.textContaining('items claimed'), findsNothing);
+        expect(find.textContaining('items allocated'), findsNothing);
+        expect(find.text('Bill Reconciliation'), findsNothing);
+        expect(find.textContaining('Finalise Bill'), findsNothing);
+      },
+    );
   });
+}
+
+class _StubGoTrueClient implements GoTrueClient {
+  @override
+  User? get currentUser => null;
+
+  @override
+  Session? get currentSession => null;
+
+  @override
+  Stream<AuthState> get onAuthStateChange => const Stream<AuthState>.empty();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubSupabaseClient implements SupabaseClient {
+  final _StubGoTrueClient _auth = _StubGoTrueClient();
+
+  @override
+  GoTrueClient get auth => _auth;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubPaymentAssistService extends PaymentAssistService {
+  new() : super(secureStorage: SecureStorageService());
+
+  @override
+  Future<List<InstalledUpiApp>> getInstalledUpiApps() async => const [
+    InstalledUpiApp(id: 'com.google.android.apps.nbu.paisa.user', name: 'GPay'),
+  ];
+}
+
+class _TrackingTravelSessionRepository extends FakeSessionRepository {
+  new({required super.session, required super.participants});
+
+  final List<Map<String, dynamic>> assignmentCalls = [];
+  final List<String> deletedIds = [];
+
+  @override
+  Future<SessionModel> createDraftSession(
+    Map<String, dynamic> draftData, {
+    String? idempotencyKey,
+  }) async {
+    createdDraftPayloads.add(draftData);
+    final rawItems = (draftData['items'] as List<dynamic>? ?? const [])
+        .cast<Map<String, dynamic>>();
+    final created = SessionModel(
+      id: 'tr-auto',
+      hostId: 'u-host',
+      title: draftData['title'] as String? ?? 'Bus / Metro Trip',
+      category: SessionCategory.travelTransit,
+      currency: 'INR',
+      subtotalPaise: draftData['subtotal_paise'] as int,
+      taxPaise: draftData['tax_paise'] as int? ?? 0,
+      serviceChargePaise: draftData['service_charge_paise'] as int? ?? 0,
+      discountPaise: draftData['discount_paise'] as int? ?? 0,
+      roundOffPaise: draftData['round_off_paise'] as int? ?? 0,
+      totalPaise: draftData['total_paise'] as int,
+      status: SessionStatus.draft,
+      revision: 1,
+      items: [
+        for (var i = 0; i < rawItems.length; i++)
+          BillItemModel(
+            id: 'srv-item-$i',
+            sessionId: 'tr-auto',
+            position: i,
+            name: rawItems[i]['name'] as String,
+            pricePaise: rawItems[i]['price_paise'] as int,
+            itemKind: BillItemKind.fromString(
+              rawItems[i]['item_kind'] as String? ?? 'ticket',
+            ),
+          ),
+      ],
+    );
+    session = created;
+    return created;
+  }
+
+  @override
+  Future<void> deleteSession(String sessionId) async {
+    deletedIds.add(sessionId);
+  }
+
+  @override
+  Future<Map<String, dynamic>> updateTicketAssignments({
+    required String sessionId,
+    required List<Map<String, dynamic>> assignments,
+    bool syncSharedFees = true,
+  }) async {
+    assignmentCalls.add({
+      'sessionId': sessionId,
+      'assignments': assignments,
+      'syncSharedFees': syncSharedFees,
+    });
+    return {
+      'session_id': sessionId,
+      'assigned_item_count': assignments
+          .where((a) => (a['participant_ids'] as List<dynamic>).isNotEmpty)
+          .length,
+      'total_claim_count': assignments.length,
+    };
+  }
 }
