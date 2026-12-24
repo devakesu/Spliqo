@@ -16,8 +16,11 @@ from pydantic import (
 from app.schemas.payments import normalize_upi_id, normalize_upi_mobile
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
-SessionCategory = Literal["food", "travel_transit"]
-BillItemKind = Literal["standard", "ticket", "shared_fee"]
+SessionCategory = Literal["food", "travel_transit", "travel_ride"]
+BillItemKind = Literal["standard", "ticket", "shared_fee", "leg"]
+RideVehicleType = Literal["auto", "taxi", "self_drive"]
+RideDistanceMode = Literal["auto_route", "manual", "equal_legs"]
+RideDistanceSource = Literal["osrm", "manual", "equal"]
 MAX_BILL_METADATA_ENTRIES = 30
 MAX_BILL_METADATA_KEY_LEN = 60
 MAX_BILL_METADATA_VALUE_LEN = 200
@@ -73,6 +76,75 @@ class CreateDraftItemSchema(BaseModel):
         return normalize_clean_text(v)
 
 
+class RideStopInputSchema(BaseModel):
+    """Strict ordered stop payload for a travel_ride session."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    stop_order: StrictInt = Field(..., ge=0, le=14)
+    label: str = Field(..., min_length=1, max_length=80)
+    latitude_e6: StrictInt | None = Field(default=None, ge=-90_000_000, le=90_000_000)
+    longitude_e6: StrictInt | None = Field(
+        default=None,
+        ge=-180_000_000,
+        le=180_000_000,
+    )
+    distance_from_prev_meters: StrictInt | None = Field(
+        default=None,
+        ge=1,
+        le=50_000_000,
+    )
+    distance_source: RideDistanceSource | None = None
+
+    @field_validator("label")
+    @classmethod
+    def clean_label(cls, v: str) -> str:
+        return normalize_clean_text(v)
+
+
+class RideDetailsRequest(BaseModel):
+    """Structured vehicle, charge pools, and ordered stops for travel_ride sessions."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    vehicle_type: RideVehicleType
+    distance_mode: RideDistanceMode
+    base_fare_paise: StrictInt = Field(0, ge=0, le=10_000_000)
+    fuel_paise: StrictInt = Field(0, ge=0, le=10_000_000)
+    tolls_paise: StrictInt = Field(0, ge=0, le=10_000_000)
+    other_charges_paise: StrictInt = Field(0, ge=0, le=10_000_000)
+    stops: list[RideStopInputSchema] = Field(..., min_length=2, max_length=15)
+
+
+class RideStopResponse(BaseModel):
+    """Response DTO for a single persisted ride stop."""
+
+    id: str | None = None
+    stop_order: int
+    label: str
+    latitude_e6: int | None = None
+    longitude_e6: int | None = None
+    distance_from_prev_meters: int | None = None
+    distance_source: str | None = None
+
+    @field_validator("id", mode="before")
+    @classmethod
+    def stringify_optional_uuid(cls, v: Any) -> str | None:
+        return None if v is None else str(v)
+
+
+class RideDetailsResponse(BaseModel):
+    """Response DTO for structured travel_ride metadata and stops."""
+
+    vehicle_type: str
+    distance_mode: str
+    base_fare_paise: int
+    fuel_paise: int
+    tolls_paise: int
+    other_charges_paise: int
+    stops: list[RideStopResponse] = Field(default_factory=list[RideStopResponse])
+
+
 class CreateDraftSessionRequest(BaseModel):
     """Request payload to create a new draft session."""
 
@@ -89,6 +161,7 @@ class CreateDraftSessionRequest(BaseModel):
     host_display_name: str = Field("Host", min_length=1, max_length=40)
     bill_metadata: dict[str, str] = Field(default_factory=dict[str, str])
     items: list[CreateDraftItemSchema] = Field(..., min_length=1, max_length=200)
+    ride_details: RideDetailsRequest | None = None
 
     @field_validator("title", "host_display_name")
     @classmethod
@@ -115,6 +188,7 @@ class UpdateDraftSessionRequest(BaseModel):
     total_paise: StrictInt = Field(..., ge=1, le=10_000_000)
     bill_metadata: dict[str, str] | None = None
     items: list[CreateDraftItemSchema] = Field(..., min_length=1, max_length=200)
+    ride_details: RideDetailsRequest | None = None
 
     @field_validator("title")
     @classmethod
@@ -145,7 +219,10 @@ class PatchDraftSessionRequest(BaseModel):
     round_off_paise: StrictInt | None = None
     total_paise: StrictInt | None = Field(None, ge=1, le=10_000_000)
     bill_metadata: dict[str, str] | None = None
-    items: list[CreateDraftItemSchema] | None = Field(None, min_length=1, max_length=200)
+    items: list[CreateDraftItemSchema] | None = Field(
+        None, min_length=1, max_length=200,
+    )
+    ride_details: RideDetailsRequest | None = None
 
     @field_validator("title")
     @classmethod
@@ -196,6 +273,7 @@ class SessionResponse(BaseModel):
     revision: int
     bill_metadata: dict[str, str] = Field(default_factory=dict[str, str])
     items: list[BillItemResponse] = Field(default_factory=list[BillItemResponse])
+    ride_details: RideDetailsResponse | None = None
 
     @field_validator("id", "host_id", mode="before")
     @classmethod

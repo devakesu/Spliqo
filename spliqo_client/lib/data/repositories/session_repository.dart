@@ -6,6 +6,7 @@ import 'package:spliqo/data/datasources/api_client.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/payment_intent.dart';
 import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/domain/models/travel_ride_models.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -119,6 +120,54 @@ class SessionRepository {
       '/sessions/$sessionId/assignments',
       body: {'assignments': assignments, 'sync_shared_fees': syncSharedFees},
     );
+  }
+
+  /// Autocomplete stop names via backend-proxied Photon (degrades safely offline).
+  Future<List<PlaceSuggestionModel>> searchPlaces({
+    required String query,
+    double? lat,
+    double? lon,
+  }) async {
+    final trimmed = query.trim();
+    if (trimmed.length < 2) {
+      return const <PlaceSuggestionModel>[];
+    }
+    try {
+      final qp = <String, String>{
+        'q': trimmed,
+        if (lat != null) 'lat': lat.toStringAsFixed(6),
+        if (lon != null) 'lon': lon.toStringAsFixed(6),
+      };
+      final response = await _apiClient.get(
+        '/travel/routing/places',
+        queryParameters: qp,
+      );
+      final rawList = response['suggestions'] as List<dynamic>? ?? const [];
+      return rawList
+          .map((e) => PlaceSuggestionModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } on Object {
+      return const <PlaceSuggestionModel>[];
+    }
+  }
+
+  /// Fetch consecutive road distances in meters via backend-proxied OSRM.
+  Future<RouteDistanceResult> fetchRouteDistances(
+    List<({double lat, double lon})> stops,
+  ) async {
+    try {
+      final response = await _apiClient.post(
+        '/travel/routing/distances',
+        body: {
+          'stops': [
+            for (final s in stops) {'lat': s.lat, 'lon': s.lon},
+          ],
+        },
+      );
+      return RouteDistanceResult.fromJson(response);
+    } on Object {
+      return const RouteDistanceResult(degraded: true);
+    }
   }
 
   /// Create a draft session manually (Screen 1 / Food Bill form).
@@ -482,11 +531,11 @@ class SessionRepository {
         }
       }
 
-      // Fetch assigned ticket names for unaccepted Travel invitations so the
-      // Home card and confirmation sheet show the assigned ticket immediately.
+      // Fetch assigned ticket/leg names for unaccepted Travel invitations so the
+      // Home card and confirmation sheet show the assigned items immediately.
       final pendingTravelIds = <String>[
         for (final s in sessions)
-          if (s.category == SessionCategory.travelTransit &&
+          if (s.category.isTravel &&
               (myRoleBySession[s.id] ?? ParticipantRole.participant) !=
                   ParticipantRole.host &&
               !(myAcceptedBySession[s.id] ?? true))
@@ -510,7 +559,7 @@ class SessionRepository {
                 .from('bill_items')
                 .select('id, session_id, name, item_kind')
                 .inFilter('session_id', pendingTravelIds)
-                .eq('item_kind', 'ticket'),
+                .inFilter('item_kind', const ['ticket', 'leg']),
           ]);
           final itemNameById = <String, String>{};
           for (final raw in previewResults[1] as List<dynamic>) {
@@ -616,14 +665,51 @@ class SessionRepository {
         );
       }
 
-      final itemsRows = await _supabaseClient
-          .from('bill_items')
-          .select(_itemColumns)
-          .eq('session_id', sessionId)
-          .order('position');
-
+      final isRide =
+          (sessionRow['category'] as String? ?? 'food').toLowerCase() ==
+          'travel_ride';
       final fullData = Map<String, dynamic>.from(sessionRow);
-      fullData['items'] = itemsRows;
+
+      if (isRide) {
+        final extras = await Future.wait<dynamic>([
+          _supabaseClient
+              .from('bill_items')
+              .select(_itemColumns)
+              .eq('session_id', sessionId)
+              .order('position'),
+          _supabaseClient
+              .from('ride_details')
+              .select(
+                'session_id, vehicle_type, distance_mode, base_fare_paise, '
+                'fuel_paise, tolls_paise, other_charges_paise',
+              )
+              .eq('session_id', sessionId)
+              .maybeSingle(),
+          _supabaseClient
+              .from('ride_stops')
+              .select(
+                'id, session_id, stop_order, label, latitude_e6, longitude_e6, '
+                'distance_from_prev_meters, distance_source',
+              )
+              .eq('session_id', sessionId)
+              .order('stop_order'),
+        ]);
+        fullData['items'] = extras[0];
+        final rawRide = extras[1] as Map<String, dynamic>?;
+        if (rawRide != null) {
+          final rideCopy = Map<String, dynamic>.from(rawRide);
+          rideCopy['stops'] = extras[2];
+          fullData['ride_details'] = rideCopy;
+        }
+      } else {
+        final itemsRows = await _supabaseClient
+            .from('bill_items')
+            .select(_itemColumns)
+            .eq('session_id', sessionId)
+            .order('position');
+        fullData['items'] = itemsRows;
+      }
+
       return SessionModel.fromJson(fullData);
     } on Failure {
       rethrow;

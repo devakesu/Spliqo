@@ -76,7 +76,9 @@ def decrypt_field(
     """Decrypt a local AES-256-GCM encrypted bytea payload."""
     validate_key(key)
     if len(payload) < NONCE_LENGTH_BYTES + 16:
-        raise FLEDecryptionError("Payload too short to contain a valid nonce and auth tag.")
+        raise FLEDecryptionError(
+            "Payload too short to contain a valid nonce and auth tag.",
+        )
 
     nonce = payload[:NONCE_LENGTH_BYTES]
     ciphertext_and_tag = payload[NONCE_LENGTH_BYTES:]
@@ -86,7 +88,9 @@ def decrypt_field(
         decrypted_bytes = aesgcm.decrypt(nonce, ciphertext_and_tag, associated_data)
         return decrypted_bytes.decode("utf-8")
     except InvalidTag as err:
-        raise FLEDecryptionError("Authentication tag verification failed or ciphertext tampered.") from err
+        raise FLEDecryptionError(
+            "Authentication tag verification failed or ciphertext tampered.",
+        ) from err
     except UnicodeDecodeError as err:
         raise FLEDecryptionError("Decrypted data is not valid UTF-8.") from err
 
@@ -97,7 +101,9 @@ def compute_blind_index(
 ) -> str:
     """Compute an HMAC-SHA256 blind index for exact-match database lookups."""
     validate_key(key)
-    return hmac.new(key, plaintext.strip().lower().encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.new(
+        key, plaintext.strip().lower().encode("utf-8"), hashlib.sha256,
+    ).hexdigest()
 
 
 class EnvelopeEncryptor:
@@ -160,7 +166,9 @@ class EnvelopeEncryptor:
                 raise FLEKeyError(f"Failed to wrap DEK via KMS: {err}") from err
 
             if len(wrapped_dek) == 0 or len(wrapped_dek) > 65535:
-                raise FLEKeyError("Wrapped DEK length out of valid bounds (1..65535 bytes).")
+                raise FLEKeyError(
+                    "Wrapped DEK length out of valid bounds (1..65535 bytes).",
+                )
 
             self._active_dek = plaintext_dek
             self._active_wrapped_dek = wrapped_dek
@@ -184,7 +192,9 @@ class EnvelopeEncryptor:
             try:
                 plaintext_dek = await self._kms.unwrap_key(wrapped_dek)
             except KMSError as err:
-                raise FLEDecryptionError(f"Failed to unwrap DEK via KMS: {err}") from err
+                raise FLEDecryptionError(
+                    f"Failed to unwrap DEK via KMS: {err}",
+                ) from err
 
             validate_key(plaintext_dek)
             self._cache_dek(wrapped_dek, plaintext_dek)

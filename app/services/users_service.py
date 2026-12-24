@@ -14,7 +14,9 @@ def mask_phone_number(e164_phone: str) -> str:
     """Return a privacy-safe masked phone string (e.g. +91••••••3210)."""
     if len(e164_phone) <= 4:
         return "••••"
-    prefix = e164_phone[:3] if e164_phone.startswith("+") and len(e164_phone) > 7 else ""
+    prefix = (
+        e164_phone[:3] if e164_phone.startswith("+") and len(e164_phone) > 7 else ""
+    )
     last_four = e164_phone[-4:]
     hidden_count = max(4, len(e164_phone) - len(prefix) - 4)
     return f"{prefix}{'•' * hidden_count}{last_four}"

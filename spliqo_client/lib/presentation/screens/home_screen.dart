@@ -14,12 +14,15 @@ import 'package:spliqo/core/theme/app_typography.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/domain/models/travel_ride_models.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
 import 'package:spliqo/presentation/screens/travel_participant_screen.dart';
+import 'package:spliqo/presentation/screens/travel_ride_participant_screen.dart';
+import 'package:spliqo/presentation/screens/travel_ride_screen.dart';
 import 'package:spliqo/presentation/screens/travel_transit_screen.dart';
 import 'package:spliqo/presentation/widgets/food_bill_entry_dialog.dart';
 import 'package:spliqo/presentation/widgets/join_room_sheet.dart';
@@ -136,11 +139,60 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       initialToken: initialToken,
     );
     if (result != null && mounted) {
-      if (result.category == SessionCategory.travelTransit) {
+      if (result.category == SessionCategory.travelRide) {
+        await _pushTravelRideParticipant(result.sessionId);
+      } else if (result.category == SessionCategory.travelTransit) {
         await _pushTravelParticipant(result.sessionId);
       } else {
         await _pushActiveRoom(result.sessionId);
       }
+    }
+  }
+
+  Future<void> _pushTravelRide(TravelRideRouteArgs args) async {
+    if (GoRouter.maybeOf(context) != null) {
+      await context.push(AppRoutes.travelRide, extra: args);
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => TravelRideScreen(args: args)),
+      );
+    }
+    _refreshHomeLists();
+  }
+
+  Future<void> _pushTravelRideParticipant(String sessionId) async {
+    if (GoRouter.maybeOf(context) != null) {
+      await context.push(AppRoutes.travelRideSession(sessionId));
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => TravelRideParticipantScreen(sessionId: sessionId),
+        ),
+      );
+    }
+    _refreshHomeLists();
+  }
+
+  Future<void> _handleResumeTravelRideActive(String sessionId) async {
+    if (_resumingDraftId != null) {
+      return;
+    }
+    setState(() => _resumingDraftId = sessionId);
+    try {
+      final fullSession = await ref
+          .read(sessionRepositoryProvider)
+          .fetchSession(sessionId);
+      if (!mounted) {
+        return;
+      }
+      setState(() => _resumingDraftId = null);
+      await _pushTravelRide(TravelRideRouteArgs(initialSession: fullSession));
+    } on Object {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _resumingDraftId = null);
+      SpliqoToast.error(context, 'Could not open this ride split.');
     }
   }
 
@@ -187,7 +239,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   Future<void> _handleActiveSplitTap(ActiveSessionSummary item) async {
     final session = item.session;
-    final isTravel = session.category == SessionCategory.travelTransit;
+    final isTravel = session.category.isTravel;
+    final isRide = session.category.isRide;
 
     if (!item.isHost && !item.myAccepted) {
       final accepted = await TravelInviteAcceptSheet.show(
@@ -205,6 +258,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       }
       if (item.isFinalized) {
         await _pushSettlement(session.id);
+      } else if (isRide) {
+        await _pushTravelRideParticipant(session.id);
       } else if (isTravel) {
         await _pushTravelParticipant(session.id);
       } else {
@@ -217,6 +272,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       await _pushSettlement(session.id);
     } else if (session.status == SessionStatus.reviewing && item.isHost) {
       await _pushHostReview(session.id);
+    } else if (isRide) {
+      if (item.isHost) {
+        await _handleResumeTravelRideActive(session.id);
+      } else {
+        await _pushTravelRideParticipant(session.id);
+      }
     } else if (isTravel) {
       if (item.isHost) {
         await _handleResumeTravelActive(session.id);
@@ -301,7 +362,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   Future<void> _handleTravelTap() async {
     final sub = await TravelCategoryDialog.show(context);
-    if (sub == null || sub == TravelSubCategory.autoTaxi || !mounted) {
+    if (sub == null || !mounted) {
+      return;
+    }
+    if (sub == TravelSubCategory.autoTaxi) {
+      await _pushTravelRide(const TravelRideRouteArgs());
       return;
     }
     final transitType = sub == TravelSubCategory.train
@@ -337,7 +402,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         return;
       }
       setState(() => _resumingDraftId = null);
-      if (fullSession.category == SessionCategory.travelTransit) {
+      if (fullSession.category == SessionCategory.travelRide) {
+        await _pushTravelRide(TravelRideRouteArgs(initialSession: fullSession));
+      } else if (fullSession.category == SessionCategory.travelTransit) {
         await _pushTravelTransit(
           TravelTransitRouteArgs(
             mode: TravelEntryMode.manual,
@@ -510,7 +577,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
 
     if (loadedSession != null && mounted) {
-      if (loadedSession.category == SessionCategory.travelTransit) {
+      if (loadedSession.category == SessionCategory.travelRide) {
+        await _pushTravelRide(
+          TravelRideRouteArgs(initialSession: loadedSession),
+        );
+      } else if (loadedSession.category == SessionCategory.travelTransit) {
         await _pushTravelTransit(
           TravelTransitRouteArgs(
             mode: TravelEntryMode.manual,
@@ -999,7 +1070,11 @@ class _ActiveSplitCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final session = summary.session;
-    final isTravel = session.category == SessionCategory.travelTransit;
+    final isTravel = session.category.isTravel;
+    final isRide = session.category.isRide;
+    final travelIcon = isRide
+        ? Icons.local_taxi_rounded
+        : Icons.directions_transit_rounded;
     final isUnacceptedInvite = !summary.isHost && !summary.myAccepted;
     final isReviewing = session.status == SessionStatus.reviewing;
     final isFinalized = summary.isFinalized;
@@ -1045,9 +1120,7 @@ class _ActiveSplitCard extends StatelessWidget {
           statusFg = colors.infoFg;
           iconBg = colors.infoSoftBg;
           borderColor = colors.infoBorder;
-          leadingIcon = isTravel
-              ? Icons.directions_transit_rounded
-              : Icons.payments_outlined;
+          leadingIcon = isTravel ? travelIcon : Icons.payments_outlined;
           statusLabel = AppStrings.activeSplitSettlingPill;
           progressCopy = '${summary.unsettledCount} remaining to settle';
         }
@@ -1064,9 +1137,7 @@ class _ActiveSplitCard extends StatelessWidget {
         statusFg = colors.infoFg;
         iconBg = colors.infoSoftBg;
         borderColor = colors.infoBorder;
-        leadingIcon = isTravel
-            ? Icons.directions_transit_rounded
-            : Icons.payments_outlined;
+        leadingIcon = isTravel ? travelIcon : Icons.payments_outlined;
         statusLabel = AppStrings.activeSplitSettlingPill;
         progressCopy = 'Payment pending';
       }
@@ -1087,9 +1158,7 @@ class _ActiveSplitCard extends StatelessWidget {
       borderColor = needsAttention
           ? colors.warningBorder
           : (isTravel ? colors.infoBorder : colors.primaryBorder);
-      leadingIcon = isTravel
-          ? Icons.directions_transit_rounded
-          : Icons.bolt_rounded;
+      leadingIcon = isTravel ? travelIcon : Icons.bolt_rounded;
       statusLabel = AppStrings.activeSplitLivePill;
       progressCopy =
           '${summary.participantCount} joined · '
@@ -1256,7 +1325,7 @@ class _DraftSplitCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isTravel = draft.category == SessionCategory.travelTransit;
+    final isTravel = draft.category.isTravel;
     final updatedLabel = _formatRelativeUpdated(
       draft.updatedAt ?? draft.createdAt,
     );
@@ -1288,7 +1357,9 @@ class _DraftSplitCard extends StatelessWidget {
                   ),
                   child: Icon(
                     isTravel
-                        ? Icons.directions_transit_rounded
+                        ? (draft.category.isRide
+                              ? Icons.local_taxi_rounded
+                              : Icons.directions_transit_rounded)
                         : Icons.receipt_long_rounded,
                     size: 20,
                     color: isTravel ? colors.infoFg : colors.warningFg,

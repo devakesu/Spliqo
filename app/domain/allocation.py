@@ -93,7 +93,9 @@ def calculate_split(
         raise ValueError("total_out_of_range")
 
     items_total = _distribute_items(items, claims, participants)
-    adjustment = total_paise - subtotal_paise  # signed: tax + service - discount + round-off
+    adjustment = (
+        total_paise - subtotal_paise
+    )  # signed: tax + service - discount + round-off
     if abs(adjustment) > 0 and sum(items_total.values()) > 0:
         adj = split_exact(abs(adjustment), items_total)
     else:

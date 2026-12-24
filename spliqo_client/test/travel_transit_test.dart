@@ -262,7 +262,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text(AppStrings.travelSubAutoTitle), findsOneWidget);
-        expect(find.text(AppStrings.comingSoonBadge), findsOneWidget);
+        expect(find.text(AppStrings.comingSoonBadge), findsNothing);
         expect(find.text(AppStrings.travelSubBusMetroTitle), findsOneWidget);
         expect(find.text(AppStrings.travelSubTrainTitle), findsOneWidget);
 

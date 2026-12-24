@@ -71,7 +71,7 @@ class ParticipantItemsSheet extends StatefulWidget {
       (sum, entry) => sum + entry.sharePaise,
     );
 
-    final isTravel = session.category == SessionCategory.travelTransit;
+    final isTravel = session.category.isTravel;
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,

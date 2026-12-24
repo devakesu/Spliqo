@@ -119,7 +119,9 @@ class InfisicalKMSClient:
                     },
                 )
             except httpx.HTTPError as err:
-                raise KMSAuthError(f"Infisical Universal Auth request failed: {err}") from err
+                raise KMSAuthError(
+                    f"Infisical Universal Auth request failed: {err}",
+                ) from err
 
             if resp.status_code != 200:
                 raise KMSAuthError(
@@ -129,14 +131,18 @@ class InfisicalKMSClient:
             data = resp.json()
             token = data.get("accessToken")
             if not isinstance(token, str) or not token:
-                raise KMSAuthError("Infisical Universal Auth response missing accessToken.")
+                raise KMSAuthError(
+                    "Infisical Universal Auth response missing accessToken.",
+                )
 
             expires_in = float(data.get("expiresIn", DEFAULT_TOKEN_TTL_SECONDS))
             self._access_token = token
             self._token_expires_at = time.monotonic() + expires_in
             return token
 
-    async def _kms_post(self, operation: str, payload: dict[str, str]) -> dict[str, object]:
+    async def _kms_post(
+        self, operation: str, payload: dict[str, str],
+    ) -> dict[str, object]:
         """Call Infisical KMS encrypt/decrypt with automatic single-retry on 401."""
         token = await self._get_access_token()
         path = f"/v1/kms/keys/{self._key_id}/{operation}"
@@ -156,7 +162,9 @@ class InfisicalKMSClient:
                     headers={"Authorization": f"Bearer {token}"},
                 )
         except httpx.HTTPError as err:
-            raise KMSKeyError(f"Infisical KMS {operation} request failed: {err}") from err
+            raise KMSKeyError(
+                f"Infisical KMS {operation} request failed: {err}",
+            ) from err
 
         if resp.status_code != 200:
             raise KMSKeyError(
@@ -197,7 +205,9 @@ class InfisicalKMSClient:
         try:
             dek = base64.b64decode(b64_dek, validate=True)
         except ValueError as err:
-            raise KMSKeyError("Infisical KMS decrypt returned invalid base64 DEK.") from err
+            raise KMSKeyError(
+                "Infisical KMS decrypt returned invalid base64 DEK.",
+            ) from err
 
         if len(dek) != KEY_LENGTH_BYTES:
             raise KMSKeyError(

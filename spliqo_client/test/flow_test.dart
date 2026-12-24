@@ -11,6 +11,7 @@ import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/payment_intent.dart';
 import 'package:spliqo/domain/models/payout_profile.dart';
 import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/domain/models/travel_ride_models.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
@@ -77,6 +78,18 @@ class FakeSessionRepository implements SessionRepository {
   List<ReceiptDocumentFile>? lastParsedDocuments;
   ParseReceiptResult? parseResultOverride;
   Exception? parseError;
+
+  @override
+  Future<List<PlaceSuggestionModel>> searchPlaces({
+    required String query,
+    double? lat,
+    double? lon,
+  }) async => const <PlaceSuggestionModel>[];
+
+  @override
+  Future<RouteDistanceResult> fetchRouteDistances(
+    List<({double lat, double lon})> stops,
+  ) async => const RouteDistanceResult(degraded: true);
 
   @override
   Future<ParseReceiptResult> parseReceiptDocuments({

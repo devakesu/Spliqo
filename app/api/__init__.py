@@ -1,2 +1,1 @@
 """Spliqo API Package."""
-

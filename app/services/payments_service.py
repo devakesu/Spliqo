@@ -55,9 +55,13 @@ def _validate_settlement_for_intent(settlement: dict[str, Any] | None) -> int:
     if not settlement:
         raise NotFoundError("Settlement record not found.")
     if settlement["pay_status"] != "unpaid":
-        raise ConflictError(f"Cannot fetch payout details for payment in '{settlement['pay_status']}' status.")
+        raise ConflictError(
+            f"Cannot fetch payout details for payment in '{settlement['pay_status']}' status.",
+        )
     if settlement["pay_preference"] != "pay_to_host":
-        raise ConflictError("Host payout details are only available when 'pay_to_host' is selected.")
+        raise ConflictError(
+            "Host payout details are only available when 'pay_to_host' is selected.",
+        )
     amount = settlement["final_amount_paise"]
     if amount is None or amount <= 0:
         raise ConflictError("No payable balance due.")
@@ -228,14 +232,18 @@ async def get_payment_intent(
             raise NotFoundError("Session not found.")
 
         if session_row["status"] != "finalized":
-            raise ConflictError("Payment details are only available for finalized sessions.")
+            raise ConflictError(
+                "Payment details are only available for finalized sessions.",
+            )
 
         participant = await sessions_repo.get_participant(conn, session_id, user_id)
         if not participant:
             raise NotFoundError("Session not found.")
 
         if participant["role"] == "host":
-            raise ConflictError("Host already paid the restaurant; no payment details needed.")
+            raise ConflictError(
+                "Host already paid the restaurant; no payment details needed.",
+            )
 
         participant_id = str(participant["id"])
         settlement = await settlements_repo.get_settlement(conn, participant_id)
@@ -244,7 +252,9 @@ async def get_payment_intent(
         # Fetch and decrypt the single payout method chosen for this session.
         # SECURITY: Bound to session_id:host_id AAD and never exposed outside this response.
         host_id = str(session_row["host_id"])
-        session_method = await settlements_repo.get_session_payout_method(conn, session_id)
+        session_method = await settlements_repo.get_session_payout_method(
+            conn, session_id,
+        )
         payout_method_type: Literal["upi_id", "upi_phone"] | None = None
         payout_method_value: str | None = None
         if session_method and session_method.get("value_encrypted"):
@@ -263,7 +273,9 @@ async def get_payment_intent(
 
         participants = await sessions_repo.list_participants(conn, session_id)
         host_participant = next((p for p in participants if p["role"] == "host"), None)
-        host_name = str(host_participant["display_name"]) if host_participant else "Host"
+        host_name = (
+            str(host_participant["display_name"]) if host_participant else "Host"
+        )
 
         return PaymentIntentResponse(
             payout_method_type=payout_method_type,
@@ -287,7 +299,9 @@ async def update_payment_preference(
             raise NotFoundError("Session not found.")
 
         if session_row["status"] != "finalized":
-            raise ConflictError("Payment preference can only be chosen after finalization.")
+            raise ConflictError(
+                "Payment preference can only be chosen after finalization.",
+            )
 
         participant = await sessions_repo.get_participant(conn, session_id, user_id)
         if not participant:
@@ -299,9 +313,13 @@ async def update_payment_preference(
             raise NotFoundError("Settlement record not found.")
 
         if settlement["pay_status"] in ("pending", "paid"):
-            raise ConflictError(f"Cannot change preference once payment is '{settlement['pay_status']}'.")
+            raise ConflictError(
+                f"Cannot change preference once payment is '{settlement['pay_status']}'.",
+            )
 
-        updated = await settlements_repo.update_pay_preference(conn, participant_id, preference)
+        updated = await settlements_repo.update_pay_preference(
+            conn, participant_id, preference,
+        )
 
         await audit_repo.record_audit_event(
             conn=conn,
@@ -341,12 +359,16 @@ async def mark_payment_pending(
             raise NotFoundError("Settlement record not found.")
 
         if settlement["pay_preference"] not in _MARK_PENDING_PREFS:
-            raise ConflictError("Choose 'pay_to_host' or 'pay_restaurant' before marking payment pending.")
+            raise ConflictError(
+                "Choose 'pay_to_host' or 'pay_restaurant' before marking payment pending.",
+            )
 
         if settlement["pay_status"] != "unpaid":
             raise ConflictError(f"Payment is already '{settlement['pay_status']}'.")
 
-        updated = await settlements_repo.update_pay_status(conn, participant_id, "pending")
+        updated = await settlements_repo.update_pay_status(
+            conn, participant_id, "pending",
+        )
 
         await audit_repo.record_audit_event(
             conn=conn,
@@ -394,7 +416,9 @@ async def confirm_payment(
             current_status=settlement["pay_status"],
         )
 
-        updated = await settlements_repo.update_pay_status(conn, target_participant_id, new_status)
+        updated = await settlements_repo.update_pay_status(
+            conn, target_participant_id, new_status,
+        )
 
         await audit_repo.record_audit_event(
             conn=conn,

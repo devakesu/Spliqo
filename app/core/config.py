@@ -60,7 +60,12 @@ class Settings(BaseSettings):
     rate_limit_parse: str = "15/minute"
     rate_limit_join: str = "20/minute"
     rate_limit_invites: str = "20/minute"
+    rate_limit_routing: str = "60/minute"
     redis_url: str | None = None
+
+    # --- External Routing Services (Photon autocomplete & OSRM road distances) ---
+    photon_base_url: str = "https://photon.komoot.io"
+    osrm_base_url: str = "https://router.project-osrm.org"
 
     # --- Database Settings ---
     database_url: str

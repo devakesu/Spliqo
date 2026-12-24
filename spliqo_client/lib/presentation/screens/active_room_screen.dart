@@ -14,10 +14,13 @@ import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/domain/models/travel_ride_models.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
 import 'package:spliqo/presentation/screens/travel_participant_screen.dart';
+import 'package:spliqo/presentation/screens/travel_ride_participant_screen.dart';
+import 'package:spliqo/presentation/screens/travel_ride_screen.dart';
 import 'package:spliqo/presentation/screens/travel_transit_screen.dart';
 import 'package:spliqo/presentation/widgets/bill_item_tile.dart';
 import 'package:spliqo/presentation/widgets/connection_status_pill.dart';
@@ -313,7 +316,7 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
     final loadedSession = state.session;
     if (!_hasRedirectedToTravel &&
         loadedSession != null &&
-        loadedSession.category == SessionCategory.travelTransit &&
+        loadedSession.category.isTravel &&
         loadedSession.status != SessionStatus.finalized) {
       _hasRedirectedToTravel = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -324,7 +327,24 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
         if (route != null && !route.isActive) {
           return;
         }
-        if (state.isHost) {
+        if (loadedSession.category.isRide) {
+          if (state.isHost) {
+            final args = TravelRideRouteArgs(initialSession: loadedSession);
+            replaceSessionRoute(
+              context,
+              goRoutePath: AppRoutes.travelRide,
+              extra: args,
+              fallbackBuilder: (_) => TravelRideScreen(args: args),
+            );
+          } else {
+            replaceSessionRoute(
+              context,
+              goRoutePath: AppRoutes.travelRideSession(widget.sessionId),
+              fallbackBuilder: (_) =>
+                  TravelRideParticipantScreen(sessionId: widget.sessionId),
+            );
+          }
+        } else if (state.isHost) {
           final args = TravelTransitRouteArgs(
             mode: TravelEntryMode.manual,
             initialSession: loadedSession,

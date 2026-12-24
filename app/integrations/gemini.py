@@ -122,7 +122,9 @@ class ParsedReceiptData(BaseModel):
     merchant_name: str = Field(..., min_length=1, max_length=120)
     invoice_number: str | None = Field(default=None, max_length=MAX_METADATA_KEY_LEN)
     items: list[ParsedLineItem] = Field(
-        ..., min_length=1, max_length=MAX_EXPANDED_ITEMS,
+        ...,
+        min_length=1,
+        max_length=MAX_EXPANDED_ITEMS,
     )
     subtotal_paise: StrictInt = Field(..., gt=0, le=MAX_RECEIPT_TOTAL_PAISE)
     cgst_paise: StrictInt = Field(default=0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
@@ -180,7 +182,9 @@ class GeminiCircuitBreaker:
     """In-process circuit breaker guarding upstream Gemini Vision calls."""
 
     def __init__(
-        self, failure_threshold: int = 5, recovery_seconds: float = 60.0,
+        self,
+        failure_threshold: int = 5,
+        recovery_seconds: float = 60.0,
     ) -> None:
         self._failure_threshold = failure_threshold
         self._recovery_seconds = recovery_seconds
@@ -323,7 +327,8 @@ def _sanitize_image_sync(data: bytes) -> tuple[bytes, str]:
 
 
 async def _prepare_parts(
-    parts: list[ReceiptUploadPart], is_pdf: bool,
+    parts: list[ReceiptUploadPart],
+    is_pdf: bool,
 ) -> list[ReceiptUploadPart]:
     """Sanitize images off the event loop; pass verified PDF bytes through."""
     if is_pdf:
@@ -331,7 +336,8 @@ async def _prepare_parts(
     sanitized: list[ReceiptUploadPart] = []
     for part in parts:
         clean_bytes, clean_mime = await asyncio.to_thread(
-            _sanitize_image_sync, part.data,
+            _sanitize_image_sync,
+            part.data,
         )
         sanitized.append(ReceiptUploadPart(data=clean_bytes, content_type=clean_mime))
     return sanitized
@@ -562,7 +568,8 @@ def _normalize_bill_metadata(parsed: ParsedReceiptData) -> dict[str, str]:
         meta[entry.key] = entry.value
 
     if len(meta) < MAX_METADATA_ENTRIES and not _has_matching_key(
-        meta, ("restaurant name", "merchant name", "merchant", "restaurant"),
+        meta,
+        ("restaurant name", "merchant name", "merchant", "restaurant"),
     ):
         meta["Restaurant Name"] = parsed.merchant_name[:MAX_METADATA_VALUE_LEN]
 
@@ -761,7 +768,8 @@ async def parse_receipt_documents(
                 flags=flags,
                 detected_gst_bps=detected_bps,
                 session_title=format_session_title(
-                    parsed.merchant_name, parsed.invoice_number,
+                    parsed.merchant_name,
+                    parsed.invoice_number,
                 ),
                 bill_metadata=_normalize_bill_metadata(parsed),
                 model_id="mock",
@@ -811,7 +819,8 @@ async def parse_receipt_documents(
         raise
     except (json.JSONDecodeError, KeyError, IndexError, ValueError, TypeError) as exc:
         logger.warning(
-            "Failed to decode Gemini structured output: %s", type(exc).__name__,
+            "Failed to decode Gemini structured output: %s",
+            type(exc).__name__,
         )
         raise SpliqoBaseError(
             code="ocr_parse_failed",
@@ -827,7 +836,8 @@ async def parse_receipt_documents(
         flags=flags,
         detected_gst_bps=detected_bps,
         session_title=format_session_title(
-            parsed.merchant_name, parsed.invoice_number,
+            parsed.merchant_name,
+            parsed.invoice_number,
         ),
         bill_metadata=_normalize_bill_metadata(parsed),
         model_id=settings.gemini_model_id,

@@ -1,2 +1,1 @@
 """Spliqo Core Application Module."""
-

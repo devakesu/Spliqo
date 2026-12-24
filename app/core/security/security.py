@@ -32,8 +32,7 @@ def _check_content_length(content_length: str | None) -> Response | None:
                 status_code=413,
                 content={
                     "detail": (
-                        "Payload too large. "
-                        "Maximum allowed request payload is 10MB."
+                        "Payload too large. Maximum allowed request payload is 10MB."
                     ),
                 },
             )

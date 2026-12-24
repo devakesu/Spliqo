@@ -86,7 +86,10 @@ class UnresolvedItemsError(ConflictError):
         unclaimed_item_ids: list[str],
         message: str = "All items must be resolved before finalizing the session.",
     ) -> None:
-        fields = [{"field": f"item:{item_id}", "reason": "unclaimed"} for item_id in unclaimed_item_ids]
+        fields = [
+            {"field": f"item:{item_id}", "reason": "unclaimed"}
+            for item_id in unclaimed_item_ids
+        ]
         super().__init__(
             message=message,
             code="unresolved_items",
@@ -115,16 +118,18 @@ def format_error_response(
 ) -> dict[str, Any]:
     """Format payload according to the standard error envelope (Section 14)."""
     return {
-      "error": {
-        "code": code,
-        "message": message,
-        "fields": fields or [],
-        "request_id": request_id,
-      },
+        "error": {
+            "code": code,
+            "message": message,
+            "fields": fields or [],
+            "request_id": request_id,
+        },
     }
 
 
-async def spliqo_exception_handler(request: Request, exc: SpliqoBaseError) -> JSONResponse:
+async def spliqo_exception_handler(
+    request: Request, exc: SpliqoBaseError,
+) -> JSONResponse:
     """Handle domain exceptions."""
     request_id = request.headers.get("X-Request-ID", "unknown")
     content = format_error_response(
@@ -153,4 +158,6 @@ async def validation_exception_handler(
         request_id=request_id,
         fields=fields,
     )
-    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, content=content)
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, content=content,
+    )

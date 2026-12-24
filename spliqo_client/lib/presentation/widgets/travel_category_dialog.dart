@@ -7,15 +7,14 @@ import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
-import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 
 /// Travel sub-category option returned by [TravelCategoryDialog].
 enum TravelSubCategory { autoTaxi, busMetro, train }
 
 /// Dialog opened when tapping the Travel category card on Home.
 ///
-/// Mirrors [FoodBillEntryDialog] using Ocean-Blue Travel accents:
-/// 1. **Auto / Taxi** (deferred — displays "Coming soon" badge)
+/// Mirrors [FoodBillEntryDialog] using Travel accents:
+/// 1. **Auto / Taxi / Fuel** (active — shared segment ride & fuel split)
 /// 2. **Bus / Metro** (active — unnamed fare buckets)
 /// 3. **Train** (active — passenger-wise IRCTC/train tickets)
 class TravelCategoryDialog extends StatelessWidget {
@@ -144,19 +143,15 @@ class TravelCategoryDialog extends StatelessWidget {
                   const SizedBox(height: AppSpacing.lg),
                   _TravelOptionTile(
                     icon: Icons.local_taxi_rounded,
-                    iconBg: colors.surfaceVariant,
-                    iconFg: colors.textMuted,
-                    borderColor: colors.border,
+                    iconBg: colors.tealSoftBg,
+                    iconFg: colors.tealFg,
+                    borderColor: colors.tealBorder,
                     title: AppStrings.travelSubAutoTitle,
                     subtitle: AppStrings.travelSubAutoSubtitle,
-                    badgeLabel: AppStrings.comingSoonBadge,
-                    enabled: false,
+                    enabled: true,
                     onTap: () {
-                      unawaited(HapticFeedbackService.lightImpact());
-                      SpliqoToast.info(
-                        context,
-                        'Auto / Taxi splitting is coming in the next phase.',
-                      );
+                      unawaited(HapticFeedbackService.selection());
+                      Navigator.of(context).pop(TravelSubCategory.autoTaxi);
                     },
                   ),
                   const SizedBox(height: AppSpacing.sm + 4),
@@ -207,7 +202,6 @@ class _TravelOptionTile extends StatelessWidget {
     required this.subtitle,
     required this.enabled,
     required this.onTap,
-    this.badgeLabel,
   });
 
   final IconData icon;
@@ -216,7 +210,6 @@ class _TravelOptionTile extends StatelessWidget {
   final Color borderColor;
   final String title;
   final String subtitle;
-  final String? badgeLabel;
   final bool enabled;
   final VoidCallback onTap;
 
@@ -268,25 +261,6 @@ class _TravelOptionTile extends StatelessWidget {
                                 : colors.textSecondary,
                           ),
                         ),
-                        if (badgeLabel != null)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.sm,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.surfaceVariant,
-                              borderRadius: AppRadius.roundedFull,
-                              border: Border.all(color: colors.borderStrong),
-                            ),
-                            child: Text(
-                              badgeLabel!,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.textSecondary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
                       ],
                     ),
                     const SizedBox(height: 2),

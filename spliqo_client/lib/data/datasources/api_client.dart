@@ -75,9 +75,15 @@ class ApiClient {
     }
   }
 
-  Future<Map<String, dynamic>> get(String path) async {
+  Future<Map<String, dynamic>> get(
+    String path, {
+    Map<String, String>? queryParameters,
+  }) async {
     try {
-      final uri = _buildUri(path);
+      final baseUri = _buildUri(path);
+      final uri = (queryParameters != null && queryParameters.isNotEmpty)
+          ? baseUri.replace(queryParameters: queryParameters)
+          : baseUri;
       final headers = await _headers();
       final response = await _httpClient
           .get(uri, headers: headers)

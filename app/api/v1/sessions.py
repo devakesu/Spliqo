@@ -31,7 +31,9 @@ router = APIRouter(prefix="/sessions", tags=["Sessions"])
 
 
 @router.post(
-    "/parse", response_model=ParseReceiptResponse, status_code=status.HTTP_201_CREATED,
+    "/parse",
+    response_model=ParseReceiptResponse,
+    status_code=status.HTTP_201_CREATED,
 )
 @limiter.limit(settings.rate_limit_parse)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def parse_receipt_session(
@@ -78,7 +80,9 @@ def _parse_existing_fingerprints_form(
     try:
         decoded: Any = json.loads(raw)
         if not isinstance(decoded, list) or len(decoded) > 50:  # pyright: ignore[reportUnknownArgumentType]
-            raise ValueError("existing_fingerprints must be a list of at most 50 items.")
+            raise ValueError(
+                "existing_fingerprints must be a list of at most 50 items.",
+            )
         return [ExistingTicketFingerprint.model_validate(item) for item in decoded]  # pyright: ignore[reportUnknownVariableType]
     except (json.JSONDecodeError, ValidationError, ValueError) as exc:
         raise SpliqoBaseError(
@@ -150,7 +154,9 @@ async def update_ticket_assignments(
 
 
 @router.post(
-    "/draft", response_model=SessionResponse, status_code=status.HTTP_201_CREATED,
+    "/draft",
+    response_model=SessionResponse,
+    status_code=status.HTTP_201_CREATED,
 )
 async def create_draft_session(
     data: CreateDraftSessionRequest,
@@ -168,7 +174,9 @@ async def update_draft_session(
 ) -> SessionResponse:
     """Update line items and adjustments in an existing draft session before activation."""
     return await sessions_service.update_draft(
-        user_id=user_id, session_id=session_id, data=data,
+        user_id=user_id,
+        session_id=session_id,
+        data=data,
     )
 
 
@@ -180,7 +188,9 @@ async def patch_draft_session(
 ) -> SessionResponse:
     """Partially update changed fields of a draft session with optimistic concurrency."""
     return await sessions_service.patch_draft(
-        user_id=user_id, session_id=session_id, data=data,
+        user_id=user_id,
+        session_id=session_id,
+        data=data,
     )
 
 
@@ -200,7 +210,8 @@ async def activate_session(
 ) -> SessionResponse:
     """Host action to activate a draft session."""
     return await sessions_service.activate_session(
-        user_id=user_id, session_id=session_id,
+        user_id=user_id,
+        session_id=session_id,
     )
 
 
@@ -244,7 +255,9 @@ async def finalize_session(
 ) -> FinalizeSessionResponse:
     """Host action to authoritatively finalize a session with one payout method."""
     return await sessions_service.finalize_session(
-        user_id=user_id, session_id=session_id, data=data,
+        user_id=user_id,
+        session_id=session_id,
+        data=data,
     )
 
 
@@ -255,7 +268,8 @@ async def cancel_session(
 ) -> SessionResponse:
     """Host action to cancel a draft, active, or reviewing session."""
     return await sessions_service.cancel_session(
-        user_id=user_id, session_id=session_id,
+        user_id=user_id,
+        session_id=session_id,
     )
 
 
@@ -266,5 +280,6 @@ async def delete_session(
 ) -> dict[str, str]:
     """Host action to permanently delete a draft or active session."""
     return await sessions_service.delete_session(
-        user_id=user_id, session_id=session_id,
+        user_id=user_id,
+        session_id=session_id,
     )

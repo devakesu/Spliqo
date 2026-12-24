@@ -13,7 +13,9 @@ from app.services import users_service
 router = APIRouter(prefix="/users", tags=["Users"])
 
 
-@router.get("/me/profile", response_model=UserProfileResponse, status_code=status.HTTP_200_OK)
+@router.get(
+    "/me/profile", response_model=UserProfileResponse, status_code=status.HTTP_200_OK,
+)
 @limiter.limit(settings.rate_limit_profile)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def get_my_profile(
     request: Request,
@@ -24,7 +26,9 @@ async def get_my_profile(
     return await users_service.get_my_profile(user_id=user_id)
 
 
-@router.put("/me/profile", response_model=UserProfileResponse, status_code=status.HTTP_200_OK)
+@router.put(
+    "/me/profile", response_model=UserProfileResponse, status_code=status.HTTP_200_OK,
+)
 @limiter.limit(settings.rate_limit_profile)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def update_my_profile(
     request: Request,

@@ -105,7 +105,9 @@ async def preview_invite(
     )
 
 
-@router.post("/join", response_model=ParticipantResponse, status_code=status.HTTP_200_OK)
+@router.post(
+    "/join", response_model=ParticipantResponse, status_code=status.HTTP_200_OK,
+)
 @limiter.limit(settings.rate_limit_join)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def join_session(
     request: Request,

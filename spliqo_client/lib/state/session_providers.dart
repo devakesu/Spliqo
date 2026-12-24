@@ -807,6 +807,47 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
     return worker;
   }
 
+  /// Atomically aligns the caller's self-claimed `leg` items to [targetLegItemIds].
+  ///
+  /// Uses the existing per-item intent coalescing workers so rapid stop-range
+  /// changes never race, and strictly skips `host_assigned` claims on unclaim.
+  Future<void> applyRideLegSelection(Set<String> targetLegItemIds) async {
+    final activeSession = state.session;
+    final participantId = state.currentParticipantId;
+    if (activeSession == null ||
+        participantId == null ||
+        activeSession.status != SessionStatus.active ||
+        state.isSelectionCompleted) {
+      return;
+    }
+
+    final futures = <Future<void>>[];
+    for (final item in activeSession.items) {
+      if (item.itemKind != BillItemKind.leg) {
+        continue;
+      }
+      final existingClaim = state.claims.cast<ClaimModel?>().firstWhere(
+        (c) => c?.itemId == item.id && c?.participantId == participantId,
+        orElse: () => null,
+      );
+      final currentlyClaimed = existingClaim != null;
+      final shouldClaim = targetLegItemIds.contains(item.id);
+      if (shouldClaim == currentlyClaimed) {
+        continue;
+      }
+      if (!shouldClaim &&
+          existingClaim != null &&
+          existingClaim.source == ClaimSource.hostAssigned) {
+        // SECURITY: Participants must never remove host-assigned claims.
+        continue;
+      }
+      futures.add(toggleClaim(item.id));
+    }
+    if (futures.isNotEmpty) {
+      await Future.wait(futures);
+    }
+  }
+
   Future<void> _drainItemClaimWorker(
     String itemId,
     String participantId,

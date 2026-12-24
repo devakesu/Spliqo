@@ -42,4 +42,3 @@ limiter = Limiter(
     enabled=settings.enable_rate_limiting,
     storage_uri=settings.redis_url,  # type: ignore[call-arg]
 )
-

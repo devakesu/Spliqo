@@ -72,8 +72,7 @@ class _TravelInviteAcceptSheetState
   String? _hostName;
   List<BillItemModel> _assignedTickets = const <BillItemModel>[];
 
-  bool get _isTravel =>
-      widget.summary.session.category == SessionCategory.travelTransit;
+  bool get _isTravel => widget.summary.session.category.isTravel;
   bool get _isFinalized => widget.summary.isFinalized;
 
   String get _transitLabel {

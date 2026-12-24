@@ -10,9 +10,11 @@ import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/domain/allocation/allocation.dart';
 import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/domain/models/travel_ride_models.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
+import 'package:spliqo/presentation/screens/travel_ride_screen.dart';
 import 'package:spliqo/presentation/screens/travel_transit_screen.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
 import 'package:spliqo/presentation/widgets/participant_items_sheet.dart';
@@ -47,8 +49,12 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final isTravel =
-        ref.read(sessionRoomProvider(widget.sessionId)).session?.category ==
-        SessionCategory.travelTransit;
+        ref
+            .read(sessionRoomProvider(widget.sessionId))
+            .session
+            ?.category
+            .isTravel ??
+        false;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -162,7 +168,15 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
           final refreshed = ref
               .read(sessionRoomProvider(widget.sessionId))
               .session;
-          if (refreshed?.category == SessionCategory.travelTransit) {
+          if (refreshed?.category == SessionCategory.travelRide) {
+            final args = TravelRideRouteArgs(initialSession: refreshed);
+            replaceSessionRoute(
+              context,
+              goRoutePath: AppRoutes.travelRide,
+              extra: args,
+              fallbackBuilder: (_) => TravelRideScreen(args: args),
+            );
+          } else if (refreshed?.category == SessionCategory.travelTransit) {
             final args = TravelTransitRouteArgs(
               mode: TravelEntryMode.manual,
               initialSession: refreshed,
@@ -358,7 +372,7 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
       );
     }
 
-    final isTravel = session.category == SessionCategory.travelTransit;
+    final isTravel = session.category.isTravel;
 
     // Partition claimed vs unclaimed items (integer paise only).
     final claimedItemIds = state.claims.map((c) => c.itemId).toSet();

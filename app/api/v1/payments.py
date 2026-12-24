@@ -29,7 +29,11 @@ def _trace_id(request: Request) -> str | None:
     return str(req_id) if req_id else None
 
 
-@router.get("/payout-profile", response_model=PayoutProfileResponse, status_code=status.HTTP_200_OK)
+@router.get(
+    "/payout-profile",
+    response_model=PayoutProfileResponse,
+    status_code=status.HTTP_200_OK,
+)
 @limiter.limit(settings.rate_limit_profile)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def get_payout_profile(
     request: Request,
@@ -40,7 +44,11 @@ async def get_payout_profile(
     return await payments_service.get_my_payout_profile(user_id=user_id)
 
 
-@router.put("/payout-profile", response_model=PayoutProfileResponse, status_code=status.HTTP_200_OK)
+@router.put(
+    "/payout-profile",
+    response_model=PayoutProfileResponse,
+    status_code=status.HTTP_200_OK,
+)
 @limiter.limit(settings.rate_limit_profile)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def upsert_payout_profile(
     request: Request,
@@ -56,16 +64,22 @@ async def upsert_payout_profile(
     )
 
 
-@router.get("/sessions/{session_id}/payment-intent", response_model=PaymentIntentResponse)
+@router.get(
+    "/sessions/{session_id}/payment-intent", response_model=PaymentIntentResponse,
+)
 async def get_payment_intent(
     session_id: str,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> PaymentIntentResponse:
     """Fetch host's decrypted payout UPI IDs & mobile number for a finalized session."""
-    return await payments_service.get_payment_intent(user_id=user_id, session_id=session_id)
+    return await payments_service.get_payment_intent(
+        user_id=user_id, session_id=session_id,
+    )
 
 
-@router.patch("/sessions/{session_id}/payment-preference", response_model=SettlementResponse)
+@router.patch(
+    "/sessions/{session_id}/payment-preference", response_model=SettlementResponse,
+)
 async def update_payment_preference(
     session_id: str,
     data: UpdatePayPreferenceRequest,
@@ -79,16 +93,22 @@ async def update_payment_preference(
     )
 
 
-@router.post("/sessions/{session_id}/payment-pending", response_model=SettlementResponse)
+@router.post(
+    "/sessions/{session_id}/payment-pending", response_model=SettlementResponse,
+)
 async def mark_payment_pending(
     session_id: str,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> SettlementResponse:
     """Participant marks 'I have paid' for host confirmation."""
-    return await payments_service.mark_payment_pending(user_id=user_id, session_id=session_id)
+    return await payments_service.mark_payment_pending(
+        user_id=user_id, session_id=session_id,
+    )
 
 
-@router.post("/sessions/{session_id}/payment-confirm", response_model=SettlementResponse)
+@router.post(
+    "/sessions/{session_id}/payment-confirm", response_model=SettlementResponse,
+)
 async def confirm_payment(
     session_id: str,
     data: ConfirmPaymentRequest,

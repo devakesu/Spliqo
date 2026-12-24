@@ -1,30 +1,47 @@
 /// Enums and domain models for Spliqo sessions, participants, claims, and settlements.
 library;
 
+import 'package:spliqo/domain/models/travel_ride_models.dart';
+
 enum SessionCategory {
   food,
-  travelTransit;
+  travelTransit,
+  travelRide;
 
   static SessionCategory fromString(String value) {
-    return value.toLowerCase() == 'travel_transit'
-        ? SessionCategory.travelTransit
-        : SessionCategory.food;
+    switch (value.toLowerCase()) {
+      case 'travel_transit':
+        return SessionCategory.travelTransit;
+      case 'travel_ride':
+        return SessionCategory.travelRide;
+      default:
+        return SessionCategory.food;
+    }
   }
 
   String toApiString() {
     switch (this) {
       case SessionCategory.travelTransit:
         return 'travel_transit';
+      case SessionCategory.travelRide:
+        return 'travel_ride';
       case SessionCategory.food:
         return 'food';
     }
   }
+
+  bool get isTransit => this == SessionCategory.travelTransit;
+  bool get isRide => this == SessionCategory.travelRide;
+  bool get isTravel =>
+      this == SessionCategory.travelTransit ||
+      this == SessionCategory.travelRide;
 }
 
 enum BillItemKind {
   standard,
   ticket,
-  sharedFee;
+  sharedFee,
+  leg;
 
   static BillItemKind fromString(String value) {
     switch (value.toLowerCase()) {
@@ -32,6 +49,8 @@ enum BillItemKind {
         return BillItemKind.ticket;
       case 'shared_fee':
         return BillItemKind.sharedFee;
+      case 'leg':
+        return BillItemKind.leg;
       default:
         return BillItemKind.standard;
     }
@@ -43,6 +62,8 @@ enum BillItemKind {
         return 'ticket';
       case BillItemKind.sharedFee:
         return 'shared_fee';
+      case BillItemKind.leg:
+        return 'leg';
       case BillItemKind.standard:
         return 'standard';
     }
@@ -151,6 +172,7 @@ class SessionModel {
     this.category = SessionCategory.food,
     this.billMetadata = const <String, String>{},
     this.items = const <BillItemModel>[],
+    this.rideDetails,
     this.createdAt,
     this.updatedAt,
   });
@@ -171,6 +193,11 @@ class SessionModel {
         }
       }
     }
+
+    final rawRide = json['ride_details'];
+    final parsedRide = rawRide is Map<String, dynamic>
+        ? RideDetailsModel.fromJson(rawRide)
+        : null;
 
     final rawCreatedAt = json['created_at'];
     final rawUpdatedAt = json['updated_at'];
@@ -193,6 +220,7 @@ class SessionModel {
       ),
       billMetadata: parsedMeta,
       items: itemsList,
+      rideDetails: parsedRide,
       createdAt: rawCreatedAt is String
           ? DateTime.tryParse(rawCreatedAt)
           : null,
@@ -217,6 +245,7 @@ class SessionModel {
   final SessionCategory category;
   final Map<String, String> billMetadata;
   final List<BillItemModel> items;
+  final RideDetailsModel? rideDetails;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -236,6 +265,7 @@ class SessionModel {
     SessionCategory? category,
     Map<String, String>? billMetadata,
     List<BillItemModel>? items,
+    RideDetailsModel? rideDetails,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -255,6 +285,7 @@ class SessionModel {
       category: category ?? this.category,
       billMetadata: billMetadata ?? this.billMetadata,
       items: items ?? this.items,
+      rideDetails: rideDetails ?? this.rideDetails,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -277,6 +308,7 @@ class SessionModel {
       'category': category.toApiString(),
       'bill_metadata': billMetadata,
       'items': items.map((i) => i.toJson()).toList(),
+      if (rideDetails != null) 'ride_details': rideDetails!.toJson(),
       if (createdAt != null) 'created_at': createdAt!.toIso8601String(),
       if (updatedAt != null) 'updated_at': updatedAt!.toIso8601String(),
     };

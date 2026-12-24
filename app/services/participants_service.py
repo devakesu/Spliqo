@@ -89,7 +89,9 @@ async def _validate_invite_targets(
             raise NotFoundError("Target ticket item not found in this session.")
     if target_participant_id is not None:
         target_p = await sessions_repo.get_participant_by_id(
-            conn, session_id, target_participant_id,
+            conn,
+            session_id,
+            target_participant_id,
         )
         if not target_p:
             raise NotFoundError("Target participant not found in this session.")
@@ -125,7 +127,10 @@ async def create_invite(
             )
 
         await _validate_invite_targets(
-            conn, session_id, target_item_id, target_participant_id,
+            conn,
+            session_id,
+            target_item_id,
+            target_participant_id,
         )
 
         if revoke_previous:
@@ -196,7 +201,9 @@ async def _resolve_contact_participant(
     if matched_user is not None:
         matched_user_id = str(matched_user["id"])
         existing = await sessions_repo.get_participant(
-            conn, session_id, matched_user_id,
+            conn,
+            session_id,
+            matched_user_id,
         )
         if existing is not None:
             return existing, True, True, current_count
@@ -216,7 +223,9 @@ async def _resolve_contact_participant(
 
     # Deduplicate non-Spliqo contacts already saved as placeholders in this session.
     existing_placeholder = await invites_repo.get_placeholder_by_phone_bidx(
-        conn, session_id, phone_bidx,
+        conn,
+        session_id,
+        phone_bidx,
     )
     if existing_placeholder is not None:
         return existing_placeholder, False, True, current_count
@@ -259,10 +268,11 @@ async def _resolve_contact_batch(
             continue
         seen_phone_bidx.add(phone_bidx)
 
-        row, matched, was_existing, current_count = (
-            await _resolve_contact_participant(
-                conn, session_id, entry, current_count,
-            )
+        row, matched, was_existing, current_count = await _resolve_contact_participant(
+            conn,
+            session_id,
+            entry,
+            current_count,
         )
         pid = str(row["id"])
         if pid not in seen_participant_ids:
@@ -296,9 +306,12 @@ async def create_placeholders(
             )
 
         current_count = await invites_repo.count_participants(conn, session_id)
-        results, matched_count, placeholder_count, skipped_duplicate_count = (
-            await _resolve_contact_batch(conn, session_id, items, current_count)
-        )
+        (
+            results,
+            matched_count,
+            placeholder_count,
+            skipped_duplicate_count,
+        ) = await _resolve_contact_batch(conn, session_id, items, current_count)
 
         # SECURITY: Audit counts only; never log phone numbers or blind indexes.
         await audit_repo.record_audit_event(
@@ -376,7 +389,9 @@ async def _load_slot_preview_details(
     slot_participant_name: str | None = None
     if invite.get("target_participant_id") is not None:
         tp = await sessions_repo.get_participant_by_id(
-            conn, session_id, str(invite["target_participant_id"]),
+            conn,
+            session_id,
+            str(invite["target_participant_id"]),
         )
         if tp:
             slot_participant_name = str(tp["display_name"])
@@ -440,9 +455,11 @@ async def preview_invite(
             )
 
         _ensure_invite_slot_available(invite)
-        slot_item_name, slot_item_price_paise, slot_participant_name = (
-            await _load_slot_preview_details(conn, session_id, invite)
-        )
+        (
+            slot_item_name,
+            slot_item_price_paise,
+            slot_participant_name,
+        ) = await _load_slot_preview_details(conn, session_id, invite)
 
         return InvitePreviewResponse(
             session_title=str(session_row["title"]),
@@ -467,20 +484,31 @@ async def _resolve_slot_participant(
     if target_participant_id is not None:
         if existing is None:
             upgraded = await invites_repo.claim_placeholder_participant(
-                conn, session_id, target_participant_id, user_id, display_name,
+                conn,
+                session_id,
+                target_participant_id,
+                user_id,
+                display_name,
             )
             if upgraded is not None:
                 return upgraded
         elif str(existing["id"]) != target_participant_id:
             target = await sessions_repo.get_participant_by_id(
-                conn, session_id, target_participant_id,
+                conn,
+                session_id,
+                target_participant_id,
             )
             if target and target.get("user_id") is None:
                 await invites_repo.transfer_participant_claims(
-                    conn, session_id, target_participant_id, str(existing["id"]),
+                    conn,
+                    session_id,
+                    target_participant_id,
+                    str(existing["id"]),
                 )
                 await invites_repo.delete_participant(
-                    conn, session_id, target_participant_id,
+                    conn,
+                    session_id,
+                    target_participant_id,
                 )
                 return existing
 
@@ -556,7 +584,9 @@ async def join_session(
 
         existing = await sessions_repo.get_participant(conn, session_id, user_id)
         target_item_id = (
-            None if invite.get("target_item_id") is None else str(invite["target_item_id"])
+            None
+            if invite.get("target_item_id") is None
+            else str(invite["target_item_id"])
         )
         target_participant_id = (
             None
@@ -573,7 +603,8 @@ async def join_session(
                     code="session_cancelled",
                 )
             return _to_participant_response(
-                existing, session_category=session_category,
+                existing,
+                session_category=session_category,
             )
 
         if session_row["status"] != "active":
@@ -612,7 +643,8 @@ async def join_session(
         )
 
         return _to_participant_response(
-            participant, session_category=session_category,
+            participant,
+            session_category=session_category,
         )
 
 
@@ -639,7 +671,9 @@ async def accept_invitation(
 
         already_accepted = participant.get("accepted_at") is not None
         updated = await invites_repo.accept_participant_invitation(
-            conn, session_id, user_id,
+            conn,
+            session_id,
+            user_id,
         )
         if not updated:
             raise NotFoundError("Participant not found.")
@@ -688,17 +722,22 @@ async def leave_session(
 
         participant_id = str(participant["id"])
         removed_claims = await invites_repo.count_participant_claims(
-            conn, session_id, participant_id,
+            conn,
+            session_id,
+            participant_id,
         )
         deleted = await invites_repo.delete_participant(
-            conn, session_id, participant_id,
+            conn,
+            session_id,
+            participant_id,
         )
         if not deleted:
             raise NotFoundError("Participant not found.")
 
         if session_row["status"] == "active":
             next_status, auto_advanced = await _maybe_auto_advance_to_reviewing(
-                conn, session_id,
+                conn,
+                session_id,
             )
         else:
             next_status, auto_advanced = str(session_row["status"]), False
@@ -745,7 +784,9 @@ async def remove_participant(
             )
 
         target = await sessions_repo.get_participant_by_id(
-            conn, session_id, target_participant_id,
+            conn,
+            session_id,
+            target_participant_id,
         )
         if not target:
             raise NotFoundError("Participant not found.")
@@ -757,17 +798,22 @@ async def remove_participant(
             )
 
         removed_claims = await invites_repo.count_participant_claims(
-            conn, session_id, target_participant_id,
+            conn,
+            session_id,
+            target_participant_id,
         )
         deleted = await invites_repo.delete_participant(
-            conn, session_id, target_participant_id,
+            conn,
+            session_id,
+            target_participant_id,
         )
         if not deleted:
             raise NotFoundError("Participant not found.")
 
         if session_row["status"] == "active":
             next_status, auto_advanced = await _maybe_auto_advance_to_reviewing(
-                conn, session_id,
+                conn,
+                session_id,
             )
         else:
             next_status, auto_advanced = str(session_row["status"]), False

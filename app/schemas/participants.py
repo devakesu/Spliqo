@@ -152,7 +152,9 @@ class CreatePlaceholdersRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     participants: list[CreatePlaceholderParticipantItem] = Field(
-        ..., min_length=1, max_length=29,
+        ...,
+        min_length=1,
+        max_length=29,
     )
 
 

@@ -13,6 +13,9 @@ abstract final class AppRoutes {
   static const String travelTransit = '/travel/transit';
   static const String travelRoom = '/travel/room/:id';
   static String travelSession(String id) => '/travel/room/$id';
+  static const String travelRide = '/travel/ride';
+  static const String travelRideRoom = '/travel/ride/room/:id';
+  static String travelRideSession(String id) => '/travel/ride/room/$id';
   static const String join = '/join';
   static const String profile = '/profile';
 

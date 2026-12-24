@@ -89,7 +89,9 @@ def compute_image_dhash(data: bytes) -> str | None:
     for row in range(8):
         offset = row * 9
         for col in range(8):
-            bits = (bits << 1) | (1 if pixels[offset + col] < pixels[offset + col + 1] else 0)
+            bits = (bits << 1) | (
+                1 if pixels[offset + col] < pixels[offset + col + 1] else 0
+            )
     return f"{bits:016x}"
 
 
@@ -178,7 +180,9 @@ class ParsedTravelTicketData(BaseModel):
     pnr_or_ref: str | None = Field(default=None, max_length=60)
     journey_date: str | None = Field(default=None, max_length=40)
     passengers: list[ParsedTravelPassenger] = Field(
-        ..., min_length=1, max_length=MAX_TRAVEL_PASSENGERS_PER_TICKET,
+        ...,
+        min_length=1,
+        max_length=MAX_TRAVEL_PASSENGERS_PER_TICKET,
     )
     flat_fees_paise: StrictInt = Field(default=0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
     pg_charges_paise: StrictInt = Field(default=0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
@@ -503,11 +507,17 @@ def detect_travel_duplicates(
     return warnings
 
 
-def _compute_fingerprints_sync(parts: list[ReceiptUploadPart]) -> list[TicketFingerprint]:
+def _compute_fingerprints_sync(
+    parts: list[ReceiptUploadPart],
+) -> list[TicketFingerprint]:
     fps: list[TicketFingerprint] = []
     for part in parts:
         sha = compute_sha256(part.data)
-        dhash = None if part.content_type == PDF_CONTENT_TYPE else compute_image_dhash(part.data)
+        dhash = (
+            None
+            if part.content_type == PDF_CONTENT_TYPE
+            else compute_image_dhash(part.data)
+        )
         fps.append(TicketFingerprint(image_sha256=sha, image_dhash=dhash))
     return fps
 
@@ -722,7 +732,9 @@ async def parse_travel_documents(
             tickets = _generate_mock_travel_tickets(len(parts))
             model_id = "mock"
         else:
-            logger.error("GEMINI_API_KEY is not configured; cannot parse travel tickets.")
+            logger.error(
+                "GEMINI_API_KEY is not configured; cannot parse travel tickets.",
+            )
             raise SpliqoBaseError(
                 code="ocr_service_error",
                 message=(

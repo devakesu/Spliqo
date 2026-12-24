@@ -1,2 +1,1 @@
 """Spliqo FastAPI Application Package."""
-

@@ -96,7 +96,7 @@ class _SettlementShareSheetState extends State<SettlementShareSheet> {
   }
 
   String _generateSummaryText() {
-    final isTravel = session.category == SessionCategory.travelTransit;
+    final isTravel = session.category.isTravel;
     final buffer = StringBuffer()
       ..writeln(
         isTravel
@@ -149,7 +149,7 @@ class _SettlementShareSheetState extends State<SettlementShareSheet> {
         collectedPaise += amountPaise;
       }
 
-      final isTravel = session.category == SessionCategory.travelTransit;
+      final isTravel = session.category.isTravel;
       final payeeLabel = isTravel ? 'Provider' : 'Restaurant';
       final String statusTag;
       if (isHost) {

@@ -478,9 +478,11 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
       if (GoRouter.maybeOf(context) != null) {
         unawaited(
           context.push(
-            category == SessionCategory.travelTransit
-                ? AppRoutes.travelSession(sessionId)
-                : AppRoutes.room(sessionId),
+            category == SessionCategory.travelRide
+                ? AppRoutes.travelRideSession(sessionId)
+                : (category == SessionCategory.travelTransit
+                      ? AppRoutes.travelSession(sessionId)
+                      : AppRoutes.room(sessionId)),
           ),
         );
       } else {
@@ -1108,9 +1110,11 @@ class _SessionPreviewCard extends StatelessWidget {
         : AppGradients.primaryAction;
     final leadingIcon = isJoined
         ? Icons.group_rounded
-        : (preview.sessionCategory == SessionCategory.travelTransit
-              ? Icons.directions_transit_rounded
-              : Icons.receipt_long_rounded);
+        : (preview.sessionCategory == SessionCategory.travelRide
+              ? Icons.local_taxi_rounded
+              : (preview.sessionCategory == SessionCategory.travelTransit
+                    ? Icons.directions_transit_rounded
+                    : Icons.receipt_long_rounded));
 
     return Semantics(
       label:

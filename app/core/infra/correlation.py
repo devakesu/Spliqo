@@ -9,7 +9,9 @@ from typing import Any
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
-_REQUEST_ID_CTX: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="")
+_REQUEST_ID_CTX: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "request_id", default="",
+)
 _SAFE_REQUEST_ID_REGEX = re.compile(r"^[a-zA-Z0-9\-_]{1,64}$")
 
 
@@ -30,7 +32,9 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
     """Middleware that reads or generates X-Request-ID and binds it to contextvars."""
 
     async def dispatch(self, request: Request, call_next: Any) -> Response:
-        incoming_id = request.headers.get("X-Request-ID") or request.headers.get("X-Correlation-ID")
+        incoming_id = request.headers.get("X-Request-ID") or request.headers.get(
+            "X-Correlation-ID",
+        )
         if incoming_id and _SAFE_REQUEST_ID_REGEX.match(incoming_id.strip()):
             request_id = incoming_id.strip()
         else:
@@ -45,4 +49,3 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
             return response
         finally:
             _REQUEST_ID_CTX.reset(token)
-

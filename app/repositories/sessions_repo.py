@@ -336,26 +336,8 @@ async def patch_draft_session(
         existing_items = await get_session_items(conn, session_id)
         return dict(row), existing_items
 
-    await conn.execute("DELETE FROM public.bill_items WHERE session_id = $1;", session_id)
-    positions = [int(item.get("position", idx)) for idx, item in enumerate(items)]
-    names = [str(item["name"]) for item in items]
-    prices = [int(item["price_paise"]) for item in items]
-    kinds = [str(item.get("item_kind", "standard")) for item in items]
-    inserted_rows = await conn.fetch(
-        """
-        INSERT INTO public.bill_items (session_id, position, name, price_paise, item_kind)
-        SELECT $1, pos, nm, pr, kd
-        FROM unnest($2::int[], $3::text[], $4::bigint[], $5::text[]) AS t(pos, nm, pr, kd)
-        ORDER BY pos ASC
-        RETURNING *;
-        """,
-        session_id,
-        positions,
-        names,
-        prices,
-        kinds,
-    )
-    return dict(row), [dict(r) for r in inserted_rows]
+    reconciled_items = await _reconcile_bill_items(conn, session_id, items)
+    return dict(row), reconciled_items
 
 
 async def get_session_by_id(
@@ -465,6 +447,94 @@ async def list_participants(
         session_id,
     )
     return [dict(r) for r in rows]
+
+
+async def upsert_ride_details_with_stops(
+    conn: asyncpg.Connection,
+    session_id: str,
+    ride_details: dict[str, Any],
+) -> dict[str, Any]:
+    """Upsert public.ride_details and replace ordered public.ride_stops atomically."""
+    detail_row = await conn.fetchrow(
+        """
+        INSERT INTO public.ride_details (
+          session_id, vehicle_type, distance_mode,
+          base_fare_paise, fuel_paise, tolls_paise, other_charges_paise
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+        ON CONFLICT (session_id) DO UPDATE SET
+          vehicle_type = EXCLUDED.vehicle_type,
+          distance_mode = EXCLUDED.distance_mode,
+          base_fare_paise = EXCLUDED.base_fare_paise,
+          fuel_paise = EXCLUDED.fuel_paise,
+          tolls_paise = EXCLUDED.tolls_paise,
+          other_charges_paise = EXCLUDED.other_charges_paise,
+          updated_at = now()
+        RETURNING *;
+        """,
+        session_id,
+        ride_details["vehicle_type"],
+        ride_details["distance_mode"],
+        int(ride_details["base_fare_paise"]),
+        int(ride_details["fuel_paise"]),
+        int(ride_details["tolls_paise"]),
+        int(ride_details["other_charges_paise"]),
+    )
+    if not detail_row:
+        raise RuntimeError("Failed to persist ride_details.")
+
+    await conn.execute(
+        "DELETE FROM public.ride_stops WHERE session_id = $1;",
+        session_id,
+    )
+    stop_rows: list[dict[str, Any]] = []
+    for stop in ride_details["stops"]:
+        order = int(stop["stop_order"])
+        inserted = await conn.fetchrow(
+            """
+            INSERT INTO public.ride_stops (
+              session_id, stop_order, label, latitude_e6, longitude_e6,
+              distance_from_prev_meters, distance_source
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+            RETURNING *;
+            """,
+            session_id,
+            order,
+            stop["label"],
+            stop.get("latitude_e6"),
+            stop.get("longitude_e6"),
+            None if order == 0 else stop.get("distance_from_prev_meters"),
+            None if order == 0 else stop.get("distance_source"),
+        )
+        if inserted:
+            stop_rows.append(dict(inserted))
+
+    result = dict(detail_row)
+    result["stops"] = stop_rows
+    return result
+
+
+async def get_ride_details_with_stops(
+    conn: asyncpg.Connection,
+    session_id: str,
+) -> dict[str, Any] | None:
+    """Fetch ride_details and ordered ride_stops for a travel_ride session."""
+    detail_row = await conn.fetchrow(
+        "SELECT * FROM public.ride_details WHERE session_id = $1;",
+        session_id,
+    )
+    if not detail_row:
+        return None
+    stop_rows = await conn.fetch(
+        """
+        SELECT * FROM public.ride_stops
+        WHERE session_id = $1
+        ORDER BY stop_order ASC;
+        """,
+        session_id,
+    )
+    result = dict(detail_row)
+    result["stops"] = [dict(r) for r in stop_rows]
+    return result
 
 
 async def delete_session(

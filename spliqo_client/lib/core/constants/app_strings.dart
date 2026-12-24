@@ -362,9 +362,9 @@ abstract final class AppStrings {
   static const String travelDialogSubtitle =
       'Choose how you travelled together.';
   static const String travelDialogCloseTooltip = 'Close travel dialog';
-  static const String travelSubAutoTitle = 'Auto / Taxi';
+  static const String travelSubAutoTitle = 'Auto / Taxi / Fuel';
   static const String travelSubAutoSubtitle =
-      'Cab & auto ride splitting is coming soon';
+      'Shared cab, auto fare, self-drive fuel & tolls';
   static const String travelSubBusMetroTitle = 'Bus / Metro';
   static const String travelSubBusMetroSubtitle =
       'KSRTC, private bus strips & Metro QR tickets';
@@ -372,6 +372,29 @@ abstract final class AppStrings {
   static const String travelSubTrainSubtitle =
       'IRCTC e-tickets & platform counter tickets';
   static const String comingSoonBadge = 'Coming soon';
+  static const String rideSplitTitle = 'Auto / Taxi / Fuel';
+  static const String rideSplitSubtitle = 'Shared segments & fuel split';
+  static const String rideVehicleAuto = 'Auto';
+  static const String rideVehicleTaxi = 'Taxi / Cab';
+  static const String rideVehicleSelfDrive = 'Self-Drive';
+  static const String rideDistanceAuto = 'Auto Route';
+  static const String rideDistanceManual = 'Manual km';
+  static const String rideDistanceEqual = 'Equal Legs';
+  static const String rideAddStopCTA = 'Add Stop';
+  static const String rideFullRideLabel = 'Full Ride';
+  static const String rideSelectStopsLabel = 'Select Stops';
+  static const String rideBoardedAtLabel = 'Boarded at';
+  static const String rideDroppedAtLabel = 'Dropped at';
+  static const String rideRidersTitle = 'Riders';
+  static const String rideRouteTitle = 'Route & Stops';
+  static const String rideChargesTitle = 'Fare & Charges';
+  static const String rideBaseFareLabel = 'Base Fare';
+  static const String rideRentalLabel = 'Vehicle / Rental';
+  static const String rideFuelLabel = 'Fuel Cost';
+  static const String rideTollsLabel = 'Tolls';
+  static const String rideOtherChargesLabel = 'Parking / Waiting / Other';
+  static const String rideTaxLabel = 'GST / Tax';
+  static const String rideDiscountLabel = 'Discount (−)';
   static const String travelEntryTitle = 'Add Tickets';
   static const String travelEntrySubtitle =
       'Scan one or multiple tickets — we check for duplicates automatically.';

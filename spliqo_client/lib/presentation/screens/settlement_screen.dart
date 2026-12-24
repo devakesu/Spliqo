@@ -153,7 +153,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     if (currentSettlement == null || _isLoading) {
       return;
     }
-    final isTravel = state.session?.category == SessionCategory.travelTransit;
+    final isTravel = state.session?.category.isTravel ?? false;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -678,7 +678,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final isTravel = session.category == SessionCategory.travelTransit;
+    final isTravel = session.category.isTravel;
     final payoutState = ref.watch(payoutProfileProvider);
     final missingPayout =
         payoutState.profile != null &&
@@ -964,7 +964,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final isTravel = session.category == SessionCategory.travelTransit;
+    final isTravel = session.category.isTravel;
     final currentParticipant = state.currentParticipant;
     final currentSettlement = state.currentSettlement;
     final myFinalAmountPaise = currentSettlement?.finalAmountPaise ?? 0;

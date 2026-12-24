@@ -45,7 +45,9 @@ for _handler in _root_logger.handlers:
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     """Manage application startup and shutdown lifecycle events."""
-    logger.info("Spliqo application starting up (Environment: %s)", settings.environment)
+    logger.info(
+        "Spliqo application starting up (Environment: %s)", settings.environment,
+    )
     try:
         await init_db_pool()
     except (OSError, RuntimeError) as e:

@@ -202,7 +202,9 @@ async def add_placeholder_participant(
         return dict(row)
     if phone_number_bidx is not None:
         existing = await get_placeholder_by_phone_bidx(
-            conn, session_id, phone_number_bidx,
+            conn,
+            session_id,
+            phone_number_bidx,
         )
         if existing is not None:
             return existing

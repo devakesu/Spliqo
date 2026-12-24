@@ -1780,6 +1780,163 @@
         }
       }
     },
+    "/v1/travel/routing/places": {
+      "get": {
+        "tags": [
+          "Travel Routing"
+        ],
+        "summary": "Search Routing Places",
+        "description": "Autocomplete stop names via backend-proxied Photon with graceful degradation.",
+        "operationId": "search_routing_places_v1_travel_routing_places_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 120,
+              "title": "Q"
+            }
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 90.0,
+                  "minimum": -90.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lat"
+            }
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 180.0,
+                  "minimum": -180.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lon"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceSearchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/travel/routing/distances": {
+      "post": {
+        "tags": [
+          "Travel Routing"
+        ],
+        "summary": "Compute Route Distances",
+        "description": "Fetch road driving leg distances in meters via backend-proxied OSRM.",
+        "operationId": "compute_route_distances_v1_travel_routing_distances_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteDistancesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteDistancesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/users/me/profile": {
       "get": {
         "tags": [
@@ -3663,6 +3820,163 @@
         }
       }
     },
+    "/api/v1/travel/routing/places": {
+      "get": {
+        "tags": [
+          "Travel Routing"
+        ],
+        "summary": "Search Routing Places",
+        "description": "Autocomplete stop names via backend-proxied Photon with graceful degradation.",
+        "operationId": "search_routing_places_api_v1_travel_routing_places_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 120,
+              "title": "Q"
+            }
+          },
+          {
+            "name": "lat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 90.0,
+                  "minimum": -90.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lat"
+            }
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 180.0,
+                  "minimum": -180.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lon"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceSearchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/travel/routing/distances": {
+      "post": {
+        "tags": [
+          "Travel Routing"
+        ],
+        "summary": "Compute Route Distances",
+        "description": "Fetch road driving leg distances in meters via backend-proxied OSRM.",
+        "operationId": "compute_route_distances_api_v1_travel_routing_distances_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteDistancesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteDistancesResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users/me/profile": {
       "get": {
         "tags": [
@@ -4026,7 +4340,8 @@
             "enum": [
               "standard",
               "ticket",
-              "shared_fee"
+              "shared_fee",
+              "leg"
             ],
             "title": "Item Kind",
             "default": "standard"
@@ -4053,7 +4368,8 @@
             "type": "string",
             "enum": [
               "food",
-              "travel_transit"
+              "travel_transit",
+              "travel_ride"
             ],
             "title": "Category",
             "default": "food"
@@ -4115,6 +4431,16 @@
             "maxItems": 200,
             "minItems": 1,
             "title": "Items"
+          },
+          "ride_details": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RideDetailsRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -4344,6 +4670,30 @@
         ],
         "title": "FinalizeSessionResponse",
         "description": "Response payload returned when session finalization succeeds."
+      },
+      "GeoPointSchema": {
+        "properties": {
+          "lat": {
+            "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Lon"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lat",
+          "lon"
+        ],
+        "title": "GeoPointSchema",
+        "description": "Validated WGS84 coordinate pair for OSRM leg distance lookup."
       },
       "HTTPValidationError": {
         "properties": {
@@ -5077,6 +5427,16 @@
               }
             ],
             "title": "Items"
+          },
+          "ride_details": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RideDetailsRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -5202,6 +5562,60 @@
         "title": "PayoutProfileUpsertRequest",
         "description": "Strict DTO for saving the authenticated user's UPI phone number and up to 5 UPI IDs."
       },
+      "PlaceSearchResponse": {
+        "properties": {
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceSuggestionResponse"
+            },
+            "type": "array",
+            "title": "Suggestions"
+          },
+          "degraded": {
+            "type": "boolean",
+            "title": "Degraded",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "PlaceSearchResponse",
+        "description": "Response payload for GET /v1/travel/routing/places."
+      },
+      "PlaceSuggestionResponse": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "lat",
+          "lon"
+        ],
+        "title": "PlaceSuggestionResponse",
+        "description": "Single geocoded place suggestion returned by Photon autocomplete."
+      },
       "RemoveParticipantResponse": {
         "properties": {
           "session_id": {
@@ -5295,6 +5709,330 @@
         "title": "RevokeInvitesResponse",
         "description": "Response DTO returned after revoking active invite tokens."
       },
+      "RideDetailsRequest": {
+        "properties": {
+          "vehicle_type": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "taxi",
+              "self_drive"
+            ],
+            "title": "Vehicle Type"
+          },
+          "distance_mode": {
+            "type": "string",
+            "enum": [
+              "auto_route",
+              "manual",
+              "equal_legs"
+            ],
+            "title": "Distance Mode"
+          },
+          "base_fare_paise": {
+            "type": "integer",
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Base Fare Paise",
+            "default": 0
+          },
+          "fuel_paise": {
+            "type": "integer",
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Fuel Paise",
+            "default": 0
+          },
+          "tolls_paise": {
+            "type": "integer",
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Tolls Paise",
+            "default": 0
+          },
+          "other_charges_paise": {
+            "type": "integer",
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Other Charges Paise",
+            "default": 0
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/RideStopInputSchema"
+            },
+            "type": "array",
+            "maxItems": 15,
+            "minItems": 2,
+            "title": "Stops"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vehicle_type",
+          "distance_mode",
+          "stops"
+        ],
+        "title": "RideDetailsRequest",
+        "description": "Structured vehicle, charge pools, and ordered stops for travel_ride sessions."
+      },
+      "RideDetailsResponse": {
+        "properties": {
+          "vehicle_type": {
+            "type": "string",
+            "title": "Vehicle Type"
+          },
+          "distance_mode": {
+            "type": "string",
+            "title": "Distance Mode"
+          },
+          "base_fare_paise": {
+            "type": "integer",
+            "title": "Base Fare Paise"
+          },
+          "fuel_paise": {
+            "type": "integer",
+            "title": "Fuel Paise"
+          },
+          "tolls_paise": {
+            "type": "integer",
+            "title": "Tolls Paise"
+          },
+          "other_charges_paise": {
+            "type": "integer",
+            "title": "Other Charges Paise"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/RideStopResponse"
+            },
+            "type": "array",
+            "title": "Stops"
+          }
+        },
+        "type": "object",
+        "required": [
+          "vehicle_type",
+          "distance_mode",
+          "base_fare_paise",
+          "fuel_paise",
+          "tolls_paise",
+          "other_charges_paise"
+        ],
+        "title": "RideDetailsResponse",
+        "description": "Response DTO for structured travel_ride metadata and stops."
+      },
+      "RideStopInputSchema": {
+        "properties": {
+          "stop_order": {
+            "type": "integer",
+            "maximum": 14.0,
+            "minimum": 0.0,
+            "title": "Stop Order"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "latitude_e6": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 90000000.0,
+                "minimum": -90000000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude E6"
+          },
+          "longitude_e6": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 180000000.0,
+                "minimum": -180000000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude E6"
+          },
+          "distance_from_prev_meters": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 50000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance From Prev Meters"
+          },
+          "distance_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "osrm",
+                  "manual",
+                  "equal"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Source"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "stop_order",
+          "label"
+        ],
+        "title": "RideStopInputSchema",
+        "description": "Strict ordered stop payload for a travel_ride session."
+      },
+      "RideStopResponse": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "stop_order": {
+            "type": "integer",
+            "title": "Stop Order"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "latitude_e6": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude E6"
+          },
+          "longitude_e6": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude E6"
+          },
+          "distance_from_prev_meters": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance From Prev Meters"
+          },
+          "distance_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stop_order",
+          "label"
+        ],
+        "title": "RideStopResponse",
+        "description": "Response DTO for a single persisted ride stop."
+      },
+      "RouteDistancesRequest": {
+        "properties": {
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/GeoPointSchema"
+            },
+            "type": "array",
+            "maxItems": 15,
+            "minItems": 2,
+            "title": "Stops"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "stops"
+        ],
+        "title": "RouteDistancesRequest",
+        "description": "Ordered stop coordinates for computing consecutive driving leg distances."
+      },
+      "RouteDistancesResponse": {
+        "properties": {
+          "leg_distances_meters": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leg Distances Meters"
+          },
+          "total_distance_meters": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Distance Meters"
+          },
+          "degraded": {
+            "type": "boolean",
+            "title": "Degraded",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "RouteDistancesResponse",
+        "description": "Response payload for POST /v1/travel/routing/distances."
+      },
       "SessionResponse": {
         "properties": {
           "id": {
@@ -5363,6 +6101,16 @@
             },
             "type": "array",
             "title": "Items"
+          },
+          "ride_details": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RideDetailsResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -5585,6 +6333,16 @@
             "maxItems": 200,
             "minItems": 1,
             "title": "Items"
+          },
+          "ride_details": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RideDetailsRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
