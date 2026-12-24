@@ -120,6 +120,8 @@ def _map_parsed_travel_ticket(
     return ParsedTravelTicketResponse(
         operator_name=ticket.operator_name,
         transit_mode=ticket.transit_mode,
+        boarding=ticket.boarding,
+        destination=ticket.destination,
         route_summary=ticket.route_summary,
         ticket_type=ticket.ticket_type,
         pnr_or_ref=ticket.pnr_or_ref,
@@ -128,6 +130,8 @@ def _map_parsed_travel_ticket(
             ParsedTravelPassengerResponse(
                 name=p.name,
                 fare_paise=p.fare_paise,
+                boarding=p.boarding or ticket.boarding,
+                destination=p.destination or ticket.destination,
                 seat_or_class=p.seat_or_class,
                 booking_status=p.booking_status,
                 ticket_ref=p.ticket_ref,

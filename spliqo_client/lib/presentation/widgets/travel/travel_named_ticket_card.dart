@@ -1,16 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
+import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
+import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
 
 /// Card for one named passenger ticket row (IRCTC / RedBus / Intercity AC Bus).
 ///
-/// Supports swipe-to-delete (for waitlisted/cancelled passengers), inline
-/// participant assignment dropdown chip, fuzzy auto-match emerald check badge,
+/// Supports swipe-to-delete (for waitlisted/cancelled passengers), an aesthetic
+/// bottom-sheet participant picker, fuzzy auto-match emerald check badge,
 /// and per-ticket slot invite link sharing.
 class TravelNamedTicketCard extends StatelessWidget {
   const new({
@@ -20,15 +24,21 @@ class TravelNamedTicketCard extends StatelessWidget {
     required this.onDelete,
     required this.onZeroFare,
     required this.onShareSlotInvite,
+    this.ticketNumber,
+    this.onEdit,
+    this.onAddPeople,
     super.key,
   });
 
   final DraftTravelTicket ticket;
+  final int? ticketNumber;
   final List<ParticipantModel> participants;
   final ValueChanged<String?> onAssign;
   final VoidCallback onDelete;
   final VoidCallback onZeroFare;
   final VoidCallback onShareSlotInvite;
+  final VoidCallback? onEdit;
+  final VoidCallback? onAddPeople;
 
   ParticipantModel? get _assigned {
     final id = ticket.assignedParticipantId;
@@ -39,6 +49,41 @@ class TravelNamedTicketCard extends StatelessWidget {
       (p) => p?.id == id,
       orElse: () => null,
     );
+  }
+
+  Future<void> _showAssignSheet(BuildContext context) async {
+    final colors = AppSemanticColors.of(context);
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+      ),
+      builder: (ctx) => _AssignTicketSheet(
+        ticket: ticket,
+        ticketLabel: ticket.displayLabelAt(ticketNumber),
+        participants: participants,
+        selectedParticipantId: ticket.assignedParticipantId,
+        hasAddPeople: onAddPeople != null,
+      ),
+    );
+    if (selected == null) {
+      return;
+    }
+    if (selected == '__add_people__') {
+      onAddPeople?.call();
+      return;
+    }
+    if (selected == '__unassign__') {
+      onAssign(null);
+      return;
+    }
+    if (selected == '__share_invite__') {
+      onShareSlotInvite();
+      return;
+    }
+    onAssign(selected);
   }
 
   @override
@@ -75,7 +120,12 @@ class TravelNamedTicketCard extends StatelessWidget {
         ),
       ),
       child: Container(
-        padding: const EdgeInsets.all(AppSpacing.md),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md - 2,
+          AppSpacing.sm + 1,
+          AppSpacing.xs + 2,
+          AppSpacing.sm,
+        ),
         decoration: BoxDecoration(
           color: colors.surface,
           borderRadius: AppRadius.roundedLg,
@@ -86,102 +136,146 @@ class TravelNamedTicketCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.xs,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            ticket.displayLabel,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: ticket.farePaise == 0
-                                  ? colors.textMuted
-                                  : colors.textPrimary,
-                              decoration: ticket.farePaise == 0
-                                  ? TextDecoration.lineThrough
-                                  : null,
-                            ),
-                          ),
-                          if (isWlOrCan)
-                            _StatusChip(
-                              label: ticket.bookingStatus == 'cancelled'
-                                  ? AppStrings.travelCancelledBadge
-                                  : AppStrings.travelWaitlistedBadge,
-                              bg: colors.warningSoftBg,
-                              fg: colors.warningFg,
-                            ),
-                          if (assigned != null && ticket.autoMatched)
-                            _StatusChip(
-                              label: AppStrings.travelAutoMatchedBadge,
-                              icon: Icons.check_circle_rounded,
-                              bg: colors.primarySoftBg,
-                              fg: colors.primaryFg,
-                            ),
-                        ],
-                      ),
-                      if (ticket.seatOrClass != null &&
-                          ticket.seatOrClass!.trim().isNotEmpty) ...[
-                        const SizedBox(height: 2),
+            Padding(
+              padding: const EdgeInsets.only(right: AppSpacing.xs + 2),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: AppSpacing.xs + 2,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
                         Text(
-                          ticket.seatOrClass!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.textSecondary,
+                          ticket.displayLabelAt(ticketNumber),
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: ticket.farePaise == 0
+                                ? colors.textMuted
+                                : colors.textPrimary,
+                            decoration: ticket.farePaise == 0
+                                ? TextDecoration.lineThrough
+                                : null,
                           ),
                         ),
+                        if (ticket.routeLabel != null)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.route_rounded,
+                                size: 13,
+                                color: colors.infoFg,
+                              ),
+                              const SizedBox(width: 2),
+                              Text(
+                                ticket.routeLabel!,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.infoFg,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        if (isWlOrCan)
+                          _StatusChip(
+                            label: ticket.bookingStatus == 'cancelled'
+                                ? AppStrings.travelCancelledBadge
+                                : AppStrings.travelWaitlistedBadge,
+                            bg: colors.warningSoftBg,
+                            fg: colors.warningFg,
+                          ),
+                        if (assigned != null && ticket.autoMatched)
+                          _StatusChip(
+                            label: AppStrings.travelAutoMatchedBadge,
+                            icon: Icons.check_circle_rounded,
+                            bg: colors.primarySoftBg,
+                            fg: colors.primaryFg,
+                          ),
+                        if (ticket.seatOrClass != null &&
+                            ticket.seatOrClass!.trim().isNotEmpty)
+                          Text(
+                            ticket.seatOrClass!,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.textSecondary,
+                            ),
+                          ),
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Text(
-                  CurrencyFormatter.formatPaise(ticket.farePaise),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: ticket.farePaise == 0
-                        ? colors.textMuted
-                        : colors.textPrimary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(
+                    CurrencyFormatter.formatPaise(ticket.farePaise),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: ticket.farePaise == 0
+                          ? colors.textMuted
+                          : colors.textPrimary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-            const SizedBox(height: AppSpacing.sm + 2),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.xs,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            const SizedBox(height: 4),
+            Row(
               children: [
-                _AssigneeMenuChip(
-                  assigned: assigned,
-                  participants: participants,
-                  onAssign: onAssign,
-                ),
-                IconButton(
-                  tooltip: AppStrings.travelSlotInviteTooltip,
-                  onPressed: onShareSlotInvite,
-                  style: IconButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    foregroundColor: colors.infoFg,
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _AssigneeTriggerPill(
+                      assigned: assigned,
+                      onTap: () {
+                        unawaited(HapticFeedbackService.selection());
+                        unawaited(_showAssignSheet(context));
+                      },
+                    ),
                   ),
-                  icon: const Icon(Icons.link_rounded, size: 20),
                 ),
                 if (isWlOrCan && ticket.farePaise > 0)
                   TextButton(
                     onPressed: onZeroFare,
                     style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 48),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                      minimumSize: const Size(44, 34),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
                       foregroundColor: colors.warningFg,
                     ),
                     child: const Text('Mark ₹0'),
                   ),
+                if (onEdit != null)
+                  IconButton(
+                    tooltip: 'Edit ticket',
+                    onPressed: () {
+                      unawaited(HapticFeedbackService.selection());
+                      onEdit!();
+                    },
+                    style: IconButton.styleFrom(
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(38, 36),
+                      foregroundColor: colors.infoFg,
+                    ),
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                  ),
+                IconButton(
+                  tooltip: 'Remove ticket',
+                  onPressed: () {
+                    unawaited(HapticFeedbackService.lightImpact());
+                    onDelete();
+                  },
+                  style: IconButton.styleFrom(
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(38, 36),
+                    foregroundColor: colors.errorFg,
+                  ),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                ),
               ],
             ),
           ],
@@ -191,16 +285,11 @@ class TravelNamedTicketCard extends StatelessWidget {
   }
 }
 
-class _AssigneeMenuChip extends StatelessWidget {
-  const new({
-    required this.assigned,
-    required this.participants,
-    required this.onAssign,
-  });
+class _AssigneeTriggerPill extends StatelessWidget {
+  const new({required this.assigned, required this.onTap});
 
   final ParticipantModel? assigned;
-  final List<ParticipantModel> participants;
-  final ValueChanged<String?> onAssign;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -208,82 +297,407 @@ class _AssigneeMenuChip extends StatelessWidget {
     final colors = AppSemanticColors.of(context);
     final isAssigned = assigned != null;
 
-    return PopupMenuButton<String>(
-      tooltip: AppStrings.travelAssignToPrompt,
-      onSelected: (value) => onAssign(value == '__unassign__' ? null : value),
-      itemBuilder: (context) => [
-        for (final p in participants)
-          PopupMenuItem<String>(
-            value: p.id,
+    return Semantics(
+      button: true,
+      label: isAssigned
+          ? 'Assigned to ${assigned!.displayName}. Tap to change.'
+          : AppStrings.travelAssignToPrompt,
+      child: Material(
+        color: isAssigned ? colors.primarySoftBg : colors.infoSoftBg,
+        borderRadius: AppRadius.roundedFull,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: AppRadius.roundedFull,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 34),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm + 2,
+              vertical: 4,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: AppRadius.roundedFull,
+              border: Border.all(
+                color: isAssigned ? colors.primaryBorder : colors.infoBorder,
+              ),
+            ),
             child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                ParticipantAvatar(
-                  seed: p.avatarSeed,
-                  displayName: p.displayName,
-                  isHost: p.role == ParticipantRole.host,
-                  radius: 12,
+                if (isAssigned)
+                  ParticipantAvatar(
+                    seed: assigned!.avatarSeed,
+                    displayName: assigned!.displayName,
+                    isHost: assigned!.role == ParticipantRole.host,
+                    radius: 10,
+                  )
+                else
+                  Icon(
+                    Icons.person_add_alt_1_rounded,
+                    size: 15,
+                    color: colors.infoFg,
+                  ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    isAssigned
+                        ? assigned!.displayName
+                        : AppStrings.travelAssignToPrompt,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: isAssigned ? colors.primaryFg : colors.infoFg,
+                    ),
+                  ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(child: Text(p.displayName)),
-                if (p.id == assigned?.id)
-                  Icon(Icons.check_rounded, color: colors.primaryFg, size: 18),
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 16,
+                  color: isAssigned ? colors.primaryFg : colors.infoFg,
+                ),
               ],
             ),
           ),
-        if (isAssigned) ...[
-          const PopupMenuDivider(),
-          PopupMenuItem<String>(
-            value: '__unassign__',
-            child: Text('Unassign', style: TextStyle(color: colors.errorFg)),
-          ),
-        ],
-      ],
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 40),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm + 4,
-          vertical: AppSpacing.xs + 2,
         ),
-        decoration: BoxDecoration(
-          color: isAssigned ? colors.primarySoftBg : colors.infoSoftBg,
-          borderRadius: AppRadius.roundedFull,
-          border: Border.all(
-            color: isAssigned ? colors.primaryBorder : colors.infoBorder,
-          ),
-        ),
-        child: Row(
+      ),
+    );
+  }
+}
+
+class _AssignTicketSheet extends StatelessWidget {
+  const new({
+    required this.ticket,
+    required this.ticketLabel,
+    required this.participants,
+    required this.selectedParticipantId,
+    required this.hasAddPeople,
+  });
+
+  final DraftTravelTicket ticket;
+  final String ticketLabel;
+  final List<ParticipantModel> participants;
+  final String? selectedParticipantId;
+  final bool hasAddPeople;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.72;
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: SafeArea(
+        top: false,
+        child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (isAssigned)
-              ParticipantAvatar(
-                seed: assigned!.avatarSeed,
-                displayName: assigned!.displayName,
-                isHost: assigned!.role == ParticipantRole.host,
-                radius: 11,
-              )
-            else
-              Icon(
-                Icons.person_add_alt_1_rounded,
-                size: 16,
-                color: colors.infoFg,
-              ),
-            const SizedBox(width: AppSpacing.xs + 2),
-            Text(
-              isAssigned
-                  ? assigned!.displayName
-                  : AppStrings.travelAssignToPrompt,
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: isAssigned ? colors.primaryFg : colors.infoFg,
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(top: AppSpacing.sm + 2),
+                decoration: BoxDecoration(
+                  color: colors.borderStrong,
+                  borderRadius: AppRadius.roundedFull,
+                ),
               ),
             ),
-            const SizedBox(width: 2),
-            Icon(
-              Icons.arrow_drop_down_rounded,
-              size: 18,
-              color: isAssigned ? colors.primaryFg : colors.infoFg,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.md,
+                AppSpacing.sm,
+                AppSpacing.xs,
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: colors.infoSoftBg,
+                      borderRadius: AppRadius.roundedMd,
+                      border: Border.all(color: colors.infoBorder),
+                    ),
+                    child: Icon(
+                      Icons.assignment_ind_rounded,
+                      color: colors.infoFg,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm + 4),
+                  Expanded(
+                    child: Text(
+                      'Assign Ticket',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(context).pop(),
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      foregroundColor: colors.textMuted,
+                    ),
+                    icon: const Icon(Icons.close_rounded, size: 22),
+                  ),
+                ],
+              ),
+            ),
+            // Flat summary strip (no outer box border for clear hierarchy)
+            Container(
+              color: colors.surfaceVariant.withAlpha(110),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.sm + 4,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.confirmation_number_rounded,
+                    color: colors.infoFg,
+                    size: 20,
+                  ),
+                  const SizedBox(width: AppSpacing.sm + 2),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          ticketLabel,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                        if (ticket.routeLabel != null)
+                          Text(
+                            ticket.routeLabel!,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.infoFg,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    CurrencyFormatter.formatPaise(ticket.farePaise),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      color: colors.textPrimary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, color: colors.border),
+            // Borderless selectable people list
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                children: [
+                  for (final p in participants)
+                    _AssignParticipantRow(
+                      participant: p,
+                      isSelected: p.id == selectedParticipantId,
+                      onTap: () {
+                        unawaited(HapticFeedbackService.selection());
+                        Navigator.of(context).pop(p.id);
+                      },
+                    ),
+                ],
+              ),
+            ),
+            Divider(height: 1, color: colors.border),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.md,
+                AppSpacing.lg,
+                AppSpacing.md,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Hide Share Invite & Add Contacts once assigned == qty (1/1).
+                  if (selectedParticipantId == null) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () =>
+                                Navigator.of(context).pop('__share_invite__'),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 48),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.sm,
+                                vertical: AppSpacing.xs,
+                              ),
+                              backgroundColor: colors.primaryFg,
+                              foregroundColor: AppColors.white,
+                              shape: const RoundedRectangleBorder(
+                                borderRadius: AppRadius.roundedMd,
+                              ),
+                            ),
+                            icon: const Icon(Icons.link_rounded, size: 18),
+                            label: const Text(
+                              'Share Invite',
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (hasAddPeople) ...[
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () =>
+                                  Navigator.of(context).pop('__add_people__'),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 48),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.sm,
+                                  vertical: AppSpacing.xs,
+                                ),
+                                foregroundColor: colors.infoFg,
+                                side: BorderSide(color: colors.infoBorder),
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: AppRadius.roundedMd,
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.person_add_alt_1_rounded,
+                                size: 18,
+                              ),
+                              label: const Text(
+                                'Add Contacts',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Send a unique link to claim this ticket',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.textMuted,
+                      ),
+                    ),
+                  ] else
+                    TextButton.icon(
+                      onPressed: () =>
+                          Navigator.of(context).pop('__unassign__'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size.fromHeight(44),
+                        foregroundColor: colors.errorFg,
+                      ),
+                      icon: const Icon(Icons.person_remove_outlined, size: 18),
+                      label: const Text(
+                        'Unassign ticket',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AssignParticipantRow extends StatelessWidget {
+  const new({
+    required this.participant,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final ParticipantModel participant;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
+    final isHost = participant.role == ParticipantRole.host;
+
+    return Material(
+      color: isSelected ? colors.primarySoftBg : colors.surface,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.sm + 4,
+          ),
+          child: Row(
+            children: [
+              ParticipantAvatar(
+                seed: participant.avatarSeed,
+                displayName: participant.displayName,
+                isHost: isHost,
+                radius: 19,
+              ),
+              const SizedBox(width: AppSpacing.sm + 4),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      participant.displayName,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    if (isHost)
+                      _StatusChip(
+                        label: 'Host · You',
+                        bg: colors.warningBadgeBg,
+                        fg: colors.warningFg,
+                      )
+                    else if (participant.isPlaceholder)
+                      _StatusChip(
+                        label: 'Invite to Spliqo',
+                        bg: colors.warningSoftBg,
+                        fg: colors.warningFg,
+                      )
+                    else
+                      _StatusChip(
+                        label: 'On Spliqo',
+                        bg: colors.primarySoftBg,
+                        fg: colors.primaryFg,
+                      ),
+                  ],
+                ),
+              ),
+              if (isSelected)
+                Icon(Icons.check_circle_rounded, color: colors.primaryFg),
+            ],
+          ),
         ),
       ),
     );

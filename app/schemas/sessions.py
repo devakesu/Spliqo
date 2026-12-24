@@ -278,6 +278,8 @@ class ParsedTravelPassengerResponse(BaseModel):
 
     name: str | None = None
     fare_paise: int
+    boarding: str | None = None
+    destination: str | None = None
     seat_or_class: str | None = None
     booking_status: str = "confirmed"
     ticket_ref: str | None = None
@@ -288,6 +290,8 @@ class ParsedTravelTicketResponse(BaseModel):
 
     operator_name: str
     transit_mode: str
+    boarding: str | None = None
+    destination: str | None = None
     route_summary: str | None = None
     ticket_type: str
     pnr_or_ref: str | None = None

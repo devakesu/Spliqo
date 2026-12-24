@@ -48,12 +48,13 @@ void main() {
         expect(find.text('Join an active Split Session'), findsOneWidget);
         expect(find.text('Enter a 6-character table code'), findsNothing);
 
-        // Tapping Travel opens the TravelCategoryDialog.
+        // Tapping Travel opens the TravelCategoryDialog with Auto/Taxi, Bus/Metro, Train.
         await tester.tap(find.text(AppStrings.categoryTravel));
         await tester.pumpAndSettle();
         expect(find.text(AppStrings.travelDialogTitle), findsOneWidget);
-        expect(find.text(AppStrings.travelSubTransitTitle), findsOneWidget);
         expect(find.text(AppStrings.travelSubAutoTitle), findsOneWidget);
+        expect(find.text(AppStrings.travelSubBusMetroTitle), findsOneWidget);
+        expect(find.text(AppStrings.travelSubTrainTitle), findsOneWidget);
         await tester.tap(find.byTooltip(AppStrings.travelDialogCloseTooltip));
         await tester.pumpAndSettle();
         expect(find.byType(HomeScreen), findsOneWidget);

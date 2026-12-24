@@ -49,19 +49,34 @@ class TravelDraftCalculation {
 
 /// Pure calculator for Travel drafts and fare buckets.
 abstract final class TravelFeeCalculator {
-  /// Groups unnamed tickets with identical fares into sorted [FareBucketGroup]s.
+  /// Groups unnamed tickets with identical fare and route into sorted [FareBucketGroup]s.
   static List<FareBucketGroup> groupIntoFareBuckets(
     List<DraftTravelTicket> tickets,
   ) {
-    final map = <int, List<DraftTravelTicket>>{};
+    final map = <String, List<DraftTravelTicket>>{};
     for (final t in tickets) {
-      map.putIfAbsent(t.farePaise, () => <DraftTravelTicket>[]).add(t);
+      final b = (t.boarding ?? '').trim().toLowerCase();
+      final d = (t.destination ?? '').trim().toLowerCase();
+      final key = '${t.farePaise}|$b|$d';
+      map.putIfAbsent(key, () => <DraftTravelTicket>[]).add(t);
     }
-    final sortedFares = map.keys.toList()..sort();
-    return [
-      for (final fare in sortedFares)
-        FareBucketGroup(farePaise: fare, tickets: map[fare]!),
-    ];
+    final groups =
+        <FareBucketGroup>[
+          for (final list in map.values)
+            FareBucketGroup(
+              farePaise: list.first.farePaise,
+              boarding: list.first.boarding,
+              destination: list.first.destination,
+              tickets: list,
+            ),
+        ]..sort((a, b) {
+          final fareCmp = a.farePaise.compareTo(b.farePaise);
+          if (fareCmp != 0) {
+            return fareCmp;
+          }
+          return (a.routeLabel ?? '').compareTo(b.routeLabel ?? '');
+        });
+    return groups;
   }
 
   /// Computes exact integer-paise session fields and `bill_items` for [feeMode].
@@ -85,10 +100,10 @@ abstract final class TravelFeeCalculator {
     var pos = 0;
 
     for (final t in activeTickets) {
-      final rawName = t.displayLabel.trim();
-      final name = rawName.isEmpty
-          ? 'Ticket ${pos + 1}'
-          : (rawName.length > 80 ? rawName.substring(0, 80) : rawName);
+      final numberedLabel = t.displayLabelAt(pos + 1).trim();
+      final route = t.routeLabel;
+      final rawName = route != null ? '$numberedLabel ($route)' : numberedLabel;
+      final name = rawName.length > 80 ? rawName.substring(0, 80) : rawName;
       billItems.add({
         'name': name,
         'price_paise': t.farePaise,

@@ -9,11 +9,12 @@ BEGIN;
 
 CREATE EXTENSION IF NOT EXISTS pgtap;
 
-SELECT plan(14);
+SELECT plan(15);
 
 -- 1. Columns exist
 SELECT has_column('public', 'sessions', 'category', 'Column sessions.category exists');
 SELECT has_column('public', 'bill_items', 'item_kind', 'Column bill_items.item_kind exists');
+SELECT has_column('public', 'session_participants', 'phone_number_bidx', 'Column session_participants.phone_number_bidx exists');
 SELECT has_column('public', 'session_invites', 'target_item_id', 'Column session_invites.target_item_id exists');
 SELECT has_column('public', 'session_invites', 'target_participant_id', 'Column session_invites.target_participant_id exists');
 SELECT has_column('public', 'session_invites', 'max_uses', 'Column session_invites.max_uses exists');

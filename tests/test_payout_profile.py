@@ -171,6 +171,10 @@ async def test_upsert_and_get_payout_profile_encrypts_and_audits() -> None:
         patch("app.services.payments_service.get_db_connection", fake_get_db),
         patch("app.repositories.users_repo.get_user_profile", AsyncMock(side_effect=fake_get_user_profile)),
         patch("app.repositories.users_repo.upsert_user_phone", AsyncMock(side_effect=fake_upsert_user_phone)),
+        patch(
+            "app.repositories.invites_repo.claim_placeholders_by_phone_bidx",
+            AsyncMock(return_value=0),
+        ),
         patch("app.repositories.settlements_repo.list_active_payout_profiles", AsyncMock(side_effect=fake_list_upis)),
         patch("app.repositories.settlements_repo.replace_payout_profiles", AsyncMock(side_effect=fake_replace_upis)),
         patch("app.repositories.audit_repo.record_audit_event", AsyncMock(side_effect=fake_audit)),

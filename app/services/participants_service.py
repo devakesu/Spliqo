@@ -5,9 +5,17 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from app.core.config import settings
 from app.core.database import get_db_connection
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError
-from app.repositories import audit_repo, claims_repo, invites_repo, sessions_repo
+from app.core.security.fle import compute_blind_index
+from app.repositories import (
+    audit_repo,
+    claims_repo,
+    invites_repo,
+    sessions_repo,
+    users_repo,
+)
 from app.schemas.participants import (
     CreateInviteRequest,
     CreateInviteResponse,
@@ -163,12 +171,61 @@ async def create_invite(
         )
 
 
+async def _resolve_contact_participant(
+    conn: Any,
+    session_id: str,
+    entry: CreatePlaceholderParticipantItem,
+    current_count: int,
+) -> tuple[dict[str, Any], bool, int]:
+    """Match contact phone against Spliqo users via blind index, or create placeholder.
+
+    Returns (participant_row, matched_spliqo, updated_participant_count).
+    """
+    phone_bidx = compute_blind_index(
+        plaintext=entry.phone_number,
+        key=settings.fle_blind_index_key,
+    )
+    matched_user = await users_repo.get_user_by_phone_bidx(conn, phone_bidx)
+    if matched_user is not None:
+        matched_user_id = str(matched_user["id"])
+        existing = await sessions_repo.get_participant(
+            conn, session_id, matched_user_id,
+        )
+        if existing is not None:
+            return existing, True, current_count
+        if current_count >= _MAX_PARTICIPANTS_PER_SESSION:
+            raise ConflictError(
+                f"Participant limit ({_MAX_PARTICIPANTS_PER_SESSION}) reached for this split.",
+                code="participant_cap_reached",
+            )
+        row = await invites_repo.add_participant(
+            conn=conn,
+            session_id=session_id,
+            user_id=matched_user_id,
+            display_name=str(matched_user.get("display_name") or entry.display_name),
+        )
+        return row, True, current_count + 1
+
+    if current_count >= _MAX_PARTICIPANTS_PER_SESSION:
+        raise ConflictError(
+            f"Participant limit ({_MAX_PARTICIPANTS_PER_SESSION}) reached for this split.",
+            code="participant_cap_reached",
+        )
+    row = await invites_repo.add_placeholder_participant(
+        conn=conn,
+        session_id=session_id,
+        display_name=entry.display_name,
+        phone_number_bidx=phone_bidx,
+    )
+    return row, False, current_count + 1
+
+
 async def create_placeholders(
     user_id: str,
     session_id: str,
     items: list[CreatePlaceholderParticipantItem],
 ) -> CreatePlaceholdersResponse:
-    """Host action to add named placeholder participants (display name only)."""
+    """Host action to add contacts: links existing Spliqo users or saves blind-indexed placeholders."""
     async with get_db_connection() as conn, conn.transaction():
         session_row = await sessions_repo.lock_session_for_update(conn, session_id)
         if not session_row:
@@ -181,28 +238,32 @@ async def create_placeholders(
             )
 
         current_count = await invites_repo.count_participants(conn, session_id)
-        if current_count + len(items) > _MAX_PARTICIPANTS_PER_SESSION:
-            raise ConflictError(
-                f"Participant limit ({_MAX_PARTICIPANTS_PER_SESSION}) reached for this split.",
-                code="participant_cap_reached",
-            )
-
         created: list[dict[str, Any]] = []
+        matched_count = 0
+        placeholder_count = 0
+
         for entry in items:
-            row = await invites_repo.add_placeholder_participant(
-                conn=conn,
-                session_id=session_id,
-                display_name=entry.display_name,
+            row, matched, current_count = await _resolve_contact_participant(
+                conn, session_id, entry, current_count,
             )
             created.append(row)
+            if matched:
+                matched_count += 1
+            else:
+                placeholder_count += 1
 
+        # SECURITY: Audit counts only; never log phone numbers or blind indexes.
         await audit_repo.record_audit_event(
             conn=conn,
             actor_id=user_id,
             action="placeholder_participants_added",
             resource_type="session",
             resource_id=session_id,
-            after_state={"added_count": len(created)},
+            after_state={
+                "added_count": len(created),
+                "matched_spliqo_count": matched_count,
+                "placeholder_count": placeholder_count,
+            },
         )
 
         return CreatePlaceholdersResponse(

@@ -21,6 +21,23 @@ async def get_user_profile(
     return dict(row) if row else None
 
 
+async def get_user_by_phone_bidx(
+    conn: asyncpg.Connection,
+    phone_bidx: str,
+) -> dict[str, Any] | None:
+    """Look up an existing Spliqo user by HMAC phone blind index (Backend-only)."""
+    row = await conn.fetchrow(
+        """
+        SELECT id, display_name
+        FROM public.user_profiles
+        WHERE phone_number_bidx = $1
+        LIMIT 1;
+        """,
+        phone_bidx,
+    )
+    return dict(row) if row else None
+
+
 async def upsert_user_profile(
     conn: asyncpg.Connection,
     user_id: str,

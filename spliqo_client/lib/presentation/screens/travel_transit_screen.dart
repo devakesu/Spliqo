@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
@@ -22,7 +21,6 @@ import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/domain/travel/fuzzy_matcher.dart';
 import 'package:spliqo/domain/travel/travel_fee_calculator.dart';
-import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
 import 'package:spliqo/presentation/widgets/animated_paise_counter.dart';
 import 'package:spliqo/presentation/widgets/contact_picker_sheet.dart';
@@ -66,6 +64,7 @@ class TravelTransitScreen extends ConsumerStatefulWidget {
 
 class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
   static const Uuid _uuid = Uuid();
+  static const String _localHostTempId = '__local_host__';
 
   final TextEditingController _titleController = TextEditingController(
     text: AppStrings.travelDefaultTitle,
@@ -75,9 +74,9 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
   final TextEditingController _gstController = TextEditingController();
   final TextEditingController _discountController = TextEditingController();
 
-  TravelSplitMode _splitMode = TravelSplitMode.byTicket;
+  late TravelTransitType _transitType;
   TravelFeeMode _feeMode = TravelFeeMode.smart;
-  bool _allowMultiPerPerson = false;
+  bool _allowMultiPerPerson = true;
   bool _isBusy = false;
   String? _busyMessage;
 
@@ -88,13 +87,17 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
   final Map<String, String> _billMetadata = <String, String>{};
   int _roundOffPaise = 0;
 
+  bool get _isTrain => _transitType == TravelTransitType.train;
   bool get _hasNamedTickets => _tickets.any((t) => t.isNamed);
 
   @override
   void initState() {
     super.initState();
+    _transitType = widget.args.transitType;
     final initialSession = widget.args.initialSession;
     final initialParsed = widget.args.initialParsedResult;
+    // Always show Host in Travellers from frame 1 (even before server fetch finishes).
+    _seedLocalHostIfEmpty();
 
     if (initialSession != null) {
       _hydrateFromSession(initialSession);
@@ -107,6 +110,22 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
         }
       });
     }
+  }
+
+  void _seedLocalHostIfEmpty() {
+    if (_participants.isNotEmpty) {
+      return;
+    }
+    final user = ref.read(authNotifierProvider).user;
+    _participants = [
+      ParticipantModel(
+        id: _localHostTempId,
+        sessionId: '',
+        userId: user?.id,
+        role: ParticipantRole.host,
+        displayName: _hostDisplayName(),
+      ),
+    ];
   }
 
   @override
@@ -126,21 +145,46 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
     _billMetadata
       ..clear()
       ..addAll(session.billMetadata);
+    final savedType = _billMetadata['transit_type'];
+    if (savedType == 'train') {
+      _transitType = TravelTransitType.train;
+    } else if (savedType == 'bus_metro') {
+      _transitType = TravelTransitType.busMetro;
+    }
 
     var flatFee = 0;
     final loadedTickets = <DraftTravelTicket>[];
+    final placeholderWithRouteRe = RegExp(
+      r'^(person|passenger|pax|adult|child|traveller|traveler|ticket|unnamed|unknown)(\s*#?\s*\d*)?\s*\(([^→]+?)\s*→\s*([^)]+?)\)$',
+      caseSensitive: false,
+    );
     for (final item in session.items) {
       if (item.isSharedFee) {
         flatFee += item.pricePaise;
         continue;
       }
+      final routeMatch = placeholderWithRouteRe.firstMatch(item.name.trim());
+      if (routeMatch != null) {
+        loadedTickets.add(
+          DraftTravelTicket(
+            localId: _uuid.v4(),
+            serverItemId: item.id,
+            farePaise: item.pricePaise,
+            boarding: routeMatch.group(3)?.trim(),
+            destination: routeMatch.group(4)?.trim(),
+            isNamed: false,
+          ),
+        );
+        continue;
+      }
+      final isRealName = _isTrain && !isGenericTicketPlaceholderName(item.name);
       loadedTickets.add(
         DraftTravelTicket(
           localId: _uuid.v4(),
           serverItemId: item.id,
-          passengerName: item.name,
+          passengerName: isRealName ? item.name : null,
           farePaise: item.pricePaise,
-          isNamed: true,
+          isNamed: isRealName,
         ),
       );
     }
@@ -431,13 +475,22 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
       _billMetadata.addAll(t.billMetadata);
 
       for (final p in t.passengers) {
-        final hasName = p.name != null && p.name!.trim().isNotEmpty;
+        final hasRealName = !isGenericTicketPlaceholderName(p.name);
+        final isNamedRow = _isTrain && hasRealName;
+        final rawBoarding = (p.boarding ?? t.boarding)?.trim();
+        final rawDestination = (p.destination ?? t.destination)?.trim();
         newTickets.add(
           DraftTravelTicket(
             localId: _uuid.v4(),
-            passengerName: hasName ? p.name!.trim() : null,
+            passengerName: isNamedRow ? p.name!.trim() : null,
             farePaise: p.farePaise,
-            isNamed: t.ticketType == TravelTicketType.named || hasName,
+            isNamed: isNamedRow,
+            boarding: (rawBoarding != null && rawBoarding.isNotEmpty)
+                ? rawBoarding
+                : null,
+            destination: (rawDestination != null && rawDestination.isNotEmpty)
+                ? rawDestination
+                : null,
             seatOrClass: p.seatOrClass,
             bookingStatus: p.bookingStatus,
             ticketRef: p.ticketRef ?? t.pnrOrRef,
@@ -481,12 +534,6 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
         _roundOffPaise += addRound;
       }
 
-      // Auto-switch to By Ticket when OCR detects passenger names or mixed fares.
-      final hasNames = _tickets.any((t) => t.isNamed);
-      final distinctFares = _tickets.map((t) => t.farePaise).toSet().length;
-      if (hasNames || distinctFares > 1) {
-        _splitMode = TravelSplitMode.byTicket;
-      }
       _runAutoMatch();
     });
   }
@@ -551,8 +598,9 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
       return null;
     }
 
+    _billMetadata['transit_type'] = _isTrain ? 'train' : 'bus_metro';
     final title = _titleController.text.trim().isEmpty
-        ? AppStrings.travelDefaultTitle
+        ? (_isTrain ? 'Train Trip' : 'Bus / Metro Trip')
         : _titleController.text.trim();
     final repo = ref.read(sessionRepositoryProvider);
 
@@ -605,34 +653,43 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
       }
     }
     _tickets = [for (final t in _tickets) localById[t.localId] ?? t];
-    if (_participants.isEmpty) {
-      _participants = await repo.fetchParticipants(session.id);
+
+    // Hydrate real server participants and remap any local temp host assignment.
+    final needsParticipantSync =
+        _participants.isEmpty ||
+        _participants.any((p) => p.id == _localHostTempId);
+    if (needsParticipantSync) {
+      final serverParticipants = await repo.fetchParticipants(session.id);
+      final realHost = serverParticipants.cast<ParticipantModel?>().firstWhere(
+        (p) => p?.role == ParticipantRole.host,
+        orElse: () => null,
+      );
+      if (realHost != null) {
+        _tickets = [
+          for (final t in _tickets)
+            t.assignedParticipantId == _localHostTempId
+                ? t.copyWith(assignedParticipantId: realHost.id)
+                : t,
+        ];
+      }
+      _participants = serverParticipants;
     }
     return session;
   }
 
   Future<void> _syncAssignmentsToServer(SessionModel session) async {
     final assignments = <Map<String, dynamic>>[];
-    if (_splitMode == TravelSplitMode.equal) {
-      final allPids = [for (final p in _participants) p.id];
-      for (final item in session.items) {
-        if (!item.isSharedFee) {
-          assignments.add({'item_id': item.id, 'participant_ids': allPids});
-        }
+    for (final t in _tickets) {
+      final sid = t.serverItemId;
+      if (sid == null) {
+        continue;
       }
-    } else {
-      for (final t in _tickets) {
-        final sid = t.serverItemId;
-        if (sid == null) {
-          continue;
-        }
-        assignments.add({
-          'item_id': sid,
-          'participant_ids': t.assignedParticipantId == null
-              ? const <String>[]
-              : <String>[t.assignedParticipantId!],
-        });
-      }
+      assignments.add({
+        'item_id': sid,
+        'participant_ids': t.assignedParticipantId == null
+            ? const <String>[]
+            : <String>[t.assignedParticipantId!],
+      });
     }
     await ref
         .read(sessionRepositoryProvider)
@@ -652,19 +709,19 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
       SpliqoToast.info(context, 'Maximum of 30 participants reached.');
       return;
     }
-    final names = await ContactPickerSheet.show(
+    final people = await ContactPickerSheet.show(
       context,
       existingNamesLower: existingNames,
       maxAddCount: remaining,
       contactService: widget.contactService,
     );
-    if (names == null || names.isEmpty || !mounted) {
+    if (people == null || people.isEmpty || !mounted) {
       return;
     }
 
     setState(() {
       _isBusy = true;
-      _busyMessage = 'Adding people...';
+      _busyMessage = 'Checking Spliqo accounts...';
     });
     try {
       final session = await _ensureAndSyncDraft();
@@ -679,17 +736,46 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
           .read(sessionRepositoryProvider)
           .createPlaceholderParticipants(
             sessionId: session.id,
-            displayNames: names,
+            participants: [
+              for (final p in people)
+                (displayName: p.displayName, phoneNumber: p.phoneNumber),
+            ],
           );
       if (!mounted) {
         return;
       }
+      final existingIds = {for (final p in _participants) p.id};
+      final newlyAdded = [
+        for (final p in created)
+          if (!existingIds.contains(p.id)) p,
+      ];
+      final invitedCount = newlyAdded.where((p) => p.isPlaceholder).length;
+      final matchedCount = newlyAdded.where((p) => !p.isPlaceholder).length;
       setState(() {
-        _participants = [..._participants, ...created];
+        _participants = [..._participants, ...newlyAdded];
         _runAutoMatch();
         _isBusy = false;
         _busyMessage = null;
       });
+      if (invitedCount > 0) {
+        final firstNotOn = newlyAdded
+            .firstWhere((p) => p.isPlaceholder)
+            .displayName;
+        final label = invitedCount == 1
+            ? '$firstNotOn is not on Spliqo yet'
+            : '$invitedCount contacts are not on Spliqo yet';
+        SpliqoToast.info(
+          context,
+          '$label. Tap the link icon on their ticket to invite them!',
+        );
+      } else if (matchedCount > 0) {
+        SpliqoToast.success(
+          context,
+          matchedCount == 1
+              ? 'Linked ${newlyAdded.first.displayName} from Spliqo!'
+              : 'Linked $matchedCount friends from Spliqo!',
+        );
+      }
     } on Object catch (e) {
       if (!mounted) {
         return;
@@ -734,7 +820,10 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
     }
   }
 
-  Future<void> _handleShareSlotInvite(DraftTravelTicket ticket) async {
+  Future<void> _handleShareSlotInvite(
+    DraftTravelTicket ticket, {
+    String? labelOverride,
+  }) async {
     setState(() {
       _isBusy = true;
       _busyMessage = 'Creating ticket link...';
@@ -773,8 +862,9 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
         _busyMessage = null;
       });
       final amountText = CurrencyFormatter.formatPaise(updatedTicket.farePaise);
+      final ticketText = labelOverride ?? updatedTicket.displayLabelAt(1);
       final msg =
-          '${_hostDisplayName()} saved your ticket (${updatedTicket.displayLabel} · $amountText) on Spliqo!\n\nClaim it here: $link';
+          '${_hostDisplayName()} saved your ticket ($ticketText · $amountText) on Spliqo!\n\nClaim it here: $link';
       await SharePlus.instance.share(ShareParams(text: msg));
     } on Object catch (e) {
       if (!mounted) {
@@ -788,60 +878,24 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
     }
   }
 
-  Future<void> _handleOpenRoom() async {
-    setState(() {
-      _isBusy = true;
-      _busyMessage = 'Opening room...';
-    });
-    try {
-      final session = await _ensureAndSyncDraft();
-      if (session == null) {
-        setState(() {
-          _isBusy = false;
-          _busyMessage = null;
-        });
-        return;
-      }
-      await _syncAssignmentsToServer(session);
-      if (session.status == SessionStatus.draft) {
-        await ref.read(sessionRepositoryProvider).activateSession(session.id);
-      }
-      if (!mounted) {
-        return;
-      }
-      ref
-        ..invalidate(hostDraftSessionsProvider)
-        ..invalidate(activeSessionsProvider);
-      setState(() {
-        _isBusy = false;
-        _busyMessage = null;
-      });
-      final args = const ActiveRoomRouteArgs(showInviteOnStart: true);
-      if (GoRouter.maybeOf(context) != null) {
-        await context.push(AppRoutes.room(session.id), extra: args);
-      } else {
-        await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => ActiveRoomScreen(
-              sessionId: session.id,
-              showInviteOnStart: true,
-            ),
-          ),
-        );
-      }
-    } on Object catch (e) {
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _isBusy = false;
-        _busyMessage = null;
-      });
-      SpliqoToast.error(context, 'Could not open room: $e');
-    }
-  }
-
   Future<void> _handleReviewAndFinalize() async {
+    if (_activeTicketCount == 0) {
+      SpliqoToast.info(
+        context,
+        'Add at least one ticket before reviewing & finalizing.',
+      );
+      return;
+    }
+    if (!_allTicketsAssigned) {
+      final remaining = _activeTicketCount - _assignedTicketCount;
+      SpliqoToast.info(
+        context,
+        remaining == 1
+            ? 'Assign the remaining 1 ticket before reviewing & finalizing.'
+            : 'Assign all $remaining remaining tickets before reviewing & finalizing.',
+      );
+      return;
+    }
     if (_participants.length < 2) {
       SpliqoToast.info(
         context,
@@ -903,8 +957,11 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
     }
   }
 
-  Future<void> _openAddTicketMenu() async {
-    final mode = await TravelTicketEntryDialog.show(context);
+  Future<void> _openAddTicketMenu({bool showManualOption = true}) async {
+    final mode = await TravelTicketEntryDialog.show(
+      context,
+      showManualOption: showManualOption,
+    );
     if (mode == null || !mounted) {
       return;
     }
@@ -912,13 +969,10 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
   }
 
   void _openAddManualTicketSheet() {
-    final nameCtrl = TextEditingController();
-    final fareCtrl = TextEditingController();
-    final countCtrl = TextEditingController(text: '1');
     final colors = AppSemanticColors.of(context);
-
+    var scanRequested = false;
     unawaited(
-      showModalBottomSheet<void>(
+      showModalBottomSheet<List<DraftTravelTicket>>(
         context: context,
         isScrollControlled: true,
         backgroundColor: colors.surface,
@@ -927,124 +981,109 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
             top: Radius.circular(AppRadius.xl),
           ),
         ),
-        builder: (ctx) {
-          final bottomInset = MediaQuery.viewInsetsOf(ctx).bottom;
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.lg,
-              AppSpacing.lg,
-              AppSpacing.lg + bottomInset,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Add Ticket Fare',
-                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                TextField(
-                  controller: nameCtrl,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: InputDecoration(
-                    labelText: 'Passenger name (optional)',
-                    hintText: 'Leave blank for unnamed bus/metro ticket',
-                    border: OutlineInputBorder(
-                      borderRadius: AppRadius.roundedMd,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm + 4),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: fareCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: 'Fare per ticket',
-                          prefixText: '₹',
-                          border: OutlineInputBorder(
-                            borderRadius: AppRadius.roundedMd,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm + 2),
-                    Expanded(
-                      child: TextField(
-                        controller: countCtrl,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        decoration: InputDecoration(
-                          labelText: 'Qty',
-                          border: OutlineInputBorder(
-                            borderRadius: AppRadius.roundedMd,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                ElevatedButton(
-                  onPressed: () {
-                    final farePaise = PaiseParser.parseRupeesToPaise(
-                      fareCtrl.text,
-                    );
-                    final qty = (int.tryParse(countCtrl.text) ?? 1).clamp(
-                      1,
-                      30,
-                    );
-                    if (farePaise == null || farePaise <= 0) {
-                      SpliqoToast.error(ctx, 'Enter a valid ticket fare.');
-                      return;
-                    }
-                    final cleanName = nameCtrl.text.trim();
-                    final isNamed = cleanName.isNotEmpty;
-                    setState(() {
-                      _tickets = [
-                        ..._tickets,
-                        for (var i = 0; i < qty; i++)
-                          DraftTravelTicket(
-                            localId: _uuid.v4(),
-                            passengerName: isNamed
-                                ? (qty > 1 ? '$cleanName ${i + 1}' : cleanName)
-                                : null,
-                            farePaise: farePaise,
-                            isNamed: isNamed,
-                          ),
-                      ];
-                      _runAutoMatch();
-                    });
-                    Navigator.of(ctx).pop();
-                  },
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(50),
-                    backgroundColor: colors.infoFg,
-                    foregroundColor: AppColors.white,
-                  ),
-                  child: const Text(
-                    'Add Ticket',
-                    style: TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
+        builder: (_) => _AddManualTicketSheet(
+          transitType: _transitType,
+          onScanRequested: () => scanRequested = true,
+        ),
+      ).then((createdTickets) {
+        if (!mounted) {
+          return;
+        }
+        if (scanRequested) {
+          unawaited(_openAddTicketMenu(showManualOption: false));
+          return;
+        }
+        if (createdTickets == null || createdTickets.isEmpty) {
+          return;
+        }
+        setState(() {
+          _tickets = [..._tickets, ...createdTickets];
+          _runAutoMatch();
+        });
+      }),
     );
+  }
+
+  void _openEditNamedTicketSheet(DraftTravelTicket ticket) {
+    final colors = AppSemanticColors.of(context);
+    unawaited(
+      showModalBottomSheet<List<DraftTravelTicket>>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: colors.surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.xl),
+          ),
+        ),
+        builder: (_) => _AddManualTicketSheet(
+          transitType: _transitType,
+          initialTicket: ticket,
+        ),
+      ).then((updatedTickets) {
+        if (!mounted || updatedTickets == null || updatedTickets.isEmpty) {
+          return;
+        }
+        setState(() {
+          final idx = _tickets.indexWhere((t) => t.localId == ticket.localId);
+          if (idx < 0) {
+            return;
+          }
+          final next = List<DraftTravelTicket>.of(_tickets)
+            ..replaceRange(idx, idx + 1, updatedTickets);
+          _tickets = next;
+          _runAutoMatch();
+        });
+      }),
+    );
+  }
+
+  void _openEditBucketSheet(FareBucketGroup bucket) {
+    final colors = AppSemanticColors.of(context);
+    unawaited(
+      showModalBottomSheet<List<DraftTravelTicket>>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: colors.surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.xl),
+          ),
+        ),
+        builder: (_) => _AddManualTicketSheet(
+          transitType: _transitType,
+          initialBucket: bucket,
+        ),
+      ).then((updatedTickets) {
+        if (!mounted || updatedTickets == null || updatedTickets.isEmpty) {
+          return;
+        }
+        setState(() {
+          final oldKey = bucket.bucketKey;
+          final firstIdx = _tickets.indexWhere(
+            (t) => !t.isNamed && _ticketBucketKey(t) == oldKey,
+          );
+          final remaining = [
+            for (final t in _tickets)
+              if (t.isNamed || _ticketBucketKey(t) != oldKey) t,
+          ];
+          final insertAt = firstIdx >= 0 && firstIdx <= remaining.length
+              ? firstIdx
+              : remaining.length;
+          remaining.insertAll(insertAt, updatedTickets);
+          _tickets = remaining;
+          _runAutoMatch();
+        });
+      }),
+    );
+  }
+
+  void _removeBucket(String bucketKey) {
+    setState(() {
+      _tickets = _tickets
+          .where((t) => t.isNamed || _ticketBucketKey(t) != bucketKey)
+          .toList();
+    });
   }
 
   void _assignNamedTicket(String localId, String? participantId) {
@@ -1061,81 +1100,72 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
     });
   }
 
-  void _toggleBucketParticipant(int farePaise, String participantId) {
+  String _ticketBucketKey(DraftTravelTicket t) =>
+      '${t.farePaise}|${(t.boarding ?? '').trim().toLowerCase()}|${(t.destination ?? '').trim().toLowerCase()}';
+
+  void _updateBucketParticipantCount(
+    String bucketKey,
+    String participantId,
+    int delta,
+  ) {
     setState(() {
-      final bucketIndices = <int>[
-        for (var i = 0; i < _tickets.length; i++)
-          if (!_tickets[i].isNamed && _tickets[i].farePaise == farePaise) i,
-      ];
-      final ownedIdx = bucketIndices
-          .where((i) => _tickets[i].assignedParticipantId == participantId)
-          .toList();
       final updated = List<DraftTravelTicket>.of(_tickets);
-      if (ownedIdx.isNotEmpty) {
-        // Toggle off all slots assigned to this participant in the bucket.
-        for (final idx in ownedIdx) {
-          updated[idx] = updated[idx].copyWith(
-            assignedParticipantId: null,
-            autoMatched: false,
+      if (delta > 0) {
+        for (var k = 0; k < delta; k++) {
+          final openIdx = updated.indexWhere(
+            (t) =>
+                !t.isNamed &&
+                _ticketBucketKey(t) == bucketKey &&
+                t.assignedParticipantId == null,
           );
-        }
-      } else {
-        final openIdx = bucketIndices.cast<int?>().firstWhere(
-          (i) => i != null && updated[i].assignedParticipantId == null,
-          orElse: () => null,
-        );
-        if (openIdx != null) {
+          if (openIdx < 0) {
+            break;
+          }
           updated[openIdx] = updated[openIdx].copyWith(
             assignedParticipantId: participantId,
             autoMatched: false,
           );
         }
+      } else if (delta < 0) {
+        for (var k = 0; k < -delta; k++) {
+          final ownedIdx = updated.lastIndexWhere(
+            (t) =>
+                !t.isNamed &&
+                _ticketBucketKey(t) == bucketKey &&
+                t.assignedParticipantId == participantId,
+          );
+          if (ownedIdx < 0) {
+            break;
+          }
+          updated[ownedIdx] = updated[ownedIdx].copyWith(
+            assignedParticipantId: null,
+            autoMatched: false,
+          );
+        }
       }
       _tickets = updated;
     });
   }
 
-  void _incrementBucketParticipant(int farePaise, String participantId) {
-    setState(() {
-      final openIdx = _tickets.indexWhere(
-        (t) =>
-            !t.isNamed &&
-            t.farePaise == farePaise &&
-            t.assignedParticipantId == null,
-      );
-      if (openIdx < 0) {
-        SpliqoToast.info(
-          context,
-          'All tickets in this bucket are already assigned.',
-        );
-        return;
-      }
-      final updated = List<DraftTravelTicket>.of(_tickets);
-      updated[openIdx] = updated[openIdx].copyWith(
-        assignedParticipantId: participantId,
-        autoMatched: false,
-      );
-      _tickets = updated;
-    });
-  }
-
-  void _addTicketToBucket(int farePaise) {
+  void _addTicketToBucket(FareBucketGroup bucket) {
     setState(() {
       _tickets = [
         ..._tickets,
         DraftTravelTicket(
           localId: _uuid.v4(),
-          farePaise: farePaise,
+          farePaise: bucket.farePaise,
+          boarding: bucket.boarding,
+          destination: bucket.destination,
           isNamed: false,
         ),
       ];
     });
   }
 
-  void _removeTicketFromBucket(int farePaise) {
+  void _removeTicketFromBucket(String bucketKey) {
     setState(() {
       final idx = _tickets.lastIndexWhere(
-        (t) => !t.isNamed && t.farePaise == farePaise,
+        (t) => !t.isNamed && _ticketBucketKey(t) == bucketKey,
       );
       if (idx >= 0) {
         final updated = List<DraftTravelTicket>.of(_tickets)..removeAt(idx);
@@ -1148,15 +1178,26 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
+    final authUser = ref.watch(authNotifierProvider).user;
+    final resolvedHostName = (authUser?.displayName.trim().isNotEmpty ?? false)
+        ? authUser!.displayName.trim()
+        : 'Host';
+    final effectiveParticipants = [
+      for (final p in _participants)
+        if (p.id == _localHostTempId && p.displayName != resolvedHostName)
+          p.copyWith(displayName: resolvedHostName, userId: authUser?.id)
+        else
+          p,
+    ];
     final calc = _calculation;
     final namedTickets = _tickets.where((t) => t.isNamed).toList();
     final unnamedBuckets = TravelFeeCalculator.groupIntoFareBuckets(
       _tickets.where((t) => !t.isNamed).toList(),
     );
 
-    final assignedByBucket = <int, Set<String>>{
+    final assignedByBucket = <String, Set<String>>{
       for (final b in unnamedBuckets)
-        b.farePaise: {
+        b.bucketKey: {
           for (final t in b.tickets)
             if (t.assignedParticipantId != null) t.assignedParticipantId!,
         },
@@ -1165,24 +1206,17 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
     return Scaffold(
       backgroundColor: colors.canvas,
       appBar: SpliqoTabHeader(
-        title: 'Bus / Metro / Train',
-        subtitle: 'Scan & assign tickets',
-        trailing: TextButton.icon(
-          onPressed: _openAddTicketMenu,
-          style: TextButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            foregroundColor: colors.infoFg,
-          ),
-          icon: const Icon(Icons.add_a_photo_rounded, size: 18),
-          label: const Text(AppStrings.travelAddTicketCTA),
-        ),
+        title: _isTrain ? 'Train' : 'Bus / Metro',
+        subtitle: _isTrain
+            ? 'E-tickets & platform tickets'
+            : 'Scan & assign fare buckets',
       ),
       body: Stack(
         children: [
           ListView(
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.md,
-              AppSpacing.sm,
+              AppSpacing.md + 4,
               AppSpacing.md,
               160,
             ),
@@ -1205,65 +1239,25 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
               ),
               const SizedBox(height: AppSpacing.md),
 
-              // Single top segmented toggle: By Ticket | Equal
-              SegmentedButton<TravelSplitMode>(
-                segments: const [
-                  ButtonSegment<TravelSplitMode>(
-                    value: TravelSplitMode.byTicket,
-                    icon: Icon(Icons.confirmation_number_rounded),
-                    label: Text(AppStrings.travelModeByTicket),
-                  ),
-                  ButtonSegment<TravelSplitMode>(
-                    value: TravelSplitMode.equal,
-                    icon: Icon(Icons.pie_chart_outline_rounded),
-                    label: Text(AppStrings.travelModeEqual),
-                  ),
-                ],
-                selected: {_splitMode},
-                showSelectedIcon: false,
-                onSelectionChanged: (sel) {
-                  unawaited(HapticFeedbackService.selection());
-                  setState(() => _splitMode = sel.first);
-                },
-              ),
-              const SizedBox(height: AppSpacing.md),
-
               // People roster card
-              _buildPeopleRosterCard(theme, colors),
+              _buildPeopleRosterCard(theme, colors, effectiveParticipants),
               const SizedBox(height: AppSpacing.md),
 
               if (_tickets.isEmpty)
                 _buildEmptyTicketsCard(theme, colors)
-              else if (_splitMode == TravelSplitMode.equal)
-                _buildEqualSummaryCard(theme, colors, calc)
               else ...[
                 if (namedTickets.isNotEmpty) ...[
                   _sectionLabel(
                     theme,
                     colors,
-                    'Named Passengers (${namedTickets.length})',
+                    'Named Tickets (${namedTickets.length})',
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  for (final t in namedTickets) ...[
-                    TravelNamedTicketCard(
-                      ticket: t,
-                      participants: _participants,
-                      onAssign: (pid) => _assignNamedTicket(t.localId, pid),
-                      onDelete: () => setState(
-                        () => _tickets = _tickets
-                            .where((x) => x.localId != t.localId)
-                            .toList(),
-                      ),
-                      onZeroFare: () => setState(
-                        () => _tickets = [
-                          for (final x in _tickets)
-                            x.localId == t.localId
-                                ? x.copyWith(farePaise: 0)
-                                : x,
-                        ],
-                      ),
-                      onShareSlotInvite: () =>
-                          unawaited(_handleShareSlotInvite(t)),
+                  for (var i = 0; i < namedTickets.length; i++) ...[
+                    _buildNamedTicketCard(
+                      ticket: namedTickets[i],
+                      ticketNumber: i + 1,
+                      participants: effectiveParticipants,
                     ),
                     const SizedBox(height: AppSpacing.sm + 2),
                   ],
@@ -1275,7 +1269,7 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
                         child: _sectionLabel(
                           theme,
                           colors,
-                          'Fare Buckets (${unnamedBuckets.length})',
+                          'Tickets (${unnamedBuckets.length})',
                         ),
                       ),
                       if (unnamedBuckets.length > 1)
@@ -1299,31 +1293,17 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
                     ],
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  for (final b in unnamedBuckets) ...[
-                    TravelFareBucketCard(
-                      bucket: b,
-                      participants: _participants,
-                      assignedInOtherBuckets: {
-                        for (final entry in assignedByBucket.entries)
-                          if (entry.key != b.farePaise) ...entry.value,
-                      },
-                      allowMultiPerPerson: _allowMultiPerPerson,
-                      onTapParticipant: (pid) =>
-                          _toggleBucketParticipant(b.farePaise, pid),
-                      onLongPressParticipant: (pid) =>
-                          _incrementBucketParticipant(b.farePaise, pid),
-                      onAddCount: () => _addTicketToBucket(b.farePaise),
-                      onRemoveCount: () => _removeTicketFromBucket(b.farePaise),
-                      onShareOpenSlot: () {
-                        final open = b.firstOpenSlot;
-                        if (open != null) {
-                          unawaited(_handleShareSlotInvite(open));
-                        }
-                      },
+                  for (var i = 0; i < unnamedBuckets.length; i++) ...[
+                    _buildFareBucketCard(
+                      bucket: unnamedBuckets[i],
+                      participants: effectiveParticipants,
+                      assignedByBucket: assignedByBucket,
+                      hasMultipleBuckets: unnamedBuckets.length > 1,
                     ),
                     const SizedBox(height: AppSpacing.sm + 2),
                   ],
                 ],
+                _buildAddMoreTicketsButton(colors),
               ],
 
               const SizedBox(height: AppSpacing.md),
@@ -1386,9 +1366,36 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
     );
   }
 
-  Widget _buildPeopleRosterCard(ThemeData theme, AppSemanticColors colors) {
+  Widget _buildAddMoreTicketsButton(AppSemanticColors colors) {
+    return OutlinedButton.icon(
+      onPressed: _openAddManualTicketSheet,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(48),
+        foregroundColor: colors.infoFg,
+        side: BorderSide(color: colors.infoBorder),
+        backgroundColor: colors.infoSoftBg,
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.roundedMd),
+      ),
+      icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+      label: const Text(
+        'Add More Tickets',
+        style: TextStyle(fontWeight: FontWeight.w800),
+      ),
+    );
+  }
+
+  Widget _buildPeopleRosterCard(
+    ThemeData theme,
+    AppSemanticColors colors,
+    List<ParticipantModel> participants,
+  ) {
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm + 2,
+        AppSpacing.md,
+        AppSpacing.md,
+      ),
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: AppRadius.roundedLg,
@@ -1403,7 +1410,7 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
-                  'Travellers (${_participants.isEmpty ? 1 : _participants.length})',
+                  'Travellers (${participants.length})',
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w800,
                     color: colors.textPrimary,
@@ -1413,7 +1420,12 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
               TextButton.icon(
                 onPressed: _handleAddPeople,
                 style: TextButton.styleFrom(
-                  minimumSize: const Size(48, 40),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: AppSpacing.xs,
+                  ),
                   foregroundColor: colors.infoFg,
                 ),
                 icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
@@ -1422,37 +1434,36 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
             ],
           ),
           const SizedBox(height: AppSpacing.xs + 2),
-          if (_participants.isEmpty)
-            Text(
-              'Add friends from contacts or by name so you can assign tickets right away.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.textSecondary,
-              ),
-            )
-          else
-            Wrap(
-              spacing: AppSpacing.xs + 2,
-              runSpacing: AppSpacing.xs + 2,
-              children: [
-                for (final p in _participants)
-                  InputChip(
-                    avatar: ParticipantAvatar(
-                      seed: p.avatarSeed,
-                      displayName: p.displayName,
-                      isHost: p.role == ParticipantRole.host,
-                      radius: 12,
-                    ),
-                    label: Text(
-                      p.isPlaceholder
-                          ? '${p.displayName} · ${AppStrings.travelContactBadge}'
-                          : p.displayName,
-                    ),
-                    onDeleted: p.role == ParticipantRole.host
-                        ? null
-                        : () => unawaited(_handleRemoveParticipant(p)),
+          Wrap(
+            spacing: AppSpacing.xs + 2,
+            runSpacing: AppSpacing.xs + 2,
+            children: [
+              for (final p in participants)
+                InputChip(
+                  avatar: ParticipantAvatar(
+                    seed: p.avatarSeed,
+                    displayName: p.displayName,
+                    isHost: p.role == ParticipantRole.host,
+                    radius: 12,
                   ),
-              ],
-            ),
+                  label: Text(
+                    p.role == ParticipantRole.host
+                        ? '${p.displayName} (Host)'
+                        : (p.isPlaceholder
+                              ? '${p.displayName} · Invite'
+                              : '${p.displayName} · On Spliqo'),
+                  ),
+                  backgroundColor: p.role == ParticipantRole.host
+                      ? colors.warningSoftBg
+                      : (p.isPlaceholder
+                            ? colors.surfaceVariant
+                            : colors.primarySoftBg),
+                  onDeleted: p.role == ParticipantRole.host
+                      ? null
+                      : () => unawaited(_handleRemoveParticipant(p)),
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -1505,39 +1516,77 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
     );
   }
 
-  Widget _buildEqualSummaryCard(
-    ThemeData theme,
-    AppSemanticColors colors,
-    TravelDraftCalculation calc,
-  ) {
-    final count = _participants.isEmpty ? 1 : _participants.length;
-    final perPersonEst = calc.totalPaise > 0 ? calc.totalPaise ~/ count : 0;
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: AppRadius.roundedLg,
-        border: Border.all(color: colors.infoBorder),
+  Widget _buildNamedTicketCard({
+    required DraftTravelTicket ticket,
+    required int ticketNumber,
+    required List<ParticipantModel> participants,
+  }) {
+    return TravelNamedTicketCard(
+      ticket: ticket,
+      ticketNumber: ticketNumber,
+      participants: participants,
+      onAssign: (pid) => _assignNamedTicket(ticket.localId, pid),
+      onEdit: () => _openEditNamedTicketSheet(ticket),
+      onAddPeople: _handleAddPeople,
+      onDelete: () => setState(
+        () => _tickets = _tickets
+            .where((x) => x.localId != ticket.localId)
+            .toList(),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Equal Split Across $count ${_participants.length <= 1 ? 'Person' : 'People'}',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: colors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Estimated ${CurrencyFormatter.formatPaise(perPersonEst)} each — exact paise finalised on server.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.textSecondary,
-            ),
-          ),
+      onZeroFare: () => setState(
+        () => _tickets = [
+          for (final x in _tickets)
+            x.localId == ticket.localId ? x.copyWith(farePaise: 0) : x,
         ],
       ),
+      onShareSlotInvite: () => unawaited(
+        _handleShareSlotInvite(
+          ticket,
+          labelOverride: ticket.displayLabelAt(ticketNumber),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFareBucketCard({
+    required FareBucketGroup bucket,
+    required List<ParticipantModel> participants,
+    required Map<String, Set<String>> assignedByBucket,
+    required bool hasMultipleBuckets,
+  }) {
+    final inviteLabel =
+        bucket.routeLabel ?? CurrencyFormatter.formatPaise(bucket.farePaise);
+    return TravelFareBucketCard(
+      bucket: bucket,
+      participants: participants,
+      assignedInOtherBuckets: {
+        for (final entry in assignedByBucket.entries)
+          if (entry.key != bucket.bucketKey) ...entry.value,
+      },
+      allowMultiPerPerson: _allowMultiPerPerson,
+      hasMultipleBuckets: hasMultipleBuckets,
+      onAllowMultiChanged: (v) => setState(() => _allowMultiPerPerson = v),
+      onUpdateParticipantCount: (pid, delta) =>
+          _updateBucketParticipantCount(bucket.bucketKey, pid, delta),
+      onAddCount: () => _addTicketToBucket(bucket),
+      onRemoveCount: () => _removeTicketFromBucket(bucket.bucketKey),
+      onEdit: () => _openEditBucketSheet(bucket),
+      onDelete: () => _removeBucket(bucket.bucketKey),
+      onAddPeople: _handleAddPeople,
+      onShareOpenSlot: () {
+        // Always look up the open slot from live _tickets (sheet may have opened while full).
+        final open = _tickets.cast<DraftTravelTicket?>().firstWhere(
+          (t) =>
+              t != null &&
+              !t.isNamed &&
+              _ticketBucketKey(t) == bucket.bucketKey &&
+              t.assignedParticipantId == null,
+          orElse: () => null,
+        );
+        if (open != null) {
+          unawaited(_handleShareSlotInvite(open, labelOverride: inviteLabel));
+        }
+      },
     );
   }
 
@@ -1547,9 +1596,7 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
     TravelDraftCalculation calc,
   ) {
     final readyToFinalize =
-        calc.isReconciled &&
-        _activeTicketCount > 0 &&
-        (_splitMode == TravelSplitMode.equal || _allTicketsAssigned);
+        calc.isReconciled && _activeTicketCount > 0 && _allTicketsAssigned;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -1577,9 +1624,7 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _splitMode == TravelSplitMode.equal
-                              ? '$_activeTicketCount tickets · Equal'
-                              : '$_assignedTicketCount / $_activeTicketCount assigned',
+                          '$_assignedTicketCount / $_activeTicketCount tickets assigned',
                           style: theme.textTheme.labelMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: readyToFinalize
@@ -1609,43 +1654,458 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen> {
                 ],
               ),
               const SizedBox(height: AppSpacing.sm),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _activeTicketCount > 0
-                          ? _handleOpenRoom
-                          : null,
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                      ),
-                      child: const Text(AppStrings.travelOpenRoomCTA),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm + 2),
-                  Expanded(
-                    flex: 2,
-                    child: ElevatedButton(
-                      onPressed: readyToFinalize
-                          ? _handleReviewAndFinalize
-                          : null,
-                      style: ElevatedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                        backgroundColor: readyToFinalize
-                            ? colors.primaryFg
-                            : colors.infoFg,
-                        foregroundColor: AppColors.white,
-                      ),
-                      child: const Text(
-                        AppStrings.travelReviewFinalizeCTA,
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ),
-                ],
+              ElevatedButton.icon(
+                onPressed: readyToFinalize ? _handleReviewAndFinalize : null,
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  backgroundColor: readyToFinalize
+                      ? colors.primaryFg
+                      : colors.infoFg,
+                  foregroundColor: AppColors.white,
+                ),
+                icon: Icon(
+                  readyToFinalize
+                      ? Icons.fact_check_rounded
+                      : Icons.lock_outline_rounded,
+                  size: 19,
+                ),
+                label: const Text(
+                  AppStrings.travelReviewFinalizeCTA,
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Dedicated StatefulWidget for adding/editing a manual ticket fare so TextEditingControllers
+/// are disposed strictly in [State.dispose] (after the modal exit animation finishes).
+class _AddManualTicketSheet extends StatefulWidget {
+  const new({
+    required this.transitType,
+    this.onScanRequested,
+    this.initialTicket,
+    this.initialBucket,
+  });
+
+  final TravelTransitType transitType;
+  final VoidCallback? onScanRequested;
+  final DraftTravelTicket? initialTicket;
+  final FareBucketGroup? initialBucket;
+
+  @override
+  State<_AddManualTicketSheet> createState() => _AddManualTicketSheetState();
+}
+
+class _AddManualTicketSheetState extends State<_AddManualTicketSheet> {
+  static const Uuid _uuid = Uuid();
+
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _boardingCtrl;
+  late final TextEditingController _destinationCtrl;
+  late final TextEditingController _fareCtrl;
+  late int _qty;
+
+  bool get _isEditing =>
+      widget.initialTicket != null || widget.initialBucket != null;
+  bool get _isTrain => widget.transitType == TravelTransitType.train;
+  bool get _hasPassengerName =>
+      _isTrain && !isGenericTicketPlaceholderName(_nameCtrl.text);
+
+  @override
+  void initState() {
+    super.initState();
+    final ticket = widget.initialTicket;
+    final bucket = widget.initialBucket;
+    _nameCtrl = TextEditingController(
+      text: ticket != null && ticket.isNamed
+          ? (ticket.passengerName ?? '')
+          : '',
+    );
+    _boardingCtrl = TextEditingController(
+      text: ticket?.boarding ?? bucket?.boarding ?? '',
+    );
+    _destinationCtrl = TextEditingController(
+      text: ticket?.destination ?? bucket?.destination ?? '',
+    );
+    final initialFare = ticket?.farePaise ?? bucket?.farePaise;
+    _fareCtrl = TextEditingController(
+      text: initialFare != null && initialFare > 0
+          ? _formatEditablePaise(initialFare)
+          : '',
+    );
+    _qty = bucket != null ? bucket.totalCount.clamp(1, 30) : 1;
+  }
+
+  static String _formatEditablePaise(int paise) {
+    final rupees = paise ~/ 100;
+    final rem = paise % 100;
+    return rem == 0 ? '$rupees' : '$rupees.${rem.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _boardingCtrl.dispose();
+    _destinationCtrl.dispose();
+    _fareCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onNameChanged(String _) {
+    setState(() {
+      if (_hasPassengerName) {
+        _qty = 1;
+      }
+    });
+  }
+
+  void _submit() {
+    final farePaise = PaiseParser.parseRupeesToPaise(_fareCtrl.text);
+    if (farePaise == null || farePaise <= 0) {
+      SpliqoToast.error(context, 'Enter a valid ticket fare.');
+      return;
+    }
+    final cleanBoarding = _boardingCtrl.text.trim();
+    final cleanDestination = _destinationCtrl.text.trim();
+    final boarding = cleanBoarding.isNotEmpty ? cleanBoarding : null;
+    final destination = cleanDestination.isNotEmpty ? cleanDestination : null;
+
+    final existingTicket = widget.initialTicket;
+    if (existingTicket != null) {
+      if (_hasPassengerName) {
+        Navigator.of(context).pop(<DraftTravelTicket>[
+          DraftTravelTicket(
+            localId: existingTicket.localId,
+            serverItemId: existingTicket.serverItemId,
+            passengerName: _nameCtrl.text.trim(),
+            farePaise: farePaise,
+            isNamed: true,
+            boarding: boarding,
+            destination: destination,
+            seatOrClass: existingTicket.seatOrClass,
+            bookingStatus: existingTicket.bookingStatus,
+            ticketRef: existingTicket.ticketRef,
+            assignedParticipantId: existingTicket.assignedParticipantId,
+            autoMatched: existingTicket.autoMatched,
+          ),
+        ]);
+      } else {
+        Navigator.of(context).pop(<DraftTravelTicket>[
+          DraftTravelTicket(
+            localId: existingTicket.localId,
+            serverItemId: existingTicket.serverItemId,
+            farePaise: farePaise,
+            isNamed: false,
+            boarding: boarding,
+            destination: destination,
+            seatOrClass: existingTicket.seatOrClass,
+            bookingStatus: existingTicket.bookingStatus,
+            ticketRef: existingTicket.ticketRef,
+            assignedParticipantId: existingTicket.assignedParticipantId,
+          ),
+          for (var i = 1; i < _qty; i++)
+            DraftTravelTicket(
+              localId: _uuid.v4(),
+              farePaise: farePaise,
+              isNamed: false,
+              boarding: boarding,
+              destination: destination,
+            ),
+        ]);
+      }
+      return;
+    }
+
+    final existingBucket = widget.initialBucket;
+    if (existingBucket != null) {
+      if (_hasPassengerName) {
+        final first = existingBucket.tickets.first;
+        Navigator.of(context).pop(<DraftTravelTicket>[
+          DraftTravelTicket(
+            localId: first.localId,
+            serverItemId: first.serverItemId,
+            passengerName: _nameCtrl.text.trim(),
+            farePaise: farePaise,
+            isNamed: true,
+            boarding: boarding,
+            destination: destination,
+            seatOrClass: first.seatOrClass,
+            bookingStatus: first.bookingStatus,
+            ticketRef: first.ticketRef,
+            assignedParticipantId: first.assignedParticipantId,
+          ),
+        ]);
+      } else {
+        final updated = <DraftTravelTicket>[];
+        for (var i = 0; i < _qty; i++) {
+          if (i < existingBucket.tickets.length) {
+            final prev = existingBucket.tickets[i];
+            updated.add(
+              DraftTravelTicket(
+                localId: prev.localId,
+                serverItemId: prev.serverItemId,
+                farePaise: farePaise,
+                isNamed: false,
+                boarding: boarding,
+                destination: destination,
+                seatOrClass: prev.seatOrClass,
+                bookingStatus: prev.bookingStatus,
+                ticketRef: prev.ticketRef,
+                assignedParticipantId: prev.assignedParticipantId,
+              ),
+            );
+          } else {
+            updated.add(
+              DraftTravelTicket(
+                localId: _uuid.v4(),
+                farePaise: farePaise,
+                isNamed: false,
+                boarding: boarding,
+                destination: destination,
+              ),
+            );
+          }
+        }
+        Navigator.of(context).pop(updated);
+      }
+      return;
+    }
+
+    if (_hasPassengerName) {
+      final cleanName = _nameCtrl.text.trim();
+      final created = <DraftTravelTicket>[
+        DraftTravelTicket(
+          localId: _uuid.v4(),
+          passengerName: cleanName,
+          farePaise: farePaise,
+          isNamed: true,
+          boarding: boarding,
+          destination: destination,
+        ),
+      ];
+      Navigator.of(context).pop(created);
+      return;
+    }
+
+    final created = <DraftTravelTicket>[
+      for (var i = 0; i < _qty; i++)
+        DraftTravelTicket(
+          localId: _uuid.v4(),
+          farePaise: farePaise,
+          isNamed: false,
+          boarding: boarding,
+          destination: destination,
+        ),
+    ];
+    Navigator.of(context).pop(created);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final showQty = !_hasPassengerName;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md + 4,
+        AppSpacing.lg,
+        AppSpacing.lg + bottomInset,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _isEditing ? 'Edit Ticket' : 'Add Ticket',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                ),
+                if (!_isEditing && widget.onScanRequested != null)
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      unawaited(HapticFeedbackService.selection());
+                      widget.onScanRequested!();
+                      Navigator.of(context).pop();
+                    },
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(48, 42),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm + 4,
+                      ),
+                      foregroundColor: colors.infoFg,
+                      backgroundColor: colors.infoSoftBg,
+                      side: BorderSide(color: colors.infoBorder),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: AppRadius.roundedFull,
+                      ),
+                    ),
+                    icon: const Icon(Icons.document_scanner_rounded, size: 17),
+                    label: const Text(
+                      'Scan',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            if (_isTrain) ...[
+              TextField(
+                controller: _nameCtrl,
+                onChanged: _onNameChanged,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Passenger name (optional)',
+                  hintText: 'Leave blank for platform / counter ticket',
+                  border: OutlineInputBorder(borderRadius: AppRadius.roundedMd),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm + 4),
+            ],
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _boardingCtrl,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      labelText: 'Boarding',
+                      hintText: 'From',
+                      prefixIcon: Icon(Icons.trip_origin_rounded, size: 18),
+                      border: OutlineInputBorder(
+                        borderRadius: AppRadius.roundedMd,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm + 2),
+                Expanded(
+                  child: TextField(
+                    controller: _destinationCtrl,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      labelText: 'Destination',
+                      hintText: 'To',
+                      prefixIcon: Icon(Icons.location_on_outlined, size: 18),
+                      border: OutlineInputBorder(
+                        borderRadius: AppRadius.roundedMd,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm + 4),
+            TextField(
+              controller: _fareCtrl,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Fare per ticket',
+                prefixText: '₹',
+                border: OutlineInputBorder(borderRadius: AppRadius.roundedMd),
+              ),
+            ),
+            if (showQty) ...[
+              const SizedBox(height: AppSpacing.sm + 4),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.xs,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.surfaceVariant.withAlpha(110),
+                  borderRadius: AppRadius.roundedMd,
+                  border: Border.all(color: colors.border),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Qty',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Decrease quantity',
+                      onPressed: _qty > 1
+                          ? () {
+                              unawaited(HapticFeedbackService.selection());
+                              setState(() => _qty--);
+                            }
+                          : null,
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        foregroundColor: colors.textPrimary,
+                      ),
+                      icon: const Icon(Icons.remove_circle_outline_rounded),
+                    ),
+                    SizedBox(
+                      width: 28,
+                      child: Text(
+                        '$_qty',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w900,
+                          color: colors.textPrimary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Increase quantity',
+                      onPressed: _qty < 30
+                          ? () {
+                              unawaited(HapticFeedbackService.selection());
+                              setState(() => _qty++);
+                            }
+                          : null,
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        foregroundColor: colors.infoFg,
+                      ),
+                      icon: const Icon(Icons.add_circle_outline_rounded),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            ElevatedButton(
+              onPressed: _submit,
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+                backgroundColor: colors.infoFg,
+                foregroundColor: AppColors.white,
+              ),
+              child: Text(
+                _isEditing
+                    ? 'Save Changes'
+                    : (showQty && _qty > 1
+                          ? 'Add $_qty Tickets'
+                          : 'Add Ticket'),
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
         ),
       ),
     );

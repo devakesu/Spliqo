@@ -237,15 +237,15 @@ class FakeSessionRepository implements SessionRepository {
   @override
   Future<List<ParticipantModel>> createPlaceholderParticipants({
     required String sessionId,
-    required List<String> displayNames,
+    required List<({String displayName, String phoneNumber})> participants,
   }) async {
     return [
-      for (var i = 0; i < displayNames.length; i++)
+      for (var i = 0; i < participants.length; i++)
         ParticipantModel(
           id: 'placeholder-$i',
           sessionId: sessionId,
           role: ParticipantRole.participant,
-          displayName: displayNames[i],
+          displayName: participants[i].displayName,
         ),
     ];
   }

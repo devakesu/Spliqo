@@ -357,17 +357,20 @@ abstract final class AppStrings {
   static const String rateLimitNotice =
       'Too many attempts. Please wait a moment before trying again.';
 
-  // Travel (Bus / Metro / Train)
+  // Travel (Auto / Taxi, Bus / Metro, Train)
   static const String travelDialogTitle = 'Split Travel';
   static const String travelDialogSubtitle =
       'Choose how you travelled together.';
   static const String travelDialogCloseTooltip = 'Close travel dialog';
-  static const String travelSubTransitTitle = 'Bus / Metro / Train';
-  static const String travelSubTransitSubtitle =
-      'IRCTC, RedBus, KSRTC strips & Metro QR tickets';
   static const String travelSubAutoTitle = 'Auto / Taxi';
   static const String travelSubAutoSubtitle =
       'Cab & auto ride splitting is coming soon';
+  static const String travelSubBusMetroTitle = 'Bus / Metro';
+  static const String travelSubBusMetroSubtitle =
+      'KSRTC, private bus strips & Metro QR tickets';
+  static const String travelSubTrainTitle = 'Train';
+  static const String travelSubTrainSubtitle =
+      'IRCTC e-tickets & platform counter tickets';
   static const String comingSoonBadge = 'Coming soon';
   static const String travelEntryTitle = 'Add Tickets';
   static const String travelEntrySubtitle =
@@ -387,8 +390,6 @@ abstract final class AppStrings {
   static const String travelOptionManualSubtitle =
       'Add ticket fares or passenger rows yourself';
   static const String travelDefaultTitle = 'Transit Trip';
-  static const String travelModeByTicket = 'By Ticket';
-  static const String travelModeEqual = 'Equal';
   static const String travelAddTicketCTA = 'Add Ticket';
   static const String travelAssignToPrompt = 'Assign to...';
   static const String travelAutoMatchedBadge = 'Matched';

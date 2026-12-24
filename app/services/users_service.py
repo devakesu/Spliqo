@@ -6,7 +6,7 @@ from app.core.config import settings
 from app.core.database import get_db_connection
 from app.core.errors import NotFoundError
 from app.core.security.fle import compute_blind_index, get_envelope_encryptor
-from app.repositories import users_repo
+from app.repositories import invites_repo, users_repo
 from app.schemas.users import UpdateProfileRequest, UserProfileResponse
 
 
@@ -81,5 +81,11 @@ async def upsert_my_profile(
             phone_encrypted=phone_encrypted,
             phone_bidx=phone_bidx,
         )
+        if phone_bidx is not None:
+            await invites_repo.claim_placeholders_by_phone_bidx(
+                conn=conn,
+                user_id=user_id,
+                phone_bidx=phone_bidx,
+            )
 
     return await _to_profile_response(user_id=user_id, row=row)

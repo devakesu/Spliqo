@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
+import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
 
@@ -60,24 +61,47 @@ class TravelFeeControlsCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.sm + 2),
-          SegmentedButton<TravelFeeMode>(
-            segments: const [
-              ButtonSegment<TravelFeeMode>(
-                value: TravelFeeMode.smart,
-                label: Text(AppStrings.travelFeeSmart),
+          Row(
+            children: [
+              Expanded(
+                child: _FeeModeButton(
+                  label: AppStrings.travelFeeSmart,
+                  icon: Icons.auto_awesome_rounded,
+                  selected: feeMode == TravelFeeMode.smart,
+                  activeBg: colors.infoFg,
+                  inactiveBg: colors.infoSoftBg,
+                  inactiveBorder: colors.infoBorder,
+                  inactiveFg: colors.infoFg,
+                  onTap: () => onFeeModeChanged(TravelFeeMode.smart),
+                ),
               ),
-              ButtonSegment<TravelFeeMode>(
-                value: TravelFeeMode.equal,
-                label: Text(AppStrings.travelFeeEqual),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: _FeeModeButton(
+                  label: AppStrings.travelFeeEqual,
+                  icon: Icons.balance_rounded,
+                  selected: feeMode == TravelFeeMode.equal,
+                  activeBg: colors.primaryFg,
+                  inactiveBg: colors.primarySoftBg,
+                  inactiveBorder: colors.primaryBorder,
+                  inactiveFg: colors.primaryFg,
+                  onTap: () => onFeeModeChanged(TravelFeeMode.equal),
+                ),
               ),
-              ButtonSegment<TravelFeeMode>(
-                value: TravelFeeMode.proportional,
-                label: Text(AppStrings.travelFeeProportional),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: _FeeModeButton(
+                  label: AppStrings.travelFeeProportional,
+                  icon: Icons.percent_rounded,
+                  selected: feeMode == TravelFeeMode.proportional,
+                  activeBg: colors.secondaryFg,
+                  inactiveBg: colors.secondarySoftBg,
+                  inactiveBorder: colors.secondaryBorder,
+                  inactiveFg: colors.secondaryFg,
+                  onTap: () => onFeeModeChanged(TravelFeeMode.proportional),
+                ),
               ),
             ],
-            selected: {feeMode},
-            showSelectedIcon: false,
-            onSelectionChanged: (sel) => onFeeModeChanged(sel.first),
           ),
           const SizedBox(height: AppSpacing.xs + 2),
           Text(
@@ -127,6 +151,80 @@ class TravelFeeControlsCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _FeeModeButton extends StatelessWidget {
+  const new({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.activeBg,
+    required this.inactiveBg,
+    required this.inactiveBorder,
+    required this.inactiveFg,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final Color activeBg;
+  final Color inactiveBg;
+  final Color inactiveBorder;
+  final Color inactiveFg;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fg = selected ? AppColors.white : inactiveFg;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Material(
+        color: selected ? activeBg : inactiveBg,
+        borderRadius: AppRadius.roundedMd,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: AppRadius.roundedMd,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 54),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xs + 2,
+              vertical: AppSpacing.sm,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: AppRadius.roundedMd,
+              border: Border.all(
+                color: selected ? activeBg : inactiveBorder,
+                width: selected ? 1.5 : 1,
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 18, color: fg),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.visible,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: fg,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

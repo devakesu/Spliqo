@@ -11,9 +11,14 @@ import 'package:spliqo/domain/models/travel_ticket_models.dart';
 
 /// Entry method dialog for Travel -> Bus / Metro / Train, mirroring [FoodBillEntryDialog].
 class TravelTicketEntryDialog extends StatefulWidget {
-  const new({super.key});
+  const new({this.showManualOption = true, super.key});
 
-  static Future<TravelEntryMode?> show(BuildContext context) {
+  final bool showManualOption;
+
+  static Future<TravelEntryMode?> show(
+    BuildContext context, {
+    bool showManualOption = true,
+  }) {
     final disableAnimations =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
 
@@ -26,11 +31,13 @@ class TravelTicketEntryDialog extends StatefulWidget {
           ? Duration.zero
           : const Duration(milliseconds: 240),
       pageBuilder: (dialogContext, animation, secondaryAnimation) {
-        return const SafeArea(
+        return SafeArea(
           child: Center(
             child: Padding(
-              padding: EdgeInsets.all(AppSpacing.md),
-              child: TravelTicketEntryDialog(),
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: TravelTicketEntryDialog(
+                showManualOption: showManualOption,
+              ),
             ),
           ),
         );
@@ -237,21 +244,23 @@ class _TravelTicketEntryDialogState extends State<TravelTicketEntryDialog> {
                                 : const SizedBox.shrink(),
                           ),
                   ),
-                  const SizedBox(height: AppSpacing.sm + 4),
-                  _EntryCard(
-                    icon: Icons.edit_note_rounded,
-                    iconBg: colors.surfaceVariant,
-                    iconFg: colors.textSecondary,
-                    borderColor: colors.border,
-                    title: AppStrings.travelOptionManualTitle,
-                    subtitle: AppStrings.travelOptionManualSubtitle,
-                    trailing: Icon(
-                      Icons.chevron_right_rounded,
-                      color: colors.textMuted,
-                      size: 22,
+                  if (widget.showManualOption) ...[
+                    const SizedBox(height: AppSpacing.sm + 4),
+                    _EntryCard(
+                      icon: Icons.edit_note_rounded,
+                      iconBg: colors.surfaceVariant,
+                      iconFg: colors.textSecondary,
+                      borderColor: colors.border,
+                      title: AppStrings.travelOptionManualTitle,
+                      subtitle: AppStrings.travelOptionManualSubtitle,
+                      trailing: Icon(
+                        Icons.chevron_right_rounded,
+                        color: colors.textMuted,
+                        size: 22,
+                      ),
+                      onTap: () => _selectMode(TravelEntryMode.manual),
                     ),
-                    onTap: () => _selectMode(TravelEntryMode.manual),
-                  ),
+                  ],
                 ],
               ),
             ),

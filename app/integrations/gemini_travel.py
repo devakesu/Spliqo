@@ -135,6 +135,8 @@ class ParsedTravelPassenger(BaseModel):
 
     name: str | None = Field(default=None, max_length=80)
     fare_paise: StrictInt = Field(..., ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    boarding: str | None = Field(default=None, max_length=60)
+    destination: str | None = Field(default=None, max_length=60)
     seat_or_class: str | None = Field(default=None, max_length=40)
     booking_status: Literal["confirmed", "waitlisted", "cancelled", "unknown"] = (
         "confirmed"
@@ -145,6 +147,11 @@ class ParsedTravelPassenger(BaseModel):
     @classmethod
     def clean_name(cls, v: str | None) -> str | None:
         return _clean_optional_text(v, 80)
+
+    @field_validator("boarding", "destination")
+    @classmethod
+    def clean_stop(cls, v: str | None) -> str | None:
+        return _clean_optional_text(v, 60)
 
     @field_validator("seat_or_class")
     @classmethod
@@ -164,6 +171,8 @@ class ParsedTravelTicketData(BaseModel):
 
     operator_name: str = Field(..., min_length=1, max_length=80)
     transit_mode: Literal["train", "bus", "metro", "other"] = "train"
+    boarding: str | None = Field(default=None, max_length=60)
+    destination: str | None = Field(default=None, max_length=60)
     route_summary: str | None = Field(default=None, max_length=80)
     ticket_type: Literal["named", "unnamed"] = "unnamed"
     pnr_or_ref: str | None = Field(default=None, max_length=60)
@@ -186,6 +195,11 @@ class ParsedTravelTicketData(BaseModel):
     @classmethod
     def clean_operator(cls, v: str) -> str:
         return _clean_text(v, 80)
+
+    @field_validator("boarding", "destination")
+    @classmethod
+    def clean_ticket_stop(cls, v: str | None) -> str | None:
+        return _clean_optional_text(v, 60)
 
     @field_validator("route_summary")
     @classmethod
@@ -238,9 +252,10 @@ CRITICAL SECURITY RULES:
 
 EXTRACTION & MONEY RULES:
 1. Convert EVERY rupee amount to integer paise (1 INR = 100 paise, e.g. ₹17.70 -> 1770, ₹450.00 -> 45000). NEVER output decimal floats.
-2. Set `ticket_type` to `"named"` ONLY when individual passenger names are printed (e.g. IRCTC, RedBus). Otherwise set `ticket_type` to `"unnamed"`.
-3. For named tickets: extract every passenger row in `passengers[]` with `name`, individual `fare_paise` (0 if cancelled/zero-fare), `seat_or_class`, `booking_status` (`confirmed`, `waitlisted`, `cancelled`, or `unknown`), and `ticket_ref` (if different per passenger).
-4. For unnamed tickets (paper bus strips, Metro QRs): set `passengers[].name` to `null`. If one image shows multiple paper tickets side-by-side or stacked, output ONE passenger entry per individual ticket with its own `fare_paise` and serial `ticket_ref`.
+2. Set `ticket_type` to `"named"` ONLY when real individual passenger names are printed (e.g. IRCTC e-ticket, RedBus). For platform / unreserved / counter train tickets (UTS / PRS general), paper bus strips, and Metro QRs with NO passenger names, set `ticket_type` to `"unnamed"` and `passengers[].name` to `null`. NEVER invent placeholder names like `"Person 1"`, `"Passenger 1"`, or `"Adult 1"`.
+3. For named tickets: extract every passenger row in `passengers[]` with `name`, individual `fare_paise` (0 if cancelled/zero-fare), `boarding` (origin station/stop), `destination` (drop station/stop), `seat_or_class`, `booking_status` (`confirmed`, `waitlisted`, `cancelled`, or `unknown`), and `ticket_ref` (if different per passenger).
+4. For unnamed tickets (platform/counter train tickets, paper bus strips, Metro QRs): set `passengers[].name` to `null`. If one ticket prints a passenger count/quantity (e.g. `Adults: 3`, `No. of Persons: 2`, `Qty: 3`), or one image shows multiple paper tickets side-by-side or stacked, output ONE passenger entry per individual ticket with its per-ticket `fare_paise` (if only a combined total fare is printed, divide evenly in integer paise and place any remainder paise on the last entry so the sum matches `total_paise`).
+5. Always extract ticket-level `boarding` (origin/from station or stop) and `destination` (to station or stop) whenever printed; also populate per-passenger `boarding`/`destination` when passengers board or alight at different stops.
 5. Separate fees carefully:
    - `flat_fees_paise`: flat per-PNR booking / IRCTC convenience / reservation fees (e.g. ₹17.70 or ₹35.40).
    - `pg_charges_paise`: percentage-based payment gateway / transaction / bank charges.
@@ -256,6 +271,8 @@ _PASSENGER_SCHEMA: Final[dict[str, Any]] = {
     "properties": {
         "name": {"type": ["string", "null"]},
         "fare_paise": {"type": "integer"},
+        "boarding": {"type": ["string", "null"]},
+        "destination": {"type": ["string", "null"]},
         "seat_or_class": {"type": ["string", "null"]},
         "booking_status": {
             "type": "string",
@@ -274,6 +291,8 @@ _TICKET_SCHEMA: Final[dict[str, Any]] = {
             "type": "string",
             "enum": ["train", "bus", "metro", "other"],
         },
+        "boarding": {"type": ["string", "null"]},
+        "destination": {"type": ["string", "null"]},
         "route_summary": {"type": ["string", "null"]},
         "ticket_type": {"type": "string", "enum": ["named", "unnamed"]},
         "pnr_or_ref": {"type": ["string", "null"]},
@@ -321,11 +340,30 @@ TRAVEL_GEMINI_RESPONSE_SCHEMA: Final[dict[str, Any]] = {
 }
 
 
+_GENERIC_PLACEHOLDER_NAME_RE: Final[re.Pattern[str]] = re.compile(
+    r"^(person|passenger|pax|adult|child|traveller|traveler|ticket|unnamed|unknown)(\s*#?\s*\d*)?$",
+    re.IGNORECASE,
+)
+
+
+def _is_generic_placeholder_name(name: str | None) -> bool:
+    if name is None:
+        return True
+    cleaned = name.strip()
+    if not cleaned:
+        return True
+    return bool(_GENERIC_PLACEHOLDER_NAME_RE.match(cleaned))
+
+
 def _reconcile_ticket(ticket: ParsedTravelTicketData) -> list[str]:
-    """Verify integer arithmetic and flag waitlisted/cancelled passengers."""
+    """Verify integer arithmetic, strip generic placeholder names, and flag WL/CAN rows."""
     flags: list[str] = []
     if any(p.booking_status in ("waitlisted", "cancelled") for p in ticket.passengers):
         flags.append("has_waitlisted_or_cancelled")
+
+    for p in ticket.passengers:
+        if _is_generic_placeholder_name(p.name):
+            p.name = None
 
     fares_sum = sum(p.fare_paise for p in ticket.passengers)
     expected_total = (
@@ -481,6 +519,8 @@ def _generate_mock_travel_tickets(num_parts: int) -> list[ParsedTravelTicketData
             ParsedTravelTicketData(
                 operator_name="IRCTC Express",
                 transit_mode="train",
+                boarding="SBC",
+                destination="MAS",
                 route_summary="SBC to MAS",
                 ticket_type="named",
                 pnr_or_ref="4218765432",
@@ -489,12 +529,16 @@ def _generate_mock_travel_tickets(num_parts: int) -> list[ParsedTravelTicketData
                     ParsedTravelPassenger(
                         name="KARTHIK R",
                         fare_paise=45000,
+                        boarding="SBC",
+                        destination="MAS",
                         seat_or_class="3A / B2-14",
                         booking_status="confirmed",
                     ),
                     ParsedTravelPassenger(
                         name="ABHIRAMI L",
                         fare_paise=22500,
+                        boarding="SBC",
+                        destination="MAS",
                         seat_or_class="3A / B2-15",
                         booking_status="confirmed",
                     ),
@@ -516,14 +560,41 @@ def _generate_mock_travel_tickets(num_parts: int) -> list[ParsedTravelTicketData
         ParsedTravelTicketData(
             operator_name="KSRTC Bus",
             transit_mode="bus",
+            boarding="Majestic",
+            destination="Indiranagar",
             route_summary="Majestic to Indiranagar",
             ticket_type="unnamed",
             passengers=[
-                ParsedTravelPassenger(fare_paise=3000, ticket_ref="KB-101"),
-                ParsedTravelPassenger(fare_paise=3000, ticket_ref="KB-102"),
-                ParsedTravelPassenger(fare_paise=3000, ticket_ref="KB-103"),
-                ParsedTravelPassenger(fare_paise=5000, ticket_ref="KB-104"),
-                ParsedTravelPassenger(fare_paise=5000, ticket_ref="KB-105"),
+                ParsedTravelPassenger(
+                    fare_paise=3000,
+                    boarding="Majestic",
+                    destination="Indiranagar",
+                    ticket_ref="KB-101",
+                ),
+                ParsedTravelPassenger(
+                    fare_paise=3000,
+                    boarding="Majestic",
+                    destination="Indiranagar",
+                    ticket_ref="KB-102",
+                ),
+                ParsedTravelPassenger(
+                    fare_paise=3000,
+                    boarding="Majestic",
+                    destination="Indiranagar",
+                    ticket_ref="KB-103",
+                ),
+                ParsedTravelPassenger(
+                    fare_paise=5000,
+                    boarding="Majestic",
+                    destination="Whitefield",
+                    ticket_ref="KB-104",
+                ),
+                ParsedTravelPassenger(
+                    fare_paise=5000,
+                    boarding="Majestic",
+                    destination="Whitefield",
+                    ticket_ref="KB-105",
+                ),
             ],
             flat_fees_paise=0,
             pg_charges_paise=0,

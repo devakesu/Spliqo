@@ -211,14 +211,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   Future<void> _handleTravelTap() async {
     final sub = await TravelCategoryDialog.show(context);
-    if (sub != TravelSubCategory.busMetroTrain || !mounted) {
+    if (sub == null || sub == TravelSubCategory.autoTaxi || !mounted) {
       return;
     }
+    final transitType = sub == TravelSubCategory.train
+        ? TravelTransitType.train
+        : TravelTransitType.busMetro;
     final selectedMode = await TravelTicketEntryDialog.show(context);
     if (selectedMode == null || !mounted) {
       return;
     }
-    await _pushTravelTransit(TravelTransitRouteArgs(mode: selectedMode));
+    await _pushTravelTransit(
+      TravelTransitRouteArgs(mode: selectedMode, transitType: transitType),
+    );
   }
 
   Future<void> _handleFoodTap() async {

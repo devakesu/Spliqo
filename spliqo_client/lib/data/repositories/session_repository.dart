@@ -88,16 +88,18 @@ class SessionRepository {
     return ParseTravelTicketsResult.fromJson(response);
   }
 
-  /// Adds named placeholder participants (display names ONLY; never phone numbers).
+  /// Adds contacts by name + phone number: links existing Spliqo users immediately
+  /// or saves a blind-indexed placeholder for auto-linking when they join.
   Future<List<ParticipantModel>> createPlaceholderParticipants({
     required String sessionId,
-    required List<String> displayNames,
+    required List<({String displayName, String phoneNumber})> participants,
   }) async {
     final response = await _apiClient.post(
       '/sessions/$sessionId/participants/placeholders',
       body: {
         'participants': [
-          for (final name in displayNames) {'display_name': name},
+          for (final p in participants)
+            {'display_name': p.displayName, 'phone_number': p.phoneNumber},
         ],
       },
     );

@@ -6,6 +6,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 from app.schemas.sessions import normalize_clean_text
+from app.schemas.users import normalize_e164_phone
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -125,16 +126,22 @@ class ParticipantResponse(BaseModel):
 
 
 class CreatePlaceholderParticipantItem(BaseModel):
-    """Single named placeholder participant (display name only; never phone numbers)."""
+    """Single contact participant with display name and phone number for Spliqo matching."""
 
     model_config = ConfigDict(extra="forbid")
 
     display_name: str = Field(..., min_length=1, max_length=40)
+    phone_number: str = Field(..., min_length=10, max_length=20)
 
     @field_validator("display_name")
     @classmethod
     def clean_display_name(cls, v: str) -> str:
         return normalize_clean_text(v)
+
+    @field_validator("phone_number")
+    @classmethod
+    def validate_phone_number(cls, v: str) -> str:
+        return normalize_e164_phone(v)
 
 
 class CreatePlaceholdersRequest(BaseModel):

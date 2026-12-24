@@ -144,6 +144,10 @@ async def test_parse_travel_documents_mock_named_and_unnamed(
         [ReceiptUploadPart(data=img1, content_type="image/jpeg")],
     )
     assert named.tickets[0].ticket_type == "named"
+    assert named.tickets[0].boarding == "SBC"
+    assert named.tickets[0].destination == "MAS"
+    assert named.tickets[0].passengers[0].boarding == "SBC"
+    assert named.tickets[0].passengers[0].destination == "MAS"
     assert named.tickets[0].flat_fees_paise == 1770
     assert named.tickets[0].pg_charges_paise == 850
     assert len(named.image_fingerprints) == 1
@@ -156,6 +160,8 @@ async def test_parse_travel_documents_mock_named_and_unnamed(
     )
     assert unnamed.tickets[0].ticket_type == "unnamed"
     assert len(unnamed.tickets[0].passengers) == 5
+    assert unnamed.tickets[0].passengers[0].destination == "Indiranagar"
+    assert unnamed.tickets[0].passengers[3].destination == "Whitefield"
 
 
 # ---------------------------------------------------------------------------
@@ -223,6 +229,7 @@ async def test_create_placeholders_returns_null_user_id() -> None:
         "display_name": "Karthik R",
         "selection_completed_at": None,
     }
+    add_placeholder_mock = AsyncMock(return_value=created_row)
 
     with (
         patch("app.services.participants_service.get_db_connection", _mock_db_conn(conn)),
@@ -235,8 +242,12 @@ async def test_create_placeholders_returns_null_user_id() -> None:
             new=AsyncMock(return_value=1),
         ),
         patch(
+            "app.repositories.users_repo.get_user_by_phone_bidx",
+            new=AsyncMock(return_value=None),
+        ),
+        patch(
             "app.repositories.invites_repo.add_placeholder_participant",
-            new=AsyncMock(return_value=created_row),
+            new=add_placeholder_mock,
         ),
         patch("app.repositories.audit_repo.record_audit_event", new=AsyncMock()),
     ):
@@ -244,7 +255,11 @@ async def test_create_placeholders_returns_null_user_id() -> None:
             resp = await client.post(
                 f"/v1/sessions/{SESSION_ID}/participants/placeholders",
                 headers=_auth_header(HOST_ID),
-                json={"participants": [{"display_name": "Karthik R"}]},
+                json={
+                    "participants": [
+                        {"display_name": "Karthik R", "phone_number": "9876543210"},
+                    ],
+                },
             )
 
     assert resp.status_code == 201
@@ -252,6 +267,105 @@ async def test_create_placeholders_returns_null_user_id() -> None:
     assert p["user_id"] is None
     assert p["is_placeholder"] is True
     assert p["display_name"] == "Karthik R"
+    # Blind index must be persisted (never plaintext phone).
+    assert add_placeholder_mock.await_args is not None
+    bidx_kwarg = add_placeholder_mock.await_args.kwargs["phone_number_bidx"]
+    assert isinstance(bidx_kwarg, str) and "9876543210" not in bidx_kwarg
+
+
+@pytest.mark.asyncio
+async def test_create_placeholders_links_existing_spliqo_user_by_phone() -> None:
+    conn = _make_conn()
+    session_row = {
+        "id": SESSION_ID,
+        "host_id": HOST_ID,
+        "status": "draft",
+        "title": "Metro Ride",
+        "category": "travel_transit",
+    }
+    linked_row = {
+        "id": GUEST_PARTICIPANT_ID,
+        "session_id": SESSION_ID,
+        "user_id": GUEST_ID,
+        "role": "participant",
+        "display_name": "Guest Spliqo",
+        "selection_completed_at": None,
+    }
+
+    with (
+        patch("app.services.participants_service.get_db_connection", _mock_db_conn(conn)),
+        patch(
+            "app.repositories.sessions_repo.lock_session_for_update",
+            new=AsyncMock(return_value=session_row),
+        ),
+        patch(
+            "app.repositories.invites_repo.count_participants",
+            new=AsyncMock(return_value=1),
+        ),
+        patch(
+            "app.repositories.users_repo.get_user_by_phone_bidx",
+            new=AsyncMock(return_value={"id": GUEST_ID, "display_name": "Guest Spliqo"}),
+        ),
+        patch(
+            "app.repositories.sessions_repo.get_participant",
+            new=AsyncMock(return_value=None),
+        ),
+        patch(
+            "app.repositories.invites_repo.add_participant",
+            new=AsyncMock(return_value=linked_row),
+        ),
+        patch("app.repositories.audit_repo.record_audit_event", new=AsyncMock()),
+    ):
+        async with _http_client() as client:
+            resp = await client.post(
+                f"/v1/sessions/{SESSION_ID}/participants/placeholders",
+                headers=_auth_header(HOST_ID),
+                json={
+                    "participants": [
+                        {"display_name": "Friend Alias", "phone_number": "+91 98765 43211"},
+                    ],
+                },
+            )
+
+    assert resp.status_code == 201
+    p = resp.json()["participants"][0]
+    assert p["user_id"] == GUEST_ID
+    assert p["is_placeholder"] is False
+    assert p["display_name"] == "Guest Spliqo"
+
+
+@pytest.mark.asyncio
+async def test_upsert_profile_auto_links_placeholders_on_phone_save() -> None:
+    from app.schemas.users import UpdateProfileRequest
+    from app.services import users_service
+
+    conn = _make_conn()
+    claim_mock = AsyncMock(return_value=2)
+    profile_row = {
+        "id": GUEST_ID,
+        "display_name": "Guest",
+        "phone_number_encrypted": None,
+    }
+
+    with (
+        patch("app.services.users_service.get_db_connection", _mock_db_conn(conn)),
+        patch(
+            "app.repositories.users_repo.upsert_user_profile",
+            new=AsyncMock(return_value=profile_row),
+        ),
+        patch(
+            "app.repositories.invites_repo.claim_placeholders_by_phone_bidx",
+            new=claim_mock,
+        ),
+    ):
+        await users_service.upsert_my_profile(
+            user_id=GUEST_ID,
+            data=UpdateProfileRequest(display_name="Guest", phone_number="9876543210"),
+        )
+
+    claim_mock.assert_awaited_once()
+    assert claim_mock.await_args is not None
+    assert claim_mock.await_args.kwargs["user_id"] == GUEST_ID
 
 
 @pytest.mark.asyncio
@@ -467,3 +581,24 @@ async def test_slot_invite_preview_and_join_upgrades_placeholder() -> None:
             assert jbody["is_placeholder"] is False
             insert_claim_mock.assert_awaited_once()
             increment_mock.assert_awaited_once()
+
+
+def test_reconcile_strips_generic_placeholder_names_for_platform_tickets() -> None:
+    from app.integrations.gemini_travel import _reconcile_ticket
+
+    ticket = ParsedTravelTicketData(
+        operator_name="Southern Railway UTS",
+        transit_mode="train",
+        ticket_type="named",
+        passengers=[
+            ParsedTravelPassenger(name="Person 1", fare_paise=4500),
+            ParsedTravelPassenger(name="Passenger 2", fare_paise=4500),
+            ParsedTravelPassenger(name="Adult", fare_paise=4500),
+        ],
+        total_paise=13500,
+    )
+
+    flags = _reconcile_ticket(ticket)
+    assert "total_mismatch" not in flags
+    assert ticket.ticket_type == "unnamed"
+    assert all(p.name is None for p in ticket.passengers)

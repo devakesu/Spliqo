@@ -10,13 +10,14 @@ import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 
 /// Travel sub-category option returned by [TravelCategoryDialog].
-enum TravelSubCategory { busMetroTrain, autoTaxi }
+enum TravelSubCategory { autoTaxi, busMetro, train }
 
 /// Dialog opened when tapping the Travel category card on Home.
 ///
 /// Mirrors [FoodBillEntryDialog] using Ocean-Blue Travel accents:
-/// - **Bus / Metro / Train** (active)
-/// - **Auto / Taxi** (deferred — displays "Coming soon" badge)
+/// 1. **Auto / Taxi** (deferred — displays "Coming soon" badge)
+/// 2. **Bus / Metro** (active — unnamed fare buckets)
+/// 3. **Train** (active — passenger-wise IRCTC/train tickets)
 class TravelCategoryDialog extends StatelessWidget {
   const new({super.key});
 
@@ -142,21 +143,6 @@ class TravelCategoryDialog extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   _TravelOptionTile(
-                    icon: Icons.train_rounded,
-                    iconBg: colors.infoSoftBg,
-                    iconFg: colors.infoFg,
-                    borderColor: colors.infoBorder,
-                    title: AppStrings.travelSubTransitTitle,
-                    subtitle: AppStrings.travelSubTransitSubtitle,
-                    enabled: true,
-                    onTap: () {
-                      unawaited(HapticFeedbackService.selection());
-                      Navigator.of(context)
-                          .pop(TravelSubCategory.busMetroTrain);
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.sm + 4),
-                  _TravelOptionTile(
                     icon: Icons.local_taxi_rounded,
                     iconBg: colors.surfaceVariant,
                     iconFg: colors.textMuted,
@@ -171,6 +157,34 @@ class TravelCategoryDialog extends StatelessWidget {
                         context,
                         'Auto / Taxi splitting is coming in the next phase.',
                       );
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.sm + 4),
+                  _TravelOptionTile(
+                    icon: Icons.directions_bus_rounded,
+                    iconBg: colors.infoSoftBg,
+                    iconFg: colors.infoFg,
+                    borderColor: colors.infoBorder,
+                    title: AppStrings.travelSubBusMetroTitle,
+                    subtitle: AppStrings.travelSubBusMetroSubtitle,
+                    enabled: true,
+                    onTap: () {
+                      unawaited(HapticFeedbackService.selection());
+                      Navigator.of(context).pop(TravelSubCategory.busMetro);
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.sm + 4),
+                  _TravelOptionTile(
+                    icon: Icons.train_rounded,
+                    iconBg: colors.primarySoftBg,
+                    iconFg: colors.primaryFg,
+                    borderColor: colors.primaryBorder,
+                    title: AppStrings.travelSubTrainTitle,
+                    subtitle: AppStrings.travelSubTrainSubtitle,
+                    enabled: true,
+                    onTap: () {
+                      unawaited(HapticFeedbackService.selection());
+                      Navigator.of(context).pop(TravelSubCategory.train);
                     },
                   ),
                 ],

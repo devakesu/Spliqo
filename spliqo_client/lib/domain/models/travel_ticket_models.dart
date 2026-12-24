@@ -7,8 +7,8 @@ import 'package:spliqo/domain/models/session.dart';
 /// How the host entered the Travel ticket screen.
 enum TravelEntryMode { cameraScan, galleryImages, pdfImport, manual }
 
-/// Top-level split mode toggle on the Travel screen.
-enum TravelSplitMode { byTicket, equal }
+/// Whether the trip is Bus/Metro (unnamed fare buckets) or Train (passenger-wise).
+enum TravelTransitType { busMetro, train }
 
 /// Fee allocation strategy for convenience fees, PG charges, and GST.
 enum TravelFeeMode {
@@ -30,11 +30,13 @@ enum TravelTicketType { named, unnamed }
 class TravelTransitRouteArgs {
   const new({
     required this.mode,
+    this.transitType = TravelTransitType.busMetro,
     this.initialSession,
     this.initialParsedResult,
   });
 
   final TravelEntryMode mode;
+  final TravelTransitType transitType;
   final SessionModel? initialSession;
   final ParseTravelTicketsResult? initialParsedResult;
 }
@@ -45,6 +47,8 @@ class ParsedTravelPassengerModel {
   const new({
     required this.farePaise,
     this.name,
+    this.boarding,
+    this.destination,
     this.seatOrClass,
     this.bookingStatus = 'confirmed',
     this.ticketRef,
@@ -54,6 +58,8 @@ class ParsedTravelPassengerModel {
     return ParsedTravelPassengerModel(
       name: json['name'] as String?,
       farePaise: (json['fare_paise'] as int?) ?? 0,
+      boarding: json['boarding'] as String?,
+      destination: json['destination'] as String?,
       seatOrClass: json['seat_or_class'] as String?,
       bookingStatus: (json['booking_status'] as String?) ?? 'confirmed',
       ticketRef: json['ticket_ref'] as String?,
@@ -62,6 +68,8 @@ class ParsedTravelPassengerModel {
 
   final String? name;
   final int farePaise;
+  final String? boarding;
+  final String? destination;
   final String? seatOrClass;
   final String bookingStatus;
   final String? ticketRef;
@@ -76,6 +84,8 @@ class ParsedTravelTicketModel {
     required this.ticketType,
     required this.passengers,
     required this.totalPaise,
+    this.boarding,
+    this.destination,
     this.routeSummary,
     this.pnrOrRef,
     this.journeyDate,
@@ -107,6 +117,8 @@ class ParsedTravelTicketModel {
     return ParsedTravelTicketModel(
       operatorName: (json['operator_name'] as String?) ?? 'Transit Ticket',
       transitMode: (json['transit_mode'] as String?) ?? 'train',
+      boarding: json['boarding'] as String?,
+      destination: json['destination'] as String?,
       routeSummary: json['route_summary'] as String?,
       ticketType: (json['ticket_type'] as String?) == 'named'
           ? TravelTicketType.named
@@ -126,6 +138,8 @@ class ParsedTravelTicketModel {
 
   final String operatorName;
   final String transitMode;
+  final String? boarding;
+  final String? destination;
   final String? routeSummary;
   final TravelTicketType ticketType;
   final String? pnrOrRef;
@@ -240,6 +254,23 @@ class ParseTravelTicketsResult {
   final String? modelId;
 }
 
+final RegExp _genericPlaceholderNamePattern = RegExp(
+  r'^(person|passenger|pax|adult|child|traveller|traveler|ticket|unnamed|unknown)(\s*#?\s*\d*)?$',
+  caseSensitive: false,
+);
+
+/// Returns true when [raw] is null, blank, or a synthetic placeholder like `"Person 1"`.
+bool isGenericTicketPlaceholderName(String? raw) {
+  if (raw == null) {
+    return true;
+  }
+  final cleaned = raw.trim();
+  if (cleaned.isEmpty) {
+    return true;
+  }
+  return _genericPlaceholderNamePattern.hasMatch(cleaned);
+}
+
 /// Editable local ticket row representing one individual ticket / passenger slot.
 ///
 /// Every non-zero row maps 1:1 to a `bill_items` row (`item_kind = 'ticket'`).
@@ -251,6 +282,8 @@ class DraftTravelTicket {
     required this.isNamed,
     this.serverItemId,
     this.passengerName,
+    this.boarding,
+    this.destination,
     this.seatOrClass,
     this.bookingStatus = 'confirmed',
     this.ticketRef,
@@ -263,6 +296,8 @@ class DraftTravelTicket {
   final String? passengerName;
   final int farePaise;
   final bool isNamed;
+  final String? boarding;
+  final String? destination;
   final String? seatOrClass;
   final String bookingStatus;
   final String? ticketRef;
@@ -272,15 +307,34 @@ class DraftTravelTicket {
   bool get isWaitlistedOrCancelled =>
       bookingStatus == 'waitlisted' || bookingStatus == 'cancelled';
 
-  String get displayLabel {
+  String? get routeLabel {
+    final from = boarding?.trim() ?? '';
+    final to = destination?.trim() ?? '';
+    if (from.isNotEmpty && to.isNotEmpty) {
+      return '$from → $to';
+    }
+    if (from.isNotEmpty) {
+      return from;
+    }
+    if (to.isNotEmpty) {
+      return to;
+    }
+    return null;
+  }
+
+  String get displayLabel => displayLabelAt(null);
+
+  /// User-facing label preferring a real passenger name, then ticket ref,
+  /// then `"Ticket N"` (never `"Person N"` or `"Passenger N"`).
+  String displayLabelAt(int? oneBasedIndex) {
     final trimmed = passengerName?.trim();
-    if (isNamed && trimmed != null && trimmed.isNotEmpty) {
-      return trimmed;
+    if (isNamed && !isGenericTicketPlaceholderName(trimmed)) {
+      return trimmed!;
     }
     if (ticketRef != null && ticketRef!.trim().isNotEmpty) {
       return 'Ticket #${ticketRef!.trim()}';
     }
-    return 'Ticket';
+    return oneBasedIndex != null ? 'Ticket $oneBasedIndex' : 'Ticket';
   }
 
   DraftTravelTicket copyWith({
@@ -288,6 +342,8 @@ class DraftTravelTicket {
     String? passengerName,
     int? farePaise,
     bool? isNamed,
+    Object? boarding = _unset,
+    Object? destination = _unset,
     String? seatOrClass,
     String? bookingStatus,
     String? ticketRef,
@@ -300,6 +356,12 @@ class DraftTravelTicket {
       passengerName: passengerName ?? this.passengerName,
       farePaise: farePaise ?? this.farePaise,
       isNamed: isNamed ?? this.isNamed,
+      boarding: identical(boarding, _unset)
+          ? this.boarding
+          : boarding as String?,
+      destination: identical(destination, _unset)
+          ? this.destination
+          : destination as String?,
       seatOrClass: seatOrClass ?? this.seatOrClass,
       bookingStatus: bookingStatus ?? this.bookingStatus,
       ticketRef: ticketRef ?? this.ticketRef,
@@ -313,13 +375,39 @@ class DraftTravelTicket {
 
 const Object _unset = Object();
 
-/// Visual grouping of unnamed tickets sharing an identical unit fare.
+/// Visual grouping of unnamed tickets sharing an identical unit fare and route.
 @immutable
 class FareBucketGroup {
-  const new({required this.farePaise, required this.tickets});
+  const new({
+    required this.farePaise,
+    required this.tickets,
+    this.boarding,
+    this.destination,
+  });
 
   final int farePaise;
   final List<DraftTravelTicket> tickets;
+  final String? boarding;
+  final String? destination;
+
+  String? get routeLabel {
+    final from = boarding?.trim() ?? '';
+    final to = destination?.trim() ?? '';
+    if (from.isNotEmpty && to.isNotEmpty) {
+      return '$from → $to';
+    }
+    if (from.isNotEmpty) {
+      return from;
+    }
+    if (to.isNotEmpty) {
+      return to;
+    }
+    return null;
+  }
+
+  /// Stable grouping key combining fare and normalized boarding/destination stops.
+  String get bucketKey =>
+      '$farePaise|${(boarding ?? '').trim().toLowerCase()}|${(destination ?? '').trim().toLowerCase()}';
 
   int get totalCount => tickets.length;
 

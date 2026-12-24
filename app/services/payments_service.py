@@ -6,7 +6,13 @@ from app.core.config import settings
 from app.core.database import get_db_connection
 from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.security.fle import compute_blind_index, get_envelope_encryptor
-from app.repositories import audit_repo, sessions_repo, settlements_repo, users_repo
+from app.repositories import (
+    audit_repo,
+    invites_repo,
+    sessions_repo,
+    settlements_repo,
+    users_repo,
+)
 from app.schemas.payments import (
     PaymentIntentResponse,
     PayoutProfileResponse,
@@ -165,6 +171,11 @@ async def save_payout_profile(
             conn=conn,
             user_id=user_id,
             phone_encrypted=phone_encrypted,
+            phone_bidx=phone_bidx,
+        )
+        await invites_repo.claim_placeholders_by_phone_bidx(
+            conn=conn,
+            user_id=user_id,
             phone_bidx=phone_bidx,
         )
         await settlements_repo.replace_payout_profiles(

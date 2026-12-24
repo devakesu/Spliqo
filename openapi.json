@@ -4115,15 +4115,22 @@
             "maxLength": 40,
             "minLength": 1,
             "title": "Display Name"
+          },
+          "phone_number": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 10,
+            "title": "Phone Number"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "display_name"
+          "display_name",
+          "phone_number"
         ],
         "title": "CreatePlaceholderParticipantItem",
-        "description": "Single named placeholder participant (display name only; never phone numbers)."
+        "description": "Single contact participant with display name and phone number for Spliqo matching."
       },
       "CreatePlaceholdersRequest": {
         "properties": {
@@ -4569,6 +4576,28 @@
             "type": "integer",
             "title": "Fare Paise"
           },
+          "boarding": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boarding"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          },
           "seat_or_class": {
             "anyOf": [
               {
@@ -4613,6 +4642,28 @@
           "transit_mode": {
             "type": "string",
             "title": "Transit Mode"
+          },
+          "boarding": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boarding"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
           },
           "route_summary": {
             "anyOf": [

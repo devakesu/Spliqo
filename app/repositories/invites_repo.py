@@ -137,22 +137,55 @@ async def add_placeholder_participant(
     conn: asyncpg.Connection,
     session_id: str,
     display_name: str,
+    *,
+    phone_number_bidx: str | None = None,
 ) -> dict[str, Any]:
-    """Add a host-created named placeholder participant (user_id IS NULL)."""
+    """Add a host-created placeholder participant (user_id IS NULL, blind-indexed phone only)."""
     # Placeholders are marked selection_completed_at = now() so they never block auto-advance.
     row = await conn.fetchrow(
         """
         INSERT INTO public.session_participants (
-          session_id, user_id, role, display_name, selection_completed_at
-        ) VALUES ($1, NULL, 'participant', $2, now())
+          session_id, user_id, role, display_name, selection_completed_at, phone_number_bidx
+        ) VALUES ($1, NULL, 'participant', $2, now(), $3)
         RETURNING *;
         """,
         session_id,
         display_name,
+        phone_number_bidx,
     )
     if not row:
         raise RuntimeError("Failed to add placeholder participant.")
     return dict(row)
+
+
+async def claim_placeholders_by_phone_bidx(
+    conn: asyncpg.Connection,
+    user_id: str,
+    phone_bidx: str,
+) -> int:
+    """Auto-link pending non-cancelled placeholders matching user's phone blind index."""
+    rows = await conn.fetch(
+        """
+        UPDATE public.session_participants sp
+        SET user_id = $1,
+            phone_number_bidx = NULL
+        FROM public.sessions s
+        WHERE s.id = sp.session_id
+          AND s.status <> 'cancelled'
+          AND sp.user_id IS NULL
+          AND sp.role = 'participant'
+          AND sp.phone_number_bidx = $2
+          AND NOT EXISTS (
+            SELECT 1 FROM public.session_participants existing
+            WHERE existing.session_id = sp.session_id
+              AND existing.user_id = $1
+          )
+        RETURNING sp.id;
+        """,
+        user_id,
+        phone_bidx,
+    )
+    return len(rows)
 
 
 async def claim_placeholder_participant(
