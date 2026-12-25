@@ -527,3 +527,193 @@ async def test_create_and_update_travel_ride_draft_and_validation_guards() -> No
                 headers=headers,
             )
             assert missing_rd_resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_join_ride_defaults_to_full_ride_and_preserves_host_claims() -> None:
+    from app.services import participants_service
+
+    conn = _make_conn()
+    rider_id = "30000000-0000-0000-0000-000000000099"
+    rider_user_id = "10000000-0000-0000-0000-000000000099"
+    leg1_id = "20000000-0000-0000-0000-000000000001"
+    leg2_id = "20000000-0000-0000-0000-000000000002"
+    ride_session = {
+        "id": SESSION_ID,
+        "host_id": HOST_ID,
+        "title": "Alappuzha → Kochi",
+        "category": "travel_ride",
+        "status": "active",
+    }
+    invite_row = {
+        "id": "50000000-0000-0000-0000-000000000001",
+        "session_id": SESSION_ID,
+        "max_uses": None,
+        "use_count": 0,
+        "target_item_id": None,
+        "target_participant_id": None,
+    }
+    leg_items = [
+        {"id": leg1_id, "item_kind": "leg", "name": "Leg 1", "price_paise": 8000},
+        {"id": leg2_id, "item_kind": "leg", "name": "Leg 2", "price_paise": 12000},
+    ]
+    participant_row = {
+        "id": rider_id,
+        "session_id": SESSION_ID,
+        "user_id": rider_user_id,
+        "role": "participant",
+        "display_name": "Alex",
+        "accepted_at": None,
+        "selection_completed_at": None,
+    }
+    insert_spy = AsyncMock()
+
+    with (
+        patch(
+            "app.services.participants_service.get_db_connection",
+            _mock_db_conn(conn),
+        ),
+        patch(
+            "app.services.participants_service.invites_repo.get_active_invite",
+            new=AsyncMock(return_value=invite_row),
+        ),
+        patch(
+            "app.services.participants_service.invites_repo.lock_active_invite",
+            new=AsyncMock(return_value=invite_row),
+        ),
+        patch(
+            "app.services.participants_service.sessions_repo.lock_session_for_update",
+            new=AsyncMock(return_value=ride_session),
+        ),
+        patch(
+            "app.services.participants_service.sessions_repo.get_participant",
+            new=AsyncMock(return_value=None),
+        ),
+        patch(
+            "app.services.participants_service._resolve_slot_participant",
+            new=AsyncMock(return_value=participant_row),
+        ),
+        patch(
+            "app.services.participants_service.sessions_repo.get_session_items",
+            new=AsyncMock(return_value=leg_items),
+        ),
+        patch(
+            "app.services.participants_service.claims_repo.get_claims_by_session",
+            new=AsyncMock(return_value={}),
+        ),
+        patch(
+            "app.services.participants_service.claims_repo.insert_single_claim",
+            new=insert_spy,
+        ),
+        patch(
+            "app.services.participants_service.invites_repo.increment_invite_use_count",
+            new=AsyncMock(),
+        ),
+        patch(
+            "app.services.participants_service.audit_repo.record_audit_event",
+            new=AsyncMock(),
+        ),
+    ):
+        await participants_service.join_session(
+            user_id=rider_user_id,
+            invite_token="valid-token",
+            display_name="Alex",
+        )
+
+    assert insert_spy.await_count == 2
+    inserted_items = {c.args[2] for c in insert_spy.await_args_list}
+    assert inserted_items == {leg1_id, leg2_id}
+    assert all(c.kwargs["source"] == "self" for c in insert_spy.await_args_list)
+
+    # Existing host-assigned claim prevents overwriting with default Full Ride.
+    insert_spy.reset_mock()
+    with (
+        patch(
+            "app.services.participants_service.sessions_repo.get_session_items",
+            new=AsyncMock(return_value=leg_items),
+        ),
+        patch(
+            "app.services.participants_service.claims_repo.get_claims_by_session",
+            new=AsyncMock(return_value={leg2_id: [rider_id]}),
+        ),
+        patch(
+            "app.services.participants_service.claims_repo.insert_single_claim",
+            new=insert_spy,
+        ),
+    ):
+        await participants_service._assign_default_full_ride_claims(
+            conn,
+            SESSION_ID,
+            rider_id,
+            source="self",
+        )
+    assert insert_spy.await_count == 0
+
+
+@pytest.mark.asyncio
+async def test_update_ticket_assignments_promotes_locked_participants() -> None:
+    from app.schemas.sessions import (
+        TicketAssignmentEntry,
+        UpdateTicketAssignmentsRequest,
+    )
+    from app.services import sessions_service
+
+    conn = _make_conn()
+    rider_id = "30000000-0000-0000-0000-000000000099"
+    leg1_id = "20000000-0000-0000-0000-000000000001"
+    session_row = {
+        "id": SESSION_ID,
+        "host_id": HOST_ID,
+        "category": "travel_ride",
+        "status": "active",
+    }
+    promote_spy = AsyncMock()
+
+    with (
+        patch("app.services.sessions_service.get_db_connection", _mock_db_conn(conn)),
+        patch(
+            "app.services.sessions_service.sessions_repo.lock_session_for_update",
+            new=AsyncMock(return_value=session_row),
+        ),
+        patch(
+            "app.services.sessions_service.sessions_repo.get_session_items",
+            new=AsyncMock(return_value=[{"id": leg1_id, "item_kind": "leg"}]),
+        ),
+        patch(
+            "app.services.sessions_service.sessions_repo.list_participants",
+            new=AsyncMock(return_value=[{"id": rider_id, "role": "participant"}]),
+        ),
+        patch(
+            "app.services.sessions_service.claims_repo.replace_item_claims_host",
+            new=AsyncMock(),
+        ),
+        patch(
+            "app.services.sessions_service.claims_repo.promote_participant_claims_to_host",
+            new=promote_spy,
+        ),
+        patch(
+            "app.services.sessions_service.claims_repo.get_claims_by_session",
+            new=AsyncMock(return_value={leg1_id: [rider_id]}),
+        ),
+        patch(
+            "app.services.sessions_service.audit_repo.record_audit_event",
+            new=AsyncMock(),
+        ),
+    ):
+        resp = await sessions_service.update_ticket_assignments(
+            user_id=HOST_ID,
+            session_id=SESSION_ID,
+            data=UpdateTicketAssignmentsRequest(
+                assignments=[
+                    TicketAssignmentEntry(
+                        item_id=leg1_id,
+                        participant_ids=[rider_id],
+                    ),
+                ],
+                sync_shared_fees=False,
+                locked_participant_ids=[rider_id],
+            ),
+        )
+
+    assert resp.assigned_item_count == 1
+    promote_spy.assert_awaited_once_with(conn, SESSION_ID, [rider_id])

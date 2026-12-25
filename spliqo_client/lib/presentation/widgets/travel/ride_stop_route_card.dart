@@ -326,7 +326,8 @@ class _RideStopRouteCardState extends State<RideStopRouteCard> {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              else if (showDistanceControls && _hasAllCoords)
+              else if (_hasAllCoords &&
+                  widget.distanceMode == RideDistanceMode.autoRoute)
                 TextButton.icon(
                   onPressed: widget.onRefreshRoute,
                   style: TextButton.styleFrom(
@@ -648,16 +649,26 @@ class _RideStopRouteCardState extends State<RideStopRouteCard> {
         ? widget.legPricesPaise[legIndex]
         : null;
     final meters = nextStop.distanceFromPrevMeters;
+    final hasDistance = meters != null && meters > 0;
+    final isEqualMode = widget.distanceMode == RideDistanceMode.equalLegs;
+    final isManualMode = widget.distanceMode == RideDistanceMode.manual;
+
+    // Wait until actual distance is resolved in auto-route mode;
+    // never display "Tap to enter km" on incomplete stops.
+    final showPill =
+        isEqualMode ||
+        hasDistance ||
+        (isManualMode && widget.stops.length >= 3);
     final String pillText;
     final bool needsDistance;
-    if (widget.distanceMode == RideDistanceMode.equalLegs) {
+    if (isEqualMode) {
       pillText = 'Equal leg';
       needsDistance = false;
-    } else if (meters != null && meters > 0) {
+    } else if (hasDistance) {
       pillText = DistanceParser.formatMeters(meters);
       needsDistance = false;
     } else {
-      pillText = 'Tap to enter km';
+      pillText = 'Add km';
       needsDistance = true;
     }
 
@@ -680,13 +691,13 @@ class _RideStopRouteCardState extends State<RideStopRouteCard> {
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
-          if (widget.stops.length >= 3 || meters != null)
+          if (showPill)
             Material(
               color: needsDistance ? colors.warningSoftBg : colors.infoSoftBg,
               borderRadius: AppRadius.roundedFull,
               child: InkWell(
                 key: ValueKey('ride_leg_pill_$legIndex'),
-                onTap: widget.distanceMode == RideDistanceMode.equalLegs
+                onTap: isEqualMode
                     ? null
                     : () => _openManualLegDistanceDialog(legIndex),
                 borderRadius: AppRadius.roundedFull,
@@ -707,7 +718,7 @@ class _RideStopRouteCardState extends State<RideStopRouteCard> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        widget.distanceMode == RideDistanceMode.equalLegs
+                        isEqualMode
                             ? Icons.balance_rounded
                             : Icons.straighten_rounded,
                         size: 13,

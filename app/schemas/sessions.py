@@ -431,6 +431,10 @@ class UpdateTicketAssignmentsRequest(BaseModel):
 
     assignments: list[TicketAssignmentEntry] = Field(..., max_length=200)
     sync_shared_fees: bool = True
+    locked_participant_ids: list[str] = Field(
+        default_factory=list[str],
+        max_length=30,
+    )
 
 
 class UpdateTicketAssignmentsResponse(BaseModel):

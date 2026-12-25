@@ -244,11 +244,61 @@ async def _resolve_contact_participant(
     return row, False, False, current_count + 1
 
 
+async def _assign_default_full_ride_claims(
+    conn: Any,
+    session_id: str,
+    participant_id: str,
+    *,
+    source: str,
+) -> None:
+    """Attach default Full Ride claims across all leg items when participant has 0 claims."""
+    items = await sessions_repo.get_session_items(conn, session_id)
+    leg_ids = [str(i["id"]) for i in items if str(i.get("item_kind")) == "leg"]
+    if not leg_ids:
+        return
+    claims_by_item = await claims_repo.get_claims_by_session(conn, session_id)
+    has_existing = any(participant_id in pids for pids in claims_by_item.values())
+    if has_existing:
+        return
+    for leg_id in leg_ids:
+        await claims_repo.insert_single_claim(
+            conn,
+            session_id,
+            leg_id,
+            participant_id,
+            source=source,
+        )
+
+
+async def _apply_default_ride_claims_for_contact(
+    conn: Any,
+    session_id: str,
+    session_category: str,
+    row: dict[str, Any],
+    *,
+    matched: bool,
+    was_existing: bool,
+) -> None:
+    if session_category != "travel_ride" or was_existing:
+        return
+    if row.get("selection_completed_at") is not None:
+        return
+    source = "self" if matched else "host_assigned"
+    await _assign_default_full_ride_claims(
+        conn,
+        session_id,
+        str(row["id"]),
+        source=source,
+    )
+
+
 async def _resolve_contact_batch(
     conn: Any,
     session_id: str,
     items: list[CreatePlaceholderParticipantItem],
     current_count: int,
+    *,
+    session_category: str = "food",
 ) -> tuple[list[dict[str, Any]], int, int, int]:
     """Resolve a batch of contact entries, deduplicating within batch and session."""
     results: list[dict[str, Any]] = []
@@ -273,6 +323,14 @@ async def _resolve_contact_batch(
             session_id,
             entry,
             current_count,
+        )
+        await _apply_default_ride_claims_for_contact(
+            conn,
+            session_id,
+            session_category,
+            row,
+            matched=matched,
+            was_existing=was_existing,
         )
         pid = str(row["id"])
         if pid not in seen_participant_ids:
@@ -305,13 +363,20 @@ async def create_placeholders(
                 f"Cannot add participants in '{session_row['status']}' state.",
             )
 
+        session_category = str(session_row.get("category") or "food")
         current_count = await invites_repo.count_participants(conn, session_id)
         (
             results,
             matched_count,
             placeholder_count,
             skipped_duplicate_count,
-        ) = await _resolve_contact_batch(conn, session_id, items, current_count)
+        ) = await _resolve_contact_batch(
+            conn,
+            session_id,
+            items,
+            current_count,
+            session_category=session_category,
+        )
 
         # SECURITY: Audit counts only; never log phone numbers or blind indexes.
         await audit_repo.record_audit_event(
@@ -328,7 +393,6 @@ async def create_placeholders(
             },
         )
 
-        session_category = str(session_row.get("category") or "food")
         return CreatePlaceholdersResponse(
             session_id=session_id,
             participants=[
@@ -550,6 +614,28 @@ async def _attach_slot_item_claim(
         )
 
 
+async def _attach_join_claims(
+    conn: Any,
+    session_id: str,
+    session_category: str,
+    participant_id: str,
+    target_item_id: str | None,
+) -> None:
+    await _attach_slot_item_claim(
+        conn=conn,
+        session_id=session_id,
+        participant_id=participant_id,
+        target_item_id=target_item_id,
+    )
+    if session_category == "travel_ride":
+        await _assign_default_full_ride_claims(
+            conn,
+            session_id,
+            participant_id,
+            source="self",
+        )
+
+
 async def join_session(
     user_id: str,
     invite_token: str,
@@ -621,9 +707,10 @@ async def join_session(
             existing=existing,
             target_participant_id=target_participant_id,
         )
-        await _attach_slot_item_claim(
+        await _attach_join_claims(
             conn=conn,
             session_id=session_id,
+            session_category=session_category,
             participant_id=str(participant["id"]),
             target_item_id=target_item_id,
         )

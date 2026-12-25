@@ -22,6 +22,7 @@ class ResolveUnclaimedSheet extends StatefulWidget {
     required this.onResolve,
     this.currentParticipantId,
     this.isTravel = false,
+    this.isRide = false,
     super.key,
   });
 
@@ -29,6 +30,7 @@ class ResolveUnclaimedSheet extends StatefulWidget {
   final List<ParticipantModel> participants;
   final String? currentParticipantId;
   final bool isTravel;
+  final bool isRide;
   final Future<void> Function({
     required String action,
     String? targetParticipantId,
@@ -111,9 +113,11 @@ class _ResolveUnclaimedSheetState extends State<ResolveUnclaimedSheet> {
     if (_selectedItemIds.isEmpty || _isSubmitting) {
       if (_selectedItemIds.isEmpty) {
         setState(() {
-          _errorMessage = widget.isTravel
-              ? 'Please select at least one ticket to resolve.'
-              : 'Please select at least one item to resolve.';
+          _errorMessage = widget.isRide
+              ? 'Please select at least one route to resolve.'
+              : (widget.isTravel
+                    ? 'Please select at least one ticket to resolve.'
+                    : 'Please select at least one item to resolve.');
         });
       }
       return;
@@ -210,7 +214,9 @@ class _ResolveUnclaimedSheetState extends State<ResolveUnclaimedSheet> {
                           border: Border.all(color: colors.warningBorder),
                         ),
                         child: Icon(
-                          Icons.warning_amber_rounded,
+                          widget.isRide
+                              ? Icons.route_rounded
+                              : Icons.warning_amber_rounded,
                           color: colors.warningFg,
                           size: 20,
                         ),
@@ -218,9 +224,11 @@ class _ResolveUnclaimedSheetState extends State<ResolveUnclaimedSheet> {
                       const SizedBox(width: AppSpacing.sm + 2),
                       Expanded(
                         child: Text(
-                          widget.isTravel
-                              ? 'Unassigned Tickets (${widget.unclaimedItems.length})'
-                              : 'Unresolved Items (${widget.unclaimedItems.length})',
+                          widget.isRide
+                              ? 'Unassigned Routes (${widget.unclaimedItems.length})'
+                              : (widget.isTravel
+                                    ? 'Unassigned Tickets (${widget.unclaimedItems.length})'
+                                    : 'Unresolved Items (${widget.unclaimedItems.length})'),
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w800,
                             color: colors.textPrimary,
@@ -274,7 +282,7 @@ class _ResolveUnclaimedSheetState extends State<ResolveUnclaimedSheet> {
                         Expanded(
                           child: Text(
                             'Selected: ${_selectedItemIds.length} '
-                            '${widget.isTravel ? (_selectedItemIds.length == 1 ? "ticket" : "tickets") : (_selectedItemIds.length == 1 ? "item" : "items")} '
+                            '${widget.isRide ? (_selectedItemIds.length == 1 ? "route" : "routes") : (widget.isTravel ? (_selectedItemIds.length == 1 ? "ticket" : "tickets") : (_selectedItemIds.length == 1 ? "item" : "items"))} '
                             '(${CurrencyFormatter.formatPaise(_selectedTotalPaise)})',
                             style: theme.textTheme.labelMedium?.copyWith(
                               color: colors.textPrimary,
@@ -435,12 +443,14 @@ class _ResolveUnclaimedSheetState extends State<ResolveUnclaimedSheet> {
                           // 1. Split equally (ocean blue tonal card)
                           _ActionOptionCard(
                             icon: Icons.call_split_rounded,
-                            title: widget.isTravel
-                                ? 'Split Among All Travellers'
-                                : 'Split Among All Participants',
+                            title: widget.isRide
+                                ? 'Split Among All Riders'
+                                : (widget.isTravel
+                                      ? 'Split Among All Travellers'
+                                      : 'Split Among All Participants'),
                             subtitle: _activeAction == 'split_all'
                                 ? 'Updating split…'
-                                : 'Divides ${CurrencyFormatter.formatPaise(_selectedTotalPaise)} equally (~${CurrencyFormatter.formatPaise(perPersonSplitPaise)} each for $participantCount ${widget.isTravel ? "travellers" : "people"})',
+                                : 'Divides ${CurrencyFormatter.formatPaise(_selectedTotalPaise)} equally (~${CurrencyFormatter.formatPaise(perPersonSplitPaise)} each for $participantCount ${widget.isRide ? "riders" : (widget.isTravel ? "travellers" : "people")})',
                             bgColor: colors.infoSoftBg,
                             borderColor: colors.infoBorder,
                             accentColor: colors.infoFg,

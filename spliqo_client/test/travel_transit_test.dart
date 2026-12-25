@@ -2184,6 +2184,7 @@ class _TrackingTravelSessionRepository extends FakeSessionRepository {
     required String sessionId,
     required List<Map<String, dynamic>> assignments,
     bool syncSharedFees = true,
+    List<String> lockedParticipantIds = const <String>[],
   }) async {
     assignmentCalls.add({
       'sessionId': sessionId,

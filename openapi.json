@@ -6419,6 +6419,14 @@
             "type": "boolean",
             "title": "Sync Shared Fees",
             "default": true
+          },
+          "locked_participant_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Locked Participant Ids"
           }
         },
         "additionalProperties": false,

@@ -1178,6 +1178,11 @@ def _validate_assignment_targets(
                 raise NotFoundError(
                     "One or more participants do not belong to this session.",
                 )
+    for pid in data.locked_participant_ids:
+        if pid not in valid_participant_ids:
+            raise NotFoundError(
+                "One or more participants do not belong to this session.",
+            )
 
 
 async def _sync_shared_fee_claims(
@@ -1241,6 +1246,13 @@ async def update_ticket_assignments(
                 session_id,
                 entry.item_id,
                 entry.participant_ids,
+            )
+
+        if data.locked_participant_ids:
+            await claims_repo.promote_participant_claims_to_host(
+                conn,
+                session_id,
+                data.locked_participant_ids,
             )
 
         if data.sync_shared_fees:

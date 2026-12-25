@@ -22,6 +22,7 @@ import 'package:spliqo/presentation/widgets/spliqo_dialog.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_tab_header.dart';
 import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
+import 'package:spliqo/presentation/widgets/travel/ride_stop_picker_sheet.dart';
 import 'package:spliqo/state/session_providers.dart';
 
 /// Dedicated participant screen for **Auto / Taxi / Self-Drive Fuel** rides.
@@ -184,6 +185,43 @@ class _TravelRideParticipantScreenState
     }
   }
 
+  Future<void> _confirmLockSelection(SessionRoomNotifier notifier) async {
+    final colors = AppSemanticColors.of(context);
+    final confirmed = await showSpliqoDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => SpliqoDialog(
+        title: 'Lock Selection?',
+        icon: Icons.lock_outline_rounded,
+        iconColor: colors.primaryFg,
+        iconBgColor: colors.primarySoftBg,
+        iconBorderColor: colors.primaryBorder,
+        content: Text(
+          'Your selections will be locked and you won’t be able to change your route unless the host updates it.',
+          style: TextStyle(color: colors.textSecondary, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.brandPrimary,
+              foregroundColor: AppColors.white,
+            ),
+            child: const Text('Confirm & Lock'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    unawaited(HapticFeedbackService.impact());
+    await notifier.completeSelection();
+  }
+
   Future<void> _applyRange({
     required SessionRoomNotifier notifier,
     required List<BillItemModel> legs,
@@ -207,8 +245,6 @@ class _TravelRideParticipantScreenState
     required int currentDrop,
   }) async {
     final maxIdx = legs.length;
-    final colors = AppSemanticColors.of(context);
-    final theme = Theme.of(context);
 
     String stopLabel(int idx) {
       if (idx < stops.length && stops[idx].label.trim().isNotEmpty) {
@@ -217,73 +253,11 @@ class _TravelRideParticipantScreenState
       return 'Stop ${idx + 1}';
     }
 
-    final picked = await showModalBottomSheet<int>(
-      context: context,
-      backgroundColor: colors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      builder: (sheetCtx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                isBoarding
-                    ? AppStrings.rideBoardedAtLabel
-                    : AppStrings.rideDroppedAtLabel,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: colors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: maxIdx,
-                  separatorBuilder: (_, _) =>
-                      Divider(height: 1, color: colors.border),
-                  itemBuilder: (_, offset) {
-                    final idx = isBoarding ? offset : offset + 1;
-                    final isSelected = isBoarding
-                        ? idx == currentBoard
-                        : idx == currentDrop;
-                    return ListTile(
-                      minTileHeight: 52,
-                      leading: Icon(
-                        isBoarding
-                            ? Icons.trip_origin_rounded
-                            : Icons.location_on_rounded,
-                        color: isSelected
-                            ? AppColors.oceanBlue
-                            : colors.textMuted,
-                      ),
-                      title: Text(
-                        stopLabel(idx),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: isSelected
-                              ? FontWeight.w800
-                              : FontWeight.w600,
-                        ),
-                      ),
-                      trailing: isSelected
-                          ? Icon(
-                              Icons.check_circle_rounded,
-                              color: colors.successFg,
-                            )
-                          : null,
-                      onTap: () => Navigator.of(sheetCtx).pop(idx),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final picked = await showRideStopPickerSheet(
+      context,
+      isBoarding: isBoarding,
+      stopLabels: [for (var i = 0; i <= maxIdx; i++) stopLabel(i)],
+      selectedIndex: isBoarding ? currentBoard : currentDrop,
     );
 
     if (picked == null) {
@@ -450,6 +424,7 @@ class _TravelRideParticipantScreenState
         ? segments[state.currentParticipantId!]
         : null;
     final hasHostAssigned = mySeg?.hasHostAssignedClaim ?? false;
+    final isSelectionLocked = isLocked || hasHostAssigned;
     final isFullSelected = !_customStopsMode && (mySeg?.isFullRide ?? false);
     final displayBoard = _customStopsMode
         ? _boardIdx.clamp(0, (legs.length - 1).clamp(0, 14))
@@ -465,12 +440,17 @@ class _TravelRideParticipantScreenState
       return 'Stop ${idx + 1}';
     }
 
-    final hasOtherCharges =
+    final hasAnyCharge =
+        (rideDetails?.baseFarePaise ?? 0) > 0 ||
+        (rideDetails?.fuelPaise ?? 0) > 0 ||
         (rideDetails?.tollsPaise ?? 0) > 0 ||
         (rideDetails?.otherChargesPaise ?? 0) > 0 ||
+        session.serviceChargePaise > 0 ||
         session.taxPaise > 0 ||
         session.discountPaise > 0 ||
-        session.roundOffPaise != 0;
+        session.roundOffPaise != 0 ||
+        session.totalPaise > 0;
+    final hasMyClaim = legs.any((l) => state.isItemClaimedByMe(l.id));
 
     return Scaffold(
       backgroundColor: colors.canvas,
@@ -482,25 +462,26 @@ class _TravelRideParticipantScreenState
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ConnectionStatusPill(
-              status: state.connectionStatus,
-              liveLabel: isReviewing ? 'Reviewing' : 'Assigning',
-              isWarningTone: isReviewing,
-            ),
+            if (isReviewing)
+              ConnectionStatusPill(
+                status: state.connectionStatus,
+                liveLabel: 'Reviewing',
+                isWarningTone: true,
+              ),
             if (session.status == SessionStatus.active && !state.isHost)
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert_rounded),
-                onSelected: (v) {
-                  if (v == 'leave') {
-                    unawaited(_confirmLeave(notifier));
-                  }
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem<String>(
-                    value: 'leave',
-                    child: Text(AppStrings.leaveSplitAction),
-                  ),
-                ],
+              TextButton.icon(
+                key: const ValueKey('ride_participant_leave_btn'),
+                onPressed: () => unawaited(_confirmLeave(notifier)),
+                style: TextButton.styleFrom(
+                  foregroundColor: colors.errorFg,
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
+                icon: const Icon(Icons.logout_rounded, size: 18),
+                label: const Text(
+                  'Leave',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
           ],
         ),
@@ -520,6 +501,7 @@ class _TravelRideParticipantScreenState
                     stops: stops,
                     notifier: notifier,
                     isLocked: isLocked,
+                    isSelectionLocked: isSelectionLocked,
                     hasHostAssigned: hasHostAssigned,
                     isFullSelected: isFullSelected,
                     displayBoard: displayBoard,
@@ -535,17 +517,16 @@ class _TravelRideParticipantScreenState
                     stops: stops,
                     distanceMode: rideDetails?.distanceMode,
                   ),
-                  if (hasOtherCharges) ...[
+                  if (hasAnyCharge) ...[
                     const SizedBox(height: AppSpacing.md),
                     _buildChargesSummaryCard(
                       theme: theme,
                       colors: colors,
                       session: session,
                       state: state,
+                      hasMyClaim: hasMyClaim,
                     ),
                   ],
-                  const SizedBox(height: AppSpacing.md),
-                  _buildFellowRidersCard(theme, colors, state),
                 ],
               ),
             ),
@@ -570,6 +551,7 @@ class _TravelRideParticipantScreenState
     required List<RideStopModel> stops,
     required SessionRoomNotifier notifier,
     required bool isLocked,
+    required bool isSelectionLocked,
     required bool hasHostAssigned,
     required bool isFullSelected,
     required int displayBoard,
@@ -630,7 +612,7 @@ class _TravelRideParticipantScreenState
                   label: AppStrings.rideFullRideLabel,
                   icon: Icons.route_rounded,
                   selected: isFullSelected,
-                  enabled: !isLocked && legs.isNotEmpty,
+                  enabled: !isSelectionLocked && legs.isNotEmpty,
                   colors: colors,
                   onTap: () {
                     unawaited(HapticFeedbackService.selection());
@@ -654,7 +636,7 @@ class _TravelRideParticipantScreenState
                     label: AppStrings.rideSelectStopsLabel,
                     icon: Icons.edit_location_alt_outlined,
                     selected: !isFullSelected,
-                    enabled: !isLocked,
+                    enabled: !isSelectionLocked,
                     colors: colors,
                     onTap: () {
                       unawaited(HapticFeedbackService.selection());
@@ -675,7 +657,7 @@ class _TravelRideParticipantScreenState
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: isLocked
+                    onPressed: isSelectionLocked
                         ? null
                         : () => _pickStop(
                             context,
@@ -700,7 +682,7 @@ class _TravelRideParticipantScreenState
                 ),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: isLocked
+                    onPressed: isSelectionLocked
                         ? null
                         : () => _pickStop(
                             context,
@@ -722,13 +704,29 @@ class _TravelRideParticipantScreenState
               ],
             ),
           ],
-          if (isLocked) ...[
-            const SizedBox(height: AppSpacing.xs + 2),
-            Text(
-              AppStrings.selectionLockedNotice,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.textSecondary,
-              ),
+          if (isSelectionLocked) ...[
+            const SizedBox(height: AppSpacing.sm + 4),
+            Row(
+              children: [
+                Icon(
+                  Icons.lock_outline_rounded,
+                  size: 14,
+                  color: hasHostAssigned ? colors.infoFg : colors.textSecondary,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    isLocked
+                        ? 'Your selections are locked. If changes needed, ask host.'
+                        : 'Your route was assigned by the host and cannot be edited.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: hasHostAssigned
+                          ? colors.infoFg
+                          : colors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ],
@@ -791,8 +789,90 @@ class _TravelRideParticipantScreenState
     required AppSemanticColors colors,
     required SessionModel session,
     required SessionRoomState state,
+    required bool hasMyClaim,
   }) {
     final rd = session.rideDetails;
+    final isSelfDrive = rd?.vehicleType == RideVehicleType.selfDrive;
+    final baseFarePaise = rd?.baseFarePaise ?? 0;
+    final fuelPaise = rd?.fuelPaise ?? 0;
+    final tollsPaise = rd?.tollsPaise ?? 0;
+    final otherChargesPaise = rd?.otherChargesPaise ?? 0;
+    final hasPrimaryPool = baseFarePaise + fuelPaise > 0;
+    final showFallbackServiceCharge =
+        rd == null && session.serviceChargePaise > 0;
+    final hasAdjustments =
+        (hasPrimaryPool && (tollsPaise > 0 || otherChargesPaise > 0)) ||
+        showFallbackServiceCharge ||
+        session.taxPaise > 0 ||
+        session.discountPaise > 0 ||
+        session.roundOffPaise != 0;
+    final myAdjPaise = state.myAdjustmentEstimatePaise;
+
+    final rows = <Widget>[
+      if (baseFarePaise > 0)
+        _ChargeBreakdownRow(
+          label: isSelfDrive
+              ? AppStrings.rideRentalLabel
+              : AppStrings.rideBaseFareLabel,
+          subtitle: 'Ride total (split by distance)',
+          valueText: CurrencyFormatter.formatPaise(baseFarePaise),
+          valueColor: colors.textSecondary,
+        ),
+      if (fuelPaise > 0)
+        _ChargeBreakdownRow(
+          label: AppStrings.rideFuelLabel,
+          subtitle: 'Ride total (split by distance)',
+          valueText: CurrencyFormatter.formatPaise(fuelPaise),
+          valueColor: colors.textSecondary,
+        ),
+      if (tollsPaise > 0)
+        _ChargeBreakdownRow(
+          label: AppStrings.rideTollsLabel,
+          subtitle: hasPrimaryPool
+              ? 'Ride total (split proportionally)'
+              : 'Ride total (split by distance)',
+          valueText: CurrencyFormatter.formatPaise(tollsPaise),
+          valueColor: colors.textSecondary,
+        ),
+      if (otherChargesPaise > 0)
+        _ChargeBreakdownRow(
+          label: AppStrings.rideOtherChargesLabel,
+          subtitle: hasPrimaryPool
+              ? 'Ride total (split proportionally)'
+              : 'Ride total (split by distance)',
+          valueText: CurrencyFormatter.formatPaise(otherChargesPaise),
+          valueColor: colors.textSecondary,
+        ),
+      if (showFallbackServiceCharge)
+        _ChargeBreakdownRow(
+          label: 'Tolls & Other Charges',
+          subtitle: 'Ride total (split proportionally)',
+          valueText: CurrencyFormatter.formatPaise(session.serviceChargePaise),
+          valueColor: colors.textSecondary,
+        ),
+      if (session.taxPaise > 0)
+        _ChargeBreakdownRow(
+          label: AppStrings.rideTaxLabel,
+          subtitle: 'Ride total (split proportionally)',
+          valueText: CurrencyFormatter.formatPaise(session.taxPaise),
+          valueColor: colors.textSecondary,
+        ),
+      if (session.discountPaise > 0)
+        _ChargeBreakdownRow(
+          label: 'Discount',
+          subtitle: 'Ride total (applied proportionally)',
+          valueText: '−${CurrencyFormatter.formatPaise(session.discountPaise)}',
+          valueColor: colors.successFg,
+        ),
+      if (session.roundOffPaise != 0)
+        _ChargeBreakdownRow(
+          label: 'Round off',
+          subtitle: 'Ride total',
+          valueText: _formatSignedPaise(session.roundOffPaise),
+          valueColor: colors.textSecondary,
+        ),
+    ];
+
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
@@ -803,92 +883,93 @@ class _TravelRideParticipantScreenState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Extra Charges & Adjustments',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: colors.textPrimary,
-            ),
+          Row(
+            children: [
+              Icon(
+                isSelfDrive
+                    ? Icons.local_gas_station_rounded
+                    : Icons.payments_outlined,
+                color: colors.tealFg,
+                size: 18,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  AppStrings.rideChargesTitle,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: colors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: AppSpacing.sm),
-          if ((rd?.tollsPaise ?? 0) > 0)
-            _SummaryRow(
-              label: AppStrings.rideTollsLabel,
-              paise: rd!.tollsPaise,
-            ),
-          if ((rd?.otherChargesPaise ?? 0) > 0)
-            _SummaryRow(
-              label: AppStrings.rideOtherChargesLabel,
-              paise: rd!.otherChargesPaise,
-            ),
-          if (session.taxPaise > 0)
-            _SummaryRow(
-              label: AppStrings.rideTaxLabel,
-              paise: session.taxPaise,
-            ),
-          if (session.discountPaise > 0)
-            _SummaryRow(
-              label: 'Discount',
-              paise: -session.discountPaise,
-              isDiscount: true,
-            ),
-          Divider(height: AppSpacing.md, color: colors.border),
-          _SummaryRow(
-            label: 'Your other charges (Estimated)',
-            paise: state.myAdjustmentEstimatePaise,
-            emphasize: true,
+          const SizedBox(height: AppSpacing.sm + 2),
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const SizedBox(height: AppSpacing.sm),
+            rows[i],
+          ],
+          if (rows.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm + 2),
+            Divider(height: 1, color: colors.border),
+            const SizedBox(height: AppSpacing.sm + 2),
+          ],
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Ride Total',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.textPrimary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Text(
+                CurrencyFormatter.formatPaise(session.totalPaise),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.textPrimary,
+                  fontWeight: FontWeight.w900,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
           ),
+          if (hasAdjustments && hasMyClaim) ...[
+            const SizedBox(height: AppSpacing.xs + 4),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Your other charges (${AppStrings.estimatedTag})',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.textSecondary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Text(
+                  _formatSignedPaise(myAdjPaise),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: myAdjPaise < 0 ? colors.successFg : colors.infoFg,
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildFellowRidersCard(
-    ThemeData theme,
-    AppSemanticColors colors,
-    SessionRoomState state,
-  ) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: AppRadius.roundedLg,
-        border: Border.all(color: colors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            '${AppStrings.rideRidersTitle} (${state.participants.length})',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: colors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: [
-              for (final p in state.participants)
-                Chip(
-                  avatar: ParticipantAvatar(
-                    seed: p.avatarSeed,
-                    displayName: p.displayName,
-                    isHost: p.role == ParticipantRole.host,
-                    radius: 12,
-                  ),
-                  label: Text(
-                    p.isSelectionCompleted
-                        ? '${p.displayName} · Done'
-                        : p.displayName,
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
+  String _formatSignedPaise(int paise) {
+    if (paise == 0) {
+      return CurrencyFormatter.formatPaise(0);
+    }
+    final sign = paise < 0 ? '−' : '+';
+    return '$sign${CurrencyFormatter.formatPaise(paise.abs())}';
   }
 
   Widget _buildFooter({
@@ -899,8 +980,6 @@ class _TravelRideParticipantScreenState
     required bool isLocked,
     required bool isReviewing,
   }) {
-    final legsPaise = state.myItemsSubtotalPaise;
-    final adjPaise = state.myAdjustmentEstimatePaise;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surface,
@@ -917,37 +996,12 @@ class _TravelRideParticipantScreenState
               Row(
                 children: [
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(
-                              AppStrings.estimatedTag,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.warningFg,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Subject to change as others finish',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.textMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Ride ${CurrencyFormatter.formatPaise(legsPaise)}'
-                          '${adjPaise != 0 ? ' + charges ${CurrencyFormatter.formatPaise(adjPaise)}' : ''}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.textSecondary,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      AppStrings.estimatedTag,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.warningFg,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                   AnimatedPaiseCounter(
@@ -962,12 +1016,10 @@ class _TravelRideParticipantScreenState
               ),
               const SizedBox(height: AppSpacing.sm + 4),
               FilledButton.icon(
+                key: const ValueKey('ride_participant_done_btn'),
                 onPressed: isLocked || state.isMutatingRoom
                     ? null
-                    : () async {
-                        unawaited(HapticFeedbackService.impact());
-                        await notifier.completeSelection();
-                      },
+                    : () => unawaited(_confirmLockSelection(notifier)),
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(50),
                   backgroundColor: AppColors.brandPrimary,
@@ -1082,6 +1134,131 @@ class _LegRow extends StatelessWidget {
         : (distanceMeters != null
               ? DistanceParser.formatMeters(distanceMeters!)
               : null);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    leg.name,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    [
+                      if (distText != null) distText,
+                      '${claimants.length} ${claimants.length == 1 ? 'rider' : 'riders'}',
+                    ].join(' · '),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  CurrencyFormatter.formatPaise(leg.pricePaise),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: colors.textPrimary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                if (isClaimedByMe && mySharePaise != null)
+                  Text(
+                    'You: ${CurrencyFormatter.formatPaise(mySharePaise!)}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.successFg,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        if (claimants.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.xs + 2),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final p in claimants)
+                Container(
+                  padding: const EdgeInsets.fromLTRB(4, 3, 8, 3),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceVariant,
+                    borderRadius: AppRadius.roundedFull,
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ParticipantAvatar(
+                        seed: p.avatarSeed,
+                        displayName: p.displayName,
+                        isHost: p.role == ParticipantRole.host,
+                        radius: 10,
+                      ),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          p.displayName,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.textPrimary,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                      if (p.isSelectionCompleted) ...[
+                        const SizedBox(width: 3),
+                        Icon(
+                          Icons.check_circle_rounded,
+                          size: 12,
+                          color: colors.successFg,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _ChargeBreakdownRow extends StatelessWidget {
+  const new({
+    required this.label,
+    required this.subtitle,
+    required this.valueText,
+    required this.valueColor,
+  });
+
+  final String label;
+  final String subtitle;
+  final String valueText;
+  final Color valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1090,95 +1267,32 @@ class _LegRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                leg.name,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+                label,
+                style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.textPrimary,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 2),
               Text(
-                [
-                  if (distText != null) distText,
-                  '${claimants.length} ${claimants.length == 1 ? 'rider' : 'riders'}',
-                ].join(' · '),
+                subtitle,
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: colors.textMuted,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
         ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              CurrencyFormatter.formatPaise(leg.pricePaise),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: colors.textPrimary,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            if (isClaimedByMe && mySharePaise != null)
-              Text(
-                'You: ${CurrencyFormatter.formatPaise(mySharePaise!)}',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.successFg,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-          ],
+        const SizedBox(width: AppSpacing.sm),
+        Text(
+          valueText,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: valueColor,
+            fontWeight: FontWeight.w800,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
       ],
-    );
-  }
-}
-
-class _SummaryRow extends StatelessWidget {
-  const new({
-    required this.label,
-    required this.paise,
-    this.isDiscount = false,
-    this.emphasize = false,
-  });
-
-  final String label;
-  final int paise;
-  final bool isDiscount;
-  final bool emphasize;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = AppSemanticColors.of(context);
-    final prefix = isDiscount ? '' : (paise >= 0 ? '' : '');
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: emphasize ? colors.textPrimary : colors.textSecondary,
-                fontWeight: emphasize ? FontWeight.w800 : FontWeight.w500,
-              ),
-            ),
-          ),
-          Text(
-            '$prefix${CurrencyFormatter.formatPaise(paise)}',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: isDiscount
-                  ? colors.successFg
-                  : (emphasize ? colors.infoFg : colors.textPrimary),
-              fontWeight: emphasize ? FontWeight.w800 : FontWeight.w600,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

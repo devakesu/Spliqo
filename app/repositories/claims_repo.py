@@ -134,3 +134,28 @@ async def insert_single_claim(
         participant_id,
         source,
     )
+
+
+async def promote_participant_claims_to_host(
+    conn: asyncpg.Connection,
+    session_id: str,
+    participant_ids: list[str],
+) -> None:
+    """Promote existing 'self' claims for the given participants to 'host_assigned'."""
+    target_ids = list(dict.fromkeys(participant_ids))
+    if not target_ids:
+        return
+    # SECURITY: Only the authorized Backend host-assignment path promotes
+    # 'self' claims to 'host_assigned' so explicit host selections lock the
+    # participant's route on their device.
+    await conn.execute(
+        """
+        UPDATE public.item_claims
+        SET source = 'host_assigned'
+        WHERE session_id = $1
+          AND source = 'self'
+          AND participant_id = ANY($2::uuid[]);
+        """,
+        session_id,
+        target_ids,
+    )

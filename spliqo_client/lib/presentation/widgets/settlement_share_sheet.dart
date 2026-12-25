@@ -97,17 +97,22 @@ class _SettlementShareSheetState extends State<SettlementShareSheet> {
 
   String _generateSummaryText() {
     final isTravel = session.category.isTravel;
+    final isRide = session.category.isRide;
     final buffer = StringBuffer()
       ..writeln(
-        isTravel
-            ? '🧾 *Spliqo Trip Settlement*'
-            : '🧾 *Spliqo Bill Settlement*',
+        isRide
+            ? '🧾 *Spliqo Ride Settlement*'
+            : (isTravel
+                  ? '🧾 *Spliqo Trip Settlement*'
+                  : '🧾 *Spliqo Bill Settlement*'),
       )
       ..writeln('📍 *${session.title}*')
       ..writeln(
-        isTravel
-            ? '💵 Total Trip: ${CurrencyFormatter.formatPaise(session.totalPaise)}'
-            : '💵 Total Bill: ${CurrencyFormatter.formatPaise(session.totalPaise)}',
+        isRide
+            ? '💵 Total Ride: ${CurrencyFormatter.formatPaise(session.totalPaise)}'
+            : (isTravel
+                  ? '💵 Total Trip: ${CurrencyFormatter.formatPaise(session.totalPaise)}'
+                  : '💵 Total Bill: ${CurrencyFormatter.formatPaise(session.totalPaise)}'),
       );
 
     final hostParticipant = participants.cast<ParticipantModel?>().firstWhere(

@@ -1218,16 +1218,24 @@ class _SessionPreviewCard extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            Icons.confirmation_number_rounded,
+                            preview.sessionCategory ==
+                                    SessionCategory.travelRide
+                                ? Icons.route_rounded
+                                : Icons.confirmation_number_rounded,
                             size: 13,
                             color: colors.infoFg,
                           ),
                           const SizedBox(width: AppSpacing.xs),
                           Flexible(
                             child: Text(
-                              preview.slotItemPricePaise != null
-                                  ? 'Ticket slot: ${preview.slotItemName!} · ${CurrencyFormatter.formatPaise(preview.slotItemPricePaise!)}'
-                                  : 'Ticket slot: ${preview.slotItemName!}',
+                              preview.sessionCategory ==
+                                      SessionCategory.travelRide
+                                  ? (preview.slotItemPricePaise != null
+                                        ? 'Route: ${preview.slotItemName!} · ${CurrencyFormatter.formatPaise(preview.slotItemPricePaise!)}'
+                                        : 'Route: ${preview.slotItemName!}')
+                                  : (preview.slotItemPricePaise != null
+                                        ? 'Ticket slot: ${preview.slotItemName!} · ${CurrencyFormatter.formatPaise(preview.slotItemPricePaise!)}'
+                                        : 'Ticket slot: ${preview.slotItemName!}'),
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: colors.infoFg,
                                 fontWeight: FontWeight.w800,

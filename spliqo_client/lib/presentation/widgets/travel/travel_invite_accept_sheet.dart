@@ -73,9 +73,18 @@ class _TravelInviteAcceptSheetState
   List<BillItemModel> _assignedTickets = const <BillItemModel>[];
 
   bool get _isTravel => widget.summary.session.category.isTravel;
+  bool get _isRide => widget.summary.session.category.isRide;
   bool get _isFinalized => widget.summary.isFinalized;
 
   String get _transitLabel {
+    if (_isRide) {
+      final v = widget.summary.session.billMetadata['vehicle_type'];
+      return switch (v) {
+        'taxi' => 'Taxi / Cab',
+        'self_drive' => 'Self-Drive',
+        _ => 'Auto / Taxi',
+      };
+    }
     final t = widget.summary.session.billMetadata['transit_type'];
     if (t == 'train') {
       return 'Train';
@@ -228,9 +237,11 @@ class _TravelInviteAcceptSheetState
                         border: Border.all(color: accentBorder),
                       ),
                       child: Icon(
-                        _isTravel
-                            ? Icons.directions_transit_rounded
-                            : Icons.receipt_long_rounded,
+                        _isRide
+                            ? Icons.local_taxi_rounded
+                            : (_isTravel
+                                  ? Icons.directions_transit_rounded
+                                  : Icons.receipt_long_rounded),
                         color: accentFg,
                         size: 22,
                       ),
@@ -241,9 +252,11 @@ class _TravelInviteAcceptSheetState
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            _isTravel
-                                ? AppStrings.travelInviteSheetTitle
-                                : 'Split Invitation',
+                            _isRide
+                                ? 'Ride Split Invitation'
+                                : (_isTravel
+                                      ? AppStrings.travelInviteSheetTitle
+                                      : 'Split Invitation'),
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w800,
                               color: colors.textPrimary,
@@ -381,7 +394,11 @@ class _TravelInviteAcceptSheetState
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        _isTravel ? 'Your Assigned Ticket' : 'Your Items',
+                        _isRide
+                            ? 'Your Assigned Route'
+                            : (_isTravel
+                                  ? 'Your Assigned Ticket'
+                                  : 'Your Items'),
                         style: theme.textTheme.labelLarge?.copyWith(
                           fontWeight: FontWeight.w800,
                           color: colors.textPrimary,
@@ -401,7 +418,9 @@ class _TravelInviteAcceptSheetState
                               ),
                               const SizedBox(width: AppSpacing.sm + 2),
                               Text(
-                                'Loading ticket details…',
+                                _isRide
+                                    ? 'Loading route details…'
+                                    : 'Loading ticket details…',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: colors.textSecondary,
                                 ),
@@ -419,9 +438,11 @@ class _TravelInviteAcceptSheetState
                             child: Row(
                               children: [
                                 Icon(
-                                  _isTravel
-                                      ? Icons.confirmation_number_rounded
-                                      : Icons.restaurant_menu_rounded,
+                                  _isRide
+                                      ? Icons.route_rounded
+                                      : (_isTravel
+                                            ? Icons.confirmation_number_rounded
+                                            : Icons.restaurant_menu_rounded),
                                   size: 18,
                                   color: accentFg,
                                 ),
@@ -461,9 +482,11 @@ class _TravelInviteAcceptSheetState
                             child: Row(
                               children: [
                                 Icon(
-                                  _isTravel
-                                      ? Icons.confirmation_number_rounded
-                                      : Icons.restaurant_menu_rounded,
+                                  _isRide
+                                      ? Icons.route_rounded
+                                      : (_isTravel
+                                            ? Icons.confirmation_number_rounded
+                                            : Icons.restaurant_menu_rounded),
                                   size: 18,
                                   color: accentFg,
                                 ),
@@ -500,9 +523,11 @@ class _TravelInviteAcceptSheetState
                               const SizedBox(width: AppSpacing.sm),
                               Expanded(
                                 child: Text(
-                                  _isTravel
-                                      ? 'No ticket assigned yet — accept to pick your ticket or wait for the host.'
-                                      : 'Accept to join the room and select your items.',
+                                  _isRide
+                                      ? 'No route assigned yet — accept to ride full distance or select your stops.'
+                                      : (_isTravel
+                                            ? 'No ticket assigned yet — accept to pick your ticket or wait for the host.'
+                                            : 'Accept to join the room and select your items.'),
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: colors.textPrimary,
                                     height: 1.35,

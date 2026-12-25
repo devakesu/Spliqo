@@ -10,6 +10,8 @@ import 'package:spliqo/domain/models/travel_ride_models.dart';
 import 'package:spliqo/domain/travel/ride_segment_calculator.dart';
 import 'package:spliqo/presentation/screens/travel_ride_participant_screen.dart';
 import 'package:spliqo/presentation/screens/travel_ride_screen.dart';
+import 'package:spliqo/presentation/widgets/travel/ride_rider_row.dart';
+import 'package:spliqo/presentation/widgets/travel/ride_stop_picker_sheet.dart';
 import 'package:spliqo/presentation/widgets/travel_category_dialog.dart';
 import 'package:spliqo/state/session_providers.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -41,7 +43,14 @@ class _StubSupabaseClient implements SupabaseClient {
 }
 
 class _StubRideRepository extends FakeSessionRepository {
-  new({required super.session, required super.participants});
+  new({
+    required super.session,
+    required super.participants,
+    this.routeDistancesOverride,
+  });
+
+  RouteDistanceResult? routeDistancesOverride;
+  int distanceCalls = 0;
 
   @override
   Future<List<PlaceSuggestionModel>> searchPlaces({
@@ -53,7 +62,10 @@ class _StubRideRepository extends FakeSessionRepository {
   @override
   Future<RouteDistanceResult> fetchRouteDistances(
     List<({double lat, double lon})> stops,
-  ) async => const RouteDistanceResult(degraded: true);
+  ) async {
+    distanceCalls++;
+    return routeDistancesOverride ?? const RouteDistanceResult(degraded: true);
+  }
 }
 
 class _PresetRoomNotifier extends SessionRoomNotifier {
@@ -423,14 +435,54 @@ void main() {
         await tester.pump();
 
         expect(find.byKey(const ValueKey('ride_dist_auto_btn')), findsNothing);
+        expect(find.text('Ride Name'), findsOneWidget);
+        expect(find.text('Ride Name (optional)'), findsNothing);
+        expect(find.text('Draft saved'), findsNothing);
+        expect(
+          find.text('Auto-filled from pickup → destination'),
+          findsNothing,
+        );
 
+        // Mandatory Ride Name validation blocks QR/Contacts when blank.
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('ride_contacts_btn')),
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('ride_contacts_btn')));
+        await tester.pump();
+        expect(find.text('Enter a ride name.'), findsOneWidget);
+
+        // Auto-fills Ride Name from pickup → destination before manual edit.
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('ride_stop_input_0')),
+        );
         await tester.enterText(
           find.byKey(const ValueKey('ride_stop_input_0')),
           'Stop 1',
         );
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('ride_stop_input_1')),
+        );
         await tester.enterText(
           find.byKey(const ValueKey('ride_stop_input_1')),
           'Stop 3',
+        );
+        await tester.pump();
+        final titleField = tester.widget<TextField>(
+          find.byKey(const ValueKey('ride_title_input')),
+        );
+        expect(titleField.controller?.text, 'Stop 1 → Stop 3');
+
+        // Manual edit overrides auto-fill.
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('ride_title_input')),
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('ride_title_input')),
+          'Airport Run',
+        );
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('ride_base_fare_input')),
         );
         await tester.enterText(
           find.byKey(const ValueKey('ride_base_fare_input')),
@@ -445,6 +497,8 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('ride_add_stop_btn')));
         await tester.pumpAndSettle();
 
+        // Auto-route waits for actual distances instead of showing "Tap to enter km".
+        expect(find.text('Tap to enter km'), findsNothing);
         expect(
           find.byKey(const ValueKey('ride_dist_auto_btn')),
           findsOneWidget,
@@ -458,6 +512,9 @@ void main() {
           findsOneWidget,
         );
 
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('ride_stop_input_1')),
+        );
         await tester.enterText(
           find.byKey(const ValueKey('ride_stop_input_1')),
           'Stop 2',
@@ -470,10 +527,299 @@ void main() {
         );
         await tester.pump();
         await tester.tap(find.byKey(const ValueKey('ride_dist_equal_btn')));
-        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump(const Duration(milliseconds: 350));
 
         expect(find.text('₹200.00'), findsWidgets);
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'TravelRideScreen re-fetches OSRM km when deleting a stop back to 2 stops',
+      (tester) async {
+        const session = SessionModel(
+          id: 'ride-rm',
+          hostId: 'u-host',
+          title: 'Ernakulam Run',
+          currency: 'INR',
+          subtotalPaise: 120000,
+          taxPaise: 0,
+          serviceChargePaise: 0,
+          discountPaise: 0,
+          roundOffPaise: 0,
+          totalPaise: 120000,
+          status: SessionStatus.draft,
+          revision: 0,
+          category: SessionCategory.travelRide,
+          rideDetails: RideDetailsModel(
+            vehicleType: RideVehicleType.taxi,
+            distanceMode: RideDistanceMode.autoRoute,
+            baseFarePaise: 120000,
+            fuelPaise: 0,
+            tollsPaise: 0,
+            otherChargesPaise: 0,
+            stops: [
+              RideStopModel(
+                stopOrder: 0,
+                label: 'Alappuzha',
+                latitudeE6: 9498067,
+                longitudeE6: 76338848,
+              ),
+              RideStopModel(
+                stopOrder: 1,
+                label: 'Cherthala',
+                latitudeE6: 9684600,
+                longitudeE6: 76336000,
+                distanceFromPrevMeters: 22000,
+                distanceSource: RideDistanceSource.osrm,
+              ),
+              RideStopModel(
+                stopOrder: 2,
+                label: 'Ernakulam',
+                latitudeE6: 9967900,
+                longitudeE6: 76290300,
+                distanceFromPrevMeters: 4100,
+                distanceSource: RideDistanceSource.osrm,
+              ),
+            ],
+          ),
+        );
+        final stubRepo = _StubRideRepository(
+          session: session,
+          participants: const [
+            ParticipantModel(
+              id: 'p-host',
+              sessionId: 'ride-rm',
+              userId: 'u-host',
+              role: ParticipantRole.host,
+              displayName: 'Host',
+            ),
+          ],
+          routeDistancesOverride: const RouteDistanceResult(
+            legDistancesMeters: [53400],
+            totalDistanceMeters: 53400,
+          ),
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              supabaseClientProvider.overrideWithValue(_StubSupabaseClient()),
+              sessionRepositoryProvider.overrideWithValue(stubRepo),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const TravelRideScreen(
+                args: TravelRideRouteArgs(initialSession: session),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+
+        // Remove middle stop (index 1).
+        final removeButtons = find.byTooltip('Remove stop');
+        expect(removeButtons, findsNWidgets(3));
+        await tester.tap(removeButtons.at(1));
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(stubRepo.distanceCalls, greaterThanOrEqualTo(1));
+        expect(find.textContaining('53.4 km'), findsOneWidget);
+        expect(find.textContaining('4.1 km'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'RideRiderRow displays Full Ride badge without chip and stays compact at 360px',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        const guest = ParticipantModel(
+          id: 'p-guest',
+          sessionId: 'ride-1',
+          role: ParticipantRole.participant,
+          displayName: 'Dev',
+        );
+        const stops = [
+          DraftRideStop(localId: 's0', label: 'Alappuzha'),
+          DraftRideStop(localId: 's1', label: 'Cherthala'),
+          DraftRideStop(localId: 's2', label: 'Ernakulam Junction'),
+        ];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    RideRiderRow(
+                      participant: guest,
+                      stops: stops,
+                      segment: const DraftRiderSegment(
+                        participantId: 'p-guest',
+                        isFullRide: true,
+                        boardStopIndex: 0,
+                        dropStopIndex: 2,
+                        hasAnyClaim: true,
+                      ),
+                      estimatedSharePaise: 60001,
+                      onBoardDropChanged: (_, _) {},
+                      onShareInvite: () {},
+                      onRemove: () {},
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(ChoiceChip), findsNothing);
+        expect(find.text('Pending'), findsOneWidget);
+        expect(find.text('Invite'), findsOneWidget);
+        expect(find.text(AppStrings.rideFullRideLabel), findsOneWidget);
+        expect(find.text(AppStrings.estimatedTag), findsOneWidget);
+        expect(find.text('Alappuzha'), findsOneWidget);
+        expect(find.text('Ernakulam Junction'), findsOneWidget);
+
+        // Redesigned Boarded at sheet opens with timeline subtitle & options.
+        await tester.tap(find.text('Alappuzha'));
+        await tester.pumpAndSettle();
+        expect(find.text(AppStrings.rideBoardedAtLabel), findsOneWidget);
+        expect(find.text('Where Dev got on'), findsOneWidget);
+        expect(find.text('Pickup point'), findsOneWidget);
+      },
+    );
+
+    testWidgets('TravelRideScreen asks confirmation before removing a rider', (
+      tester,
+    ) async {
+      const host = ParticipantModel(
+        id: 'p-host',
+        sessionId: 'ride-del',
+        userId: 'u-host',
+        role: ParticipantRole.host,
+        displayName: 'Host',
+      );
+      const guest = ParticipantModel(
+        id: 'p-guest',
+        sessionId: 'ride-del',
+        userId: 'u-guest',
+        role: ParticipantRole.participant,
+        displayName: 'Riya',
+      );
+      const session = SessionModel(
+        id: 'ride-del',
+        hostId: 'u-host',
+        title: 'Cab Split',
+        currency: 'INR',
+        subtotalPaise: 20000,
+        taxPaise: 0,
+        serviceChargePaise: 0,
+        discountPaise: 0,
+        roundOffPaise: 0,
+        totalPaise: 20000,
+        status: SessionStatus.active,
+        revision: 1,
+        category: SessionCategory.travelRide,
+        rideDetails: RideDetailsModel(
+          vehicleType: RideVehicleType.taxi,
+          distanceMode: RideDistanceMode.equalLegs,
+          baseFarePaise: 20000,
+          fuelPaise: 0,
+          tollsPaise: 0,
+          otherChargesPaise: 0,
+          stops: [
+            RideStopModel(stopOrder: 0, label: 'A'),
+            RideStopModel(
+              stopOrder: 1,
+              label: 'B',
+              distanceFromPrevMeters: 1,
+              distanceSource: RideDistanceSource.equal,
+            ),
+          ],
+        ),
+      );
+      final stubRepo = _StubRideRepository(
+        session: session,
+        participants: const [host, guest],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            supabaseClientProvider.overrideWithValue(_StubSupabaseClient()),
+            sessionRepositoryProvider.overrideWithValue(stubRepo),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const TravelRideScreen(
+              args: TravelRideRouteArgs(initialSession: session),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+
+      await tester.ensureVisible(find.byTooltip('Remove rider'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Remove rider'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(AppStrings.removeParticipantTitle), findsOneWidget);
+      expect(
+        find.textContaining('Remove Riya from this ride?'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text(AppStrings.foodBillCancelCTA));
+      await tester.pumpAndSettle();
+      expect(find.text('Riya'), findsOneWidget);
+    });
+
+    testWidgets(
+      'showRideStopPickerSheet renders aesthetic drop-off sheet and returns stop',
+      (tester) async {
+        int? chosen;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: ElevatedButton(
+                  onPressed: () async {
+                    chosen = await showRideStopPickerSheet(
+                      context,
+                      isBoarding: false,
+                      stopLabels: const ['Alappuzha', 'Cherthala', 'Ernakulam'],
+                      selectedIndex: 2,
+                      riderName: 'Riya',
+                    );
+                  },
+                  child: const Text('Pick Drop'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Pick Drop'));
+        await tester.pumpAndSettle();
+        expect(find.text(AppStrings.rideDroppedAtLabel), findsOneWidget);
+        expect(find.text('Where Riya got off'), findsOneWidget);
+        expect(find.text('Final destination'), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(const ValueKey('ride_stop_picker_option_1')),
+        );
+        await tester.pumpAndSettle();
+        expect(chosen, 1);
       },
     );
 
@@ -597,7 +943,14 @@ void main() {
 
         expect(find.text('Stop 1 → Stop 2'), findsOneWidget);
         expect(find.text('Stop 2 → Stop 3'), findsOneWidget);
-        expect(find.text('Assigning'), findsOneWidget);
+        expect(find.text('Assigning'), findsNothing);
+        expect(
+          find.byKey(const ValueKey('ride_participant_leave_btn')),
+          findsOneWidget,
+        );
+        expect(find.text('Riders (2)'), findsNothing);
+        expect(find.text('Host'), findsNWidgets(2));
+        expect(find.text('Guest'), findsOneWidget);
         expect(find.text(AppStrings.estimatedTag), findsOneWidget);
 
         await tester.tap(
@@ -620,6 +973,307 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         expect(find.text('Split Deleted'), findsOneWidget);
         expect(find.text(AppStrings.backToHomeCTA), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'TravelRideParticipantScreen locks controls when host assigned route',
+      (tester) async {
+        const session = SessionModel(
+          id: 'ride-lock',
+          hostId: 'u-host',
+          title: 'Alappuzha → Kochi',
+          currency: 'INR',
+          subtotalPaise: 20000,
+          taxPaise: 0,
+          serviceChargePaise: 0,
+          discountPaise: 0,
+          roundOffPaise: 0,
+          totalPaise: 20000,
+          status: SessionStatus.active,
+          revision: 1,
+          category: SessionCategory.travelRide,
+          items: [
+            BillItemModel(
+              id: 'leg-0',
+              sessionId: 'ride-lock',
+              position: 0,
+              name: 'Alappuzha → Cherthala',
+              pricePaise: 8000,
+              itemKind: BillItemKind.leg,
+            ),
+            BillItemModel(
+              id: 'leg-1',
+              sessionId: 'ride-lock',
+              position: 1,
+              name: 'Cherthala → Kochi',
+              pricePaise: 12000,
+              itemKind: BillItemKind.leg,
+            ),
+          ],
+          rideDetails: RideDetailsModel(
+            vehicleType: RideVehicleType.taxi,
+            distanceMode: RideDistanceMode.manual,
+            baseFarePaise: 20000,
+            fuelPaise: 0,
+            tollsPaise: 0,
+            otherChargesPaise: 0,
+            stops: [
+              RideStopModel(stopOrder: 0, label: 'Alappuzha'),
+              RideStopModel(
+                stopOrder: 1,
+                label: 'Cherthala',
+                distanceFromPrevMeters: 4000,
+                distanceSource: RideDistanceSource.manual,
+              ),
+              RideStopModel(
+                stopOrder: 2,
+                label: 'Kochi',
+                distanceFromPrevMeters: 6000,
+                distanceSource: RideDistanceSource.manual,
+              ),
+            ],
+          ),
+        );
+
+        final notifier = _PresetRoomNotifier(
+          'ride-lock',
+          const SessionRoomState(
+            session: session,
+            currentParticipantId: 'p-guest',
+            participants: [
+              ParticipantModel(
+                id: 'p-host',
+                sessionId: 'ride-lock',
+                userId: 'u-host',
+                role: ParticipantRole.host,
+                displayName: 'Host',
+              ),
+              ParticipantModel(
+                id: 'p-guest',
+                sessionId: 'ride-lock',
+                userId: 'u-guest',
+                role: ParticipantRole.participant,
+                displayName: 'Guest',
+              ),
+            ],
+            claims: [
+              ClaimModel(
+                id: 'c-g1',
+                sessionId: 'ride-lock',
+                itemId: 'leg-1',
+                participantId: 'p-guest',
+                source: ClaimSource.hostAssigned,
+              ),
+            ],
+          ),
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRoomProvider('ride-lock').overrideWith(() => notifier),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const TravelRideParticipantScreen(sessionId: 'ride-lock'),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(find.text('Assigned by Host'), findsOneWidget);
+        expect(
+          find.text(
+            'Your route was assigned by the host and cannot be edited.',
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.byKey(const ValueKey('ride_participant_full_btn')),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(notifier.appliedSelections, isEmpty);
+
+        // Participant-completed lock shows updated concise message and
+        // Done Selecting shows a confirmation dialog before locking.
+        notifier.state = notifier.state.copyWith(
+          claims: const [
+            ClaimModel(
+              id: 'c-g1',
+              sessionId: 'ride-lock',
+              itemId: 'leg-1',
+              participantId: 'p-guest',
+              source: ClaimSource.self,
+            ),
+          ],
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.tap(
+          find.byKey(const ValueKey('ride_participant_done_btn')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Lock Selection?'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.text('Lock Selection?'), findsNothing);
+
+        notifier.state = notifier.state.copyWith(
+          participants: [
+            const ParticipantModel(
+              id: 'p-host',
+              sessionId: 'ride-lock',
+              userId: 'u-host',
+              role: ParticipantRole.host,
+              displayName: 'Host',
+            ),
+            ParticipantModel(
+              id: 'p-guest',
+              sessionId: 'ride-lock',
+              userId: 'u-guest',
+              role: ParticipantRole.participant,
+              displayName: 'Guest',
+              selectionCompletedAt: DateTime.utc(2026, 12, 25, 12),
+            ),
+          ],
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(
+          find.text('Your selections are locked. If changes needed, ask host.'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'TravelRideParticipantScreen renders Fare & Charges breakdown card',
+      (tester) async {
+        const session = SessionModel(
+          id: 'ride-chg',
+          hostId: 'u-host',
+          title: 'Airport Cab',
+          currency: 'INR',
+          subtotalPaise: 50000,
+          taxPaise: 2500,
+          serviceChargePaise: 12000,
+          discountPaise: 5000,
+          roundOffPaise: 0,
+          totalPaise: 59500,
+          status: SessionStatus.active,
+          revision: 1,
+          category: SessionCategory.travelRide,
+          items: [
+            BillItemModel(
+              id: 'leg-0',
+              sessionId: 'ride-chg',
+              position: 0,
+              name: 'Home → Toll Plaza',
+              pricePaise: 20000,
+              itemKind: BillItemKind.leg,
+            ),
+            BillItemModel(
+              id: 'leg-1',
+              sessionId: 'ride-chg',
+              position: 1,
+              name: 'Toll Plaza → Airport',
+              pricePaise: 30000,
+              itemKind: BillItemKind.leg,
+            ),
+          ],
+          rideDetails: RideDetailsModel(
+            vehicleType: RideVehicleType.selfDrive,
+            distanceMode: RideDistanceMode.manual,
+            baseFarePaise: 20000,
+            fuelPaise: 30000,
+            tollsPaise: 8000,
+            otherChargesPaise: 4000,
+            stops: [
+              RideStopModel(stopOrder: 0, label: 'Home'),
+              RideStopModel(
+                stopOrder: 1,
+                label: 'Toll Plaza',
+                distanceFromPrevMeters: 4000,
+                distanceSource: RideDistanceSource.manual,
+              ),
+              RideStopModel(
+                stopOrder: 2,
+                label: 'Airport',
+                distanceFromPrevMeters: 6000,
+                distanceSource: RideDistanceSource.manual,
+              ),
+            ],
+          ),
+        );
+
+        final notifier = _PresetRoomNotifier(
+          'ride-chg',
+          const SessionRoomState(
+            session: session,
+            currentParticipantId: 'p-guest',
+            participants: [
+              ParticipantModel(
+                id: 'p-host',
+                sessionId: 'ride-chg',
+                userId: 'u-host',
+                role: ParticipantRole.host,
+                displayName: 'Host',
+              ),
+              ParticipantModel(
+                id: 'p-guest',
+                sessionId: 'ride-chg',
+                userId: 'u-guest',
+                role: ParticipantRole.participant,
+                displayName: 'Guest',
+              ),
+            ],
+            claims: [
+              ClaimModel(
+                id: 'c-g0',
+                sessionId: 'ride-chg',
+                itemId: 'leg-0',
+                participantId: 'p-guest',
+                source: ClaimSource.self,
+              ),
+              ClaimModel(
+                id: 'c-g1',
+                sessionId: 'ride-chg',
+                itemId: 'leg-1',
+                participantId: 'p-guest',
+                source: ClaimSource.self,
+              ),
+            ],
+          ),
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sessionRoomProvider('ride-chg').overrideWith(() => notifier),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const TravelRideParticipantScreen(sessionId: 'ride-chg'),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(find.text(AppStrings.rideChargesTitle), findsOneWidget);
+        expect(find.text(AppStrings.rideRentalLabel), findsOneWidget);
+        expect(find.text(AppStrings.rideFuelLabel), findsOneWidget);
+        expect(find.text(AppStrings.rideTollsLabel), findsOneWidget);
+        expect(find.text(AppStrings.rideOtherChargesLabel), findsOneWidget);
+        expect(find.text(AppStrings.rideTaxLabel), findsOneWidget);
+        expect(find.text('Discount'), findsOneWidget);
+        expect(find.text('Ride Total'), findsOneWidget);
+        expect(find.text('₹595.00'), findsWidgets);
+        expect(
+          find.text('Your other charges (${AppStrings.estimatedTag})'),
+          findsOneWidget,
+        );
+        expect(find.text('+₹95.00'), findsOneWidget);
+        expect(find.text('−₹50.00'), findsOneWidget);
       },
     );
   });

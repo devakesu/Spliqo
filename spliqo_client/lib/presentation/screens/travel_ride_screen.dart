@@ -85,6 +85,8 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
   List<ParticipantModel> _participants = const <ParticipantModel>[];
   Map<String, DraftRiderSegment> _segments = <String, DraftRiderSegment>{};
   final Set<String> _dirtyRiderIds = <String>{};
+  final Set<String> _explicitlyLockedRiderIds = <String>{};
+  bool _userEditedTitle = false;
 
   Timer? _liveSyncDebounce;
   Timer? _realtimeDebounce;
@@ -98,6 +100,8 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
   int _latestAppliedClaimsSeq = 0;
   bool _claimsFetchInFlight = false;
   bool _claimsResyncNeeded = false;
+  int _routeFetchSeq = 0;
+  String? _titleError;
 
   SupabaseClient? _supabaseClient;
   RealtimeChannel? _realtimeChannel;
@@ -188,6 +192,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     _sessionId = session.id;
     _sessionStatus = session.status;
     _titleController.text = session.title;
+    _userEditedTitle = true;
     _serverLegItems =
         session.items.where((i) => i.itemKind == BillItemKind.leg).toList()
           ..sort((a, b) => a.position.compareTo(b.position));
@@ -256,21 +261,54 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
 
   String get _effectiveTitle {
     final typed = _titleController.text.trim();
-    if (typed.isNotEmpty) {
-      return typed.length > 80 ? typed.substring(0, 80) : typed;
+    return typed.length > 80 ? typed.substring(0, 80) : typed;
+  }
+
+  bool get _hasValidTitle => _effectiveTitle.isNotEmpty;
+
+  bool _validateTripName({bool showToast = false}) {
+    if (_hasValidTitle) {
+      if (_titleError != null) {
+        setState(() => _titleError = null);
+      }
+      return true;
+    }
+    setState(() => _titleError = 'Enter a ride name.');
+    if (showToast) {
+      SpliqoToast.info(context, 'Enter a ride name first.');
+    }
+    return false;
+  }
+
+  void _maybeAutoFillTripName() {
+    if (_userEditedTitle) {
+      return;
     }
     final first = _stops.isNotEmpty ? _stops.first.label.trim() : '';
     final last = _stops.length >= 2 ? _stops.last.label.trim() : '';
-    if (first.isNotEmpty && last.isNotEmpty) {
-      return RideSegmentCalculator.formatLegName(first, last);
+    if (first.isEmpty || last.isEmpty) {
+      return;
     }
-    return '${_vehicleType.displayLabel} Ride';
+    var autoTitle = '$first → $last';
+    if (autoTitle.length > 80) {
+      autoTitle = autoTitle.substring(0, 80);
+    }
+    if (_titleController.text != autoTitle) {
+      _titleController.value = TextEditingValue(
+        text: autoTitle,
+        selection: TextSelection.collapsed(offset: autoTitle.length),
+      );
+      _titleError = null;
+    }
   }
 
   bool get _hasValidStopLabels =>
       _stops.length >= 2 && _stops.every((s) => s.label.trim().isNotEmpty);
 
-  RideDraftCalculation? _tryCalculate() {
+  RideDraftCalculation? _tryCalculate({bool requireTitle = false}) {
+    if (requireTitle && !_hasValidTitle) {
+      return null;
+    }
     if (!_hasValidStopLabels) {
       return null;
     }
@@ -325,7 +363,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     if (_wasDeleted || _isDeleting) {
       return;
     }
-    final calc = _tryCalculate();
+    final calc = _tryCalculate(requireTitle: true);
     if (calc == null) {
       return;
     }
@@ -387,7 +425,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
   }
 
   Future<void> _syncOnce() async {
-    final calc = _tryCalculate();
+    final calc = _tryCalculate(requireTitle: true);
     if (calc == null) {
       return;
     }
@@ -523,12 +561,17 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
       });
     }
 
+    final lockedCopy = dirtyCopy
+        .where(_explicitlyLockedRiderIds.contains)
+        .toList();
     await repo.updateTicketAssignments(
       sessionId: _sessionId!,
       assignments: assignments,
       syncSharedFees: false,
+      lockedParticipantIds: lockedCopy,
     );
     _dirtyRiderIds.removeAll(dirtyCopy);
+    _explicitlyLockedRiderIds.removeAll(lockedCopy);
   }
 
   void _subscribeRealtime(String sessionId) {
@@ -547,49 +590,53 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
       value: sessionId,
     );
 
-    _realtimeChannel = client
-        .channel('ride_host_$sessionId')
-        .onPostgresChanges(
-          event: PostgresChangeEvent.insert,
-          schema: 'public',
-          table: 'session_participants',
-          filter: sessionFilter,
-          callback: (_) => _onRealtimeHint(),
-        )
-        .onPostgresChanges(
-          event: PostgresChangeEvent.update,
-          schema: 'public',
-          table: 'session_participants',
-          filter: sessionFilter,
-          callback: (_) => _onRealtimeHint(),
-        )
-        .onPostgresChanges(
-          event: PostgresChangeEvent.delete,
-          schema: 'public',
-          table: 'session_participants',
-          callback: (_) => _onRealtimeHint(),
-        )
-        .onPostgresChanges(
-          event: PostgresChangeEvent.insert,
-          schema: 'public',
-          table: 'item_claims',
-          filter: sessionFilter,
-          callback: (_) => _onRealtimeHint(),
-        )
-        .onPostgresChanges(
-          event: PostgresChangeEvent.update,
-          schema: 'public',
-          table: 'item_claims',
-          filter: sessionFilter,
-          callback: (_) => _onRealtimeHint(),
-        )
-        .onPostgresChanges(
-          event: PostgresChangeEvent.delete,
-          schema: 'public',
-          table: 'item_claims',
-          callback: (_) => _onRealtimeHint(),
-        )
-        .subscribe();
+    try {
+      _realtimeChannel = client
+          .channel('ride_host_$sessionId')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.insert,
+            schema: 'public',
+            table: 'session_participants',
+            filter: sessionFilter,
+            callback: (_) => _onRealtimeHint(),
+          )
+          .onPostgresChanges(
+            event: PostgresChangeEvent.update,
+            schema: 'public',
+            table: 'session_participants',
+            filter: sessionFilter,
+            callback: (_) => _onRealtimeHint(),
+          )
+          .onPostgresChanges(
+            event: PostgresChangeEvent.delete,
+            schema: 'public',
+            table: 'session_participants',
+            callback: (_) => _onRealtimeHint(),
+          )
+          .onPostgresChanges(
+            event: PostgresChangeEvent.insert,
+            schema: 'public',
+            table: 'item_claims',
+            filter: sessionFilter,
+            callback: (_) => _onRealtimeHint(),
+          )
+          .onPostgresChanges(
+            event: PostgresChangeEvent.update,
+            schema: 'public',
+            table: 'item_claims',
+            filter: sessionFilter,
+            callback: (_) => _onRealtimeHint(),
+          )
+          .onPostgresChanges(
+            event: PostgresChangeEvent.delete,
+            schema: 'public',
+            table: 'item_claims',
+            callback: (_) => _onRealtimeHint(),
+          )
+          .subscribe();
+    } on Object {
+      // Realtime unavailable or mocked in tests.
+    }
   }
 
   void _onRealtimeHint() {
@@ -677,9 +724,10 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
   }
 
   Future<void> _fetchOsrmDistances() async {
-    if (_stops.length < 3 || !_stops.every((s) => s.hasCoordinates)) {
+    if (_stops.length < 2 || !_stops.every((s) => s.hasCoordinates)) {
       return;
     }
+    final seq = ++_routeFetchSeq;
     setState(() {
       _isFetchingRoute = true;
       _routeDegraded = false;
@@ -692,7 +740,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     final res = await ref
         .read(sessionRepositoryProvider)
         .fetchRouteDistances(coords);
-    if (!mounted) {
+    if (!mounted || seq != _routeFetchSeq) {
       return;
     }
     if (res.degraded ||
@@ -708,7 +756,12 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     setState(() {
       _isFetchingRoute = false;
       _routeDegraded = false;
-      final updated = <DraftRideStop>[_stops.first];
+      final updated = <DraftRideStop>[
+        _stops.first.copyWith(
+          distanceFromPrevMeters: null,
+          distanceSource: null,
+        ),
+      ];
       for (var i = 1; i < _stops.length; i++) {
         updated.add(
           _stops[i].copyWith(
@@ -722,19 +775,52 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     _scheduleLiveSync();
   }
 
+  void _clearAutoRouteDistancesOnIndices(
+    List<DraftRideStop> list,
+    Iterable<int> indices,
+  ) {
+    if (_distanceMode != RideDistanceMode.autoRoute) {
+      return;
+    }
+    for (final idx in indices) {
+      if (idx >= 0 && idx < list.length) {
+        list[idx] = list[idx].copyWith(
+          distanceFromPrevMeters: null,
+          distanceSource: null,
+        );
+      }
+    }
+  }
+
+  void _triggerAutoRouteOrSync() {
+    if (_distanceMode == RideDistanceMode.autoRoute &&
+        _stops.length >= 2 &&
+        _stops.every((s) => s.hasCoordinates)) {
+      unawaited(_fetchOsrmDistances());
+    } else {
+      // Invalidate any in-flight route response targeting an outdated stop list.
+      _routeFetchSeq++;
+      setState(() {
+        _isFetchingRoute = false;
+        _routeDegraded = false;
+      });
+      _scheduleLiveSync();
+    }
+  }
+
   void _handleStopLabelChanged(int index, String label) {
     setState(() {
-      _stops = [
-        for (var i = 0; i < _stops.length; i++)
-          i == index
-              ? _stops[i].copyWith(
-                  label: label,
-                  latitudeE6: null,
-                  longitudeE6: null,
-                )
-              : _stops[i],
-      ];
+      final copy = List<DraftRideStop>.from(_stops);
+      copy[index] = copy[index].copyWith(
+        label: label,
+        latitudeE6: null,
+        longitudeE6: null,
+      );
+      _clearAutoRouteDistancesOnIndices(copy, [index, index + 1]);
+      _stops = copy;
+      _maybeAutoFillTripName();
     });
+    _routeFetchSeq++;
     _scheduleLiveSync();
   }
 
@@ -743,24 +829,17 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     PlaceSuggestionModel suggestion,
   ) {
     setState(() {
-      _stops = [
-        for (var i = 0; i < _stops.length; i++)
-          i == index
-              ? _stops[i].copyWith(
-                  label: suggestion.label,
-                  latitudeE6: suggestion.latitudeE6,
-                  longitudeE6: suggestion.longitudeE6,
-                )
-              : _stops[i],
-      ];
+      final copy = List<DraftRideStop>.from(_stops);
+      copy[index] = copy[index].copyWith(
+        label: suggestion.label,
+        latitudeE6: suggestion.latitudeE6,
+        longitudeE6: suggestion.longitudeE6,
+      );
+      _clearAutoRouteDistancesOnIndices(copy, [index, index + 1]);
+      _stops = copy;
+      _maybeAutoFillTripName();
     });
-    if (_distanceMode == RideDistanceMode.autoRoute &&
-        _stops.length >= 3 &&
-        _stops.every((s) => s.hasCoordinates)) {
-      unawaited(_fetchOsrmDistances());
-    } else {
-      _scheduleLiveSync();
-    }
+    _triggerAutoRouteOrSync();
   }
 
   void _handleAddStop() {
@@ -770,12 +849,17 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     unawaited(HapticFeedbackService.selection());
     setState(() {
       final insertAt = _stops.length - 1;
-      _stops = [
+      final copy = <DraftRideStop>[
         ..._stops.sublist(0, insertAt),
         DraftRideStop(localId: _uuid.v4(), label: ''),
         _stops.last,
       ];
+      _clearAutoRouteDistancesOnIndices(copy, [insertAt, insertAt + 1]);
+      _stops = copy;
+      _isFetchingRoute = false;
+      _routeDegraded = false;
     });
+    _routeFetchSeq++;
     _scheduleLiveSync();
   }
 
@@ -789,6 +873,12 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
         distanceFromPrevMeters: null,
         distanceSource: null,
       );
+      if (index > 0 && index < copy.length) {
+        copy[index] = copy[index].copyWith(
+          distanceFromPrevMeters: null,
+          distanceSource: null,
+        );
+      }
       _stops = copy;
       final maxIdx = _stops.length - 1;
       _segments = {
@@ -801,13 +891,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
                 ),
       };
     });
-    if (_distanceMode == RideDistanceMode.autoRoute &&
-        _stops.length >= 3 &&
-        _stops.every((s) => s.hasCoordinates)) {
-      unawaited(_fetchOsrmDistances());
-    } else {
-      _scheduleLiveSync();
-    }
+    _triggerAutoRouteOrSync();
   }
 
   void _handleMoveStop(int from, int to) {
@@ -822,15 +906,12 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
         distanceFromPrevMeters: null,
         distanceSource: null,
       );
+      _clearAutoRouteDistancesOnIndices(copy, [
+        for (var i = 1; i < copy.length; i++) i,
+      ]);
       _stops = copy;
     });
-    if (_distanceMode == RideDistanceMode.autoRoute &&
-        _stops.length >= 3 &&
-        _stops.every((s) => s.hasCoordinates)) {
-      unawaited(_fetchOsrmDistances());
-    } else {
-      _scheduleLiveSync();
-    }
+    _triggerAutoRouteOrSync();
   }
 
   void _handleDistanceModeChanged(RideDistanceMode mode) {
@@ -838,14 +919,15 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     setState(() {
       _distanceMode = mode;
       _routeDegraded = false;
+      if (mode == RideDistanceMode.autoRoute &&
+          !_stops.every((s) => s.hasCoordinates)) {
+        _stops = [
+          for (final s in _stops)
+            s.copyWith(distanceFromPrevMeters: null, distanceSource: null),
+        ];
+      }
     });
-    if (mode == RideDistanceMode.autoRoute &&
-        _stops.length >= 3 &&
-        _stops.every((s) => s.hasCoordinates)) {
-      unawaited(_fetchOsrmDistances());
-    } else {
-      _scheduleLiveSync();
-    }
+    _triggerAutoRouteOrSync();
   }
 
   void _handleLegDistanceChanged(int legIndex, int meters) {
@@ -865,9 +947,15 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     _scheduleLiveSync();
   }
 
-  Future<void> _ensureServerSessionReady({bool activate = false}) async {
+  Future<void> _ensureServerSessionReady({
+    bool activate = false,
+    String? busyLabel,
+  }) async {
+    if (_isBusy || _isDeleting || !_validateTripName(showToast: true)) {
+      return;
+    }
     if (_sessionId == null) {
-      final calc = _tryCalculate();
+      final calc = _tryCalculate(requireTitle: true);
       if (calc == null) {
         SpliqoToast.info(
           context,
@@ -875,37 +963,43 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
         );
         return;
       }
-      setState(() {
-        _isBusy = true;
-        _busyMessage = 'Saving ride…';
-      });
-      try {
-        await _syncOnce();
-      } on Failure catch (f) {
-        if (mounted) {
-          SpliqoToast.error(context, f.message);
-        }
-        return;
-      } finally {
-        if (mounted) {
-          setState(() {
-            _isBusy = false;
-            _busyMessage = null;
-          });
-        }
-      }
-    } else {
-      await _waitForLiveSync();
     }
 
-    if (activate &&
-        _sessionId != null &&
-        _sessionStatus == SessionStatus.draft) {
-      setState(() {
-        _isBusy = true;
-        _busyMessage = 'Starting ride split…';
-      });
-      try {
+    final needsSync =
+        _sessionId == null ||
+        _liveSyncInFlight ||
+        _liveSyncPending ||
+        _lastSyncedDraftFingerprint != _currentDraftFingerprint() ||
+        _dirtyRiderIds.isNotEmpty;
+    final needsActivate =
+        activate &&
+        (_sessionId == null || _sessionStatus == SessionStatus.draft);
+    if (!needsSync && !needsActivate) {
+      return;
+    }
+
+    setState(() {
+      _isBusy = true;
+      _busyMessage =
+          busyLabel ?? (_sessionId == null ? 'Saving ride…' : 'Syncing ride…');
+    });
+    try {
+      if (_sessionId == null) {
+        await _syncOnce();
+      } else {
+        await _waitForLiveSync();
+        if (_lastSyncedDraftFingerprint != _currentDraftFingerprint() ||
+            _dirtyRiderIds.isNotEmpty) {
+          await _syncOnce();
+        }
+      }
+
+      if (activate &&
+          _sessionId != null &&
+          _sessionStatus == SessionStatus.draft) {
+        if (mounted && busyLabel == null) {
+          setState(() => _busyMessage = 'Starting ride split…');
+        }
         final activated = await ref
             .read(sessionRepositoryProvider)
             .activateSession(_sessionId!);
@@ -914,23 +1008,34 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
           ..invalidate(hostDraftSessionsProvider)
           ..invalidate(activeSessionsProvider);
         unawaited(_prewarmInvite());
-      } on Failure catch (f) {
-        if (mounted) {
-          SpliqoToast.error(context, f.message);
-        }
-      } finally {
-        if (mounted) {
-          setState(() {
-            _isBusy = false;
-            _busyMessage = null;
-          });
-        }
+      }
+    } on Failure catch (f) {
+      if (mounted) {
+        SpliqoToast.error(context, f.message);
+      }
+    } on Object catch (e) {
+      if (mounted) {
+        SpliqoToast.error(context, 'Could not sync ride: $e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isBusy = false;
+          _busyMessage = null;
+        });
       }
     }
   }
 
   Future<void> _handleOpenQrInvite() async {
-    await _ensureServerSessionReady(activate: true);
+    if (_isBusy || _isDeleting) {
+      return;
+    }
+    unawaited(HapticFeedbackService.selection());
+    await _ensureServerSessionReady(
+      activate: true,
+      busyLabel: 'Preparing QR invite…',
+    );
     if (!mounted ||
         _sessionId == null ||
         _sessionStatus != SessionStatus.active) {
@@ -941,10 +1046,13 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
       sessionId: _sessionId!,
       sessionTitle: _effectiveTitle,
       isTravel: true,
+      isRide: true,
       initialInvite: _cachedInvite,
       onInviteCreated: (invite) => _cachedInvite = invite,
     );
-    await _refreshParticipantsAndClaims();
+    if (mounted) {
+      unawaited(_refreshParticipantsAndClaims());
+    }
   }
 
   Future<void> _handleAddContacts() async {
@@ -995,7 +1103,11 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
               boardStopIndex: 0,
               dropStopIndex: (_stops.length - 1).clamp(1, maxRideStops),
             );
-            _dirtyRiderIds.add(p.id);
+            // Linked Spliqo users receive default editable Full Ride ('self')
+            // claims on the backend; only push placeholders as host-assigned.
+            if (p.isPlaceholder) {
+              _dirtyRiderIds.add(p.id);
+            }
           } else {
             skipped++;
           }
@@ -1058,15 +1170,52 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     if (_sessionId == null || p.role == ParticipantRole.host) {
       return;
     }
+    final colors = AppSemanticColors.of(context);
+    final confirmed = await showSpliqoDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => SpliqoDialog(
+        title: AppStrings.removeParticipantTitle,
+        icon: Icons.person_remove_outlined,
+        iconColor: colors.errorFg,
+        iconBgColor: colors.errorSoftBg,
+        iconBorderColor: colors.errorBorder,
+        content: Text(
+          'Remove ${p.displayName} from this ride? Their assigned route segments will be cleared.',
+          style: TextStyle(color: colors.textSecondary, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text(AppStrings.foodBillCancelCTA),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.errorRed,
+              foregroundColor: AppColors.white,
+            ),
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            child: const Text(AppStrings.removeParticipantConfirmCTA),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
     try {
       await ref
           .read(sessionRepositoryProvider)
           .removeParticipant(sessionId: _sessionId!, participantId: p.id);
+      if (!mounted) {
+        return;
+      }
       setState(() {
         _participants = _participants.where((r) => r.id != p.id).toList();
         _segments.remove(p.id);
         _dirtyRiderIds.remove(p.id);
+        _explicitlyLockedRiderIds.remove(p.id);
       });
+      SpliqoToast.info(context, AppStrings.participantRemovedSnackbar);
     } on Failure catch (f) {
       if (mounted) {
         SpliqoToast.error(context, f.message);
@@ -1133,7 +1282,10 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
   }
 
   Future<void> _handleReviewAndFinalize() async {
-    final calc = _tryCalculate();
+    if (!_validateTripName(showToast: true)) {
+      return;
+    }
+    final calc = _tryCalculate(requireTitle: true);
     if (calc == null || _participants.length < 2) {
       SpliqoToast.info(
         context,
@@ -1222,6 +1374,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     }
 
     final canReview =
+        _hasValidTitle &&
         calc != null &&
         _participants.length >= 2 &&
         coveredLegs == legCount &&
@@ -1265,12 +1418,19 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
                         _buildVehicleSelector(colors),
                         const SizedBox(height: AppSpacing.md),
                         TextField(
+                          key: const ValueKey('ride_title_input'),
                           controller: _titleController,
                           textInputAction: TextInputAction.next,
-                          onChanged: (_) => _scheduleLiveSync(),
+                          onChanged: (v) {
+                            _userEditedTitle = true;
+                            if (_titleError != null && v.trim().isNotEmpty) {
+                              setState(() => _titleError = null);
+                            }
+                            _scheduleLiveSync();
+                          },
                           decoration: InputDecoration(
-                            labelText: 'Trip Name (optional)',
-                            hintText: 'Auto-filled from pickup → destination',
+                            labelText: 'Ride Name',
+                            errorText: _titleError,
                             prefixIcon: const Icon(Icons.edit_note_rounded),
                             border: OutlineInputBorder(
                               borderRadius: AppRadius.roundedMd,
@@ -1416,6 +1576,10 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
                   label: isSelfDrive
                       ? AppStrings.rideRentalLabel
                       : AppStrings.rideBaseFareLabel,
+                  icon: isSelfDrive
+                      ? Icons.directions_car_outlined
+                      : Icons.payments_outlined,
+                  iconColor: colors.infoFg,
                   onChanged: () {
                     setState(() {});
                     _scheduleLiveSync();
@@ -1428,6 +1592,8 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
                   key: const ValueKey('ride_fuel_input'),
                   controller: _fuelController,
                   label: AppStrings.rideFuelLabel,
+                  icon: Icons.local_gas_station_rounded,
+                  iconColor: colors.secondaryFg,
                   onChanged: () {
                     setState(() {});
                     _scheduleLiveSync();
@@ -1444,6 +1610,8 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
                   key: const ValueKey('ride_tolls_input'),
                   controller: _tollsController,
                   label: AppStrings.rideTollsLabel,
+                  icon: Icons.toll_rounded,
+                  iconColor: colors.tealFg,
                   onChanged: () {
                     setState(() {});
                     _scheduleLiveSync();
@@ -1456,6 +1624,8 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
                   key: const ValueKey('ride_other_input'),
                   controller: _otherController,
                   label: AppStrings.rideOtherChargesLabel,
+                  icon: Icons.local_parking_rounded,
+                  iconColor: colors.primaryFg,
                   onChanged: () {
                     setState(() {});
                     _scheduleLiveSync();
@@ -1494,6 +1664,8 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
                   child: _MoneyField(
                     controller: _taxController,
                     label: AppStrings.rideTaxLabel,
+                    icon: Icons.percent_rounded,
+                    iconColor: colors.warningFg,
                     onChanged: () {
                       setState(() {});
                       _scheduleLiveSync();
@@ -1505,6 +1677,8 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
                   child: _MoneyField(
                     controller: _discountController,
                     label: AppStrings.rideDiscountLabel,
+                    icon: Icons.discount_outlined,
+                    iconColor: colors.successFg,
                     onChanged: () {
                       setState(() {});
                       _scheduleLiveSync();
@@ -1579,7 +1753,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
           ),
           const SizedBox(height: AppSpacing.sm),
           for (var i = 0; i < _participants.length; i++) ...[
-            if (i > 0) const SizedBox(height: AppSpacing.sm),
+            if (i > 0) const SizedBox(height: AppSpacing.xs + 2),
             RideRiderRow(
               participant: _participants[i],
               stops: _stops,
@@ -1592,20 +1766,6 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
                     dropStopIndex: (_stops.length - 1).clamp(1, maxRideStops),
                   ),
               estimatedSharePaise: estimates[_participants[i].id] ?? 0,
-              onToggleFullRide: (full) {
-                final pid = _participants[i].id;
-                setState(() {
-                  _segments[pid] = DraftRiderSegment(
-                    participantId: pid,
-                    isFullRide: full,
-                    boardStopIndex: 0,
-                    dropStopIndex: (_stops.length - 1).clamp(1, maxRideStops),
-                    hasAnyClaim: full,
-                  );
-                  _dirtyRiderIds.add(pid);
-                });
-                _scheduleLiveSync();
-              },
               onBoardDropChanged: (boardIdx, dropIdx) {
                 final pid = _participants[i].id;
                 final maxIdx = _stops.length - 1;
@@ -1619,6 +1779,9 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
                     hasAnyClaim: true,
                   );
                   _dirtyRiderIds.add(pid);
+                  if (_participants[i].role != ParticipantRole.host) {
+                    _explicitlyLockedRiderIds.add(pid);
+                  }
                 });
                 _scheduleLiveSync();
               },
@@ -1833,12 +1996,16 @@ class _MoneyField extends StatelessWidget {
   const new({
     required this.controller,
     required this.label,
+    required this.icon,
+    required this.iconColor,
     required this.onChanged,
     super.key,
   });
 
   final TextEditingController controller;
   final String label;
+  final IconData icon;
+  final Color iconColor;
   final VoidCallback onChanged;
 
   @override
@@ -1850,6 +2017,11 @@ class _MoneyField extends StatelessWidget {
       onChanged: (_) => onChanged(),
       decoration: InputDecoration(
         labelText: label,
+        prefixIcon: Icon(icon, size: 18, color: iconColor),
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: 38,
+          minHeight: 38,
+        ),
         prefixText: '₹',
         isDense: true,
         border: OutlineInputBorder(
@@ -1878,7 +2050,7 @@ class _RideStatusPill extends StatelessWidget {
         Icons.sync_rounded,
       ),
       _RideDraftStatus.saved => (
-        AppStrings.foodBillDraftSavedPill,
+        AppStrings.foodBillDraftBadge,
         colors.successBadgeBg,
         colors.successFg,
         Icons.check_circle_outline_rounded,

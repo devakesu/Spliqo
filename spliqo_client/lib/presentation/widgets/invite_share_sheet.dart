@@ -26,6 +26,7 @@ class InviteShareSheet extends ConsumerStatefulWidget {
     required this.sessionTitle,
     this.isInitialLaunch = false,
     this.isTravel = false,
+    this.isRide = false,
     this.initialInvite,
     this.onInviteCreated,
     super.key,
@@ -35,6 +36,7 @@ class InviteShareSheet extends ConsumerStatefulWidget {
   final String sessionTitle;
   final bool isInitialLaunch;
   final bool isTravel;
+  final bool isRide;
   final SessionInviteModel? initialInvite;
   final ValueChanged<SessionInviteModel>? onInviteCreated;
 
@@ -44,6 +46,7 @@ class InviteShareSheet extends ConsumerStatefulWidget {
     required String sessionTitle,
     bool isInitialLaunch = false,
     bool isTravel = false,
+    bool isRide = false,
     SessionInviteModel? initialInvite,
     ValueChanged<SessionInviteModel>? onInviteCreated,
   }) {
@@ -58,6 +61,7 @@ class InviteShareSheet extends ConsumerStatefulWidget {
         sessionTitle: sessionTitle,
         isInitialLaunch: isInitialLaunch,
         isTravel: isTravel,
+        isRide: isRide,
         initialInvite: initialInvite,
         onInviteCreated: onInviteCreated,
       ),
@@ -308,9 +312,11 @@ class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
             ),
             const SizedBox(height: AppSpacing.xs + 4),
             Text(
-              widget.isTravel
-                  ? 'Friends can scan this QR code with Spliqo to join the trip, pick their ticket, or wait while you assign.'
-                  : AppStrings.inviteSheetSubtitle,
+              widget.isRide
+                  ? 'Friends can scan this QR code with Spliqo to join the ride and pick where they boarded and dropped off.'
+                  : (widget.isTravel
+                        ? 'Friends can scan this QR code with Spliqo to join the trip, pick their ticket, or wait while you assign.'
+                        : AppStrings.inviteSheetSubtitle),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.textSecondary,
                 height: 1.35,
@@ -552,11 +558,13 @@ class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
                 size: 20,
               ),
               label: Text(
-                widget.isTravel
-                    ? 'Back to Trip'
-                    : (widget.isInitialLaunch
-                          ? AppStrings.inviteStartClaimingCTA
-                          : AppStrings.inviteBackToSplitCTA),
+                widget.isRide
+                    ? 'Back to Ride'
+                    : (widget.isTravel
+                          ? 'Back to Trip'
+                          : (widget.isInitialLaunch
+                                ? AppStrings.inviteStartClaimingCTA
+                                : AppStrings.inviteBackToSplitCTA)),
               ),
             ),
           ],

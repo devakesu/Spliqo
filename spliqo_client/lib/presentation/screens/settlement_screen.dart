@@ -154,6 +154,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
       return;
     }
     final isTravel = state.session?.category.isTravel ?? false;
+    final isRide = state.session?.category.isRide ?? false;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -191,9 +192,11 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                   isTravel: isTravel,
                 ),
                 formattedAmount: CurrencyFormatter.formatPaise(amountPaise),
-                subtitle: isTravel
-                    ? 'Enter exact amount in your UPI app for transit provider'
-                    : 'Enter exact amount in your UPI app at restaurant',
+                subtitle: isRide
+                    ? 'Enter exact amount in your UPI app for ride provider'
+                    : (isTravel
+                          ? 'Enter exact amount in your UPI app for transit provider'
+                          : 'Enter exact amount in your UPI app at restaurant'),
               ),
         );
       }
@@ -206,6 +209,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
         payeeName: state.hostDisplayName,
         onMarkPaid: _markPaid,
         isTravel: isTravel,
+        isRide: isRide,
       );
     } on Object catch (e) {
       if (mounted) {
@@ -377,14 +381,17 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     PayPreference? payPreference,
     bool isPendingConfirmation = false,
     bool isTravel = false,
+    bool isRide = false,
   }) async {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final subtitle = isPendingConfirmation
         ? (payPreference == PayPreference.payRestaurant
-              ? (isTravel
-                    ? 'Confirm they paid the transit provider directly.'
-                    : 'Confirm they paid the restaurant directly.')
+              ? (isRide
+                    ? 'Confirm they paid the ride provider directly.'
+                    : (isTravel
+                          ? 'Confirm they paid the transit provider directly.'
+                          : 'Confirm they paid the restaurant directly.'))
               : 'Confirm this amount arrived in your account.')
         : 'Confirm you received this via cash or offline transfer.';
     final confirmed = await _showActionDialog(
@@ -679,6 +686,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final isTravel = session.category.isTravel;
+    final isRide = session.category.isRide;
     final payoutState = ref.watch(payoutProfileProvider);
     final missingPayout =
         payoutState.profile != null &&
@@ -934,6 +942,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                   payPreference: settlement?.payPreference,
                   isPendingConfirmation: true,
                   isTravel: isTravel,
+                  isRide: isRide,
                 ),
                 onReject: () =>
                     _showRejectDialog(participant.id, participant.displayName),
@@ -942,6 +951,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                   participant.displayName,
                   settlement?.finalAmountPaise ?? 0,
                   isTravel: isTravel,
+                  isRide: isRide,
                 ),
               );
             },
@@ -965,6 +975,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final isTravel = session.category.isTravel;
+    final isRide = session.category.isRide;
     final currentParticipant = state.currentParticipant;
     final currentSettlement = state.currentSettlement;
     final myFinalAmountPaise = currentSettlement?.finalAmountPaise ?? 0;
@@ -1152,9 +1163,11 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                               const SizedBox(height: 3),
                               Text(
                                 payPref == PayPreference.payRestaurant
-                                    ? (isTravel
-                                          ? 'You marked that you paid the transit provider directly. Any pinned reminder clears automatically once ${state.hostDisplayName} confirms.'
-                                          : 'You marked that you paid the restaurant directly. Any pinned reminder clears automatically once ${state.hostDisplayName} confirms.')
+                                    ? (isRide
+                                          ? 'You marked that you paid the ride provider directly. Any pinned reminder clears automatically once ${state.hostDisplayName} confirms.'
+                                          : (isTravel
+                                                ? 'You marked that you paid the transit provider directly. Any pinned reminder clears automatically once ${state.hostDisplayName} confirms.'
+                                                : 'You marked that you paid the restaurant directly. Any pinned reminder clears automatically once ${state.hostDisplayName} confirms.'))
                                     : 'You marked that you paid ${state.hostDisplayName}. Any pinned reminder clears automatically once confirmed.',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: colors.textPrimary,
@@ -1241,9 +1254,11 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                       ),
                     ),
                     icon: Icon(
-                      isTravel
-                          ? Icons.directions_transit_rounded
-                          : Icons.restaurant_rounded,
+                      isRide
+                          ? Icons.local_taxi_rounded
+                          : (isTravel
+                                ? Icons.directions_transit_rounded
+                                : Icons.restaurant_rounded),
                       size: 20,
                     ),
                     label: Text(
@@ -1315,7 +1330,9 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
         // or payment statuses; Host is explicitly badged Paid Restaurant.
         _SectionTitle(
           icon: Icons.groups_rounded,
-          title: isTravel ? 'Trip Travellers' : 'Table Participants',
+          title: isRide
+              ? 'Ride Riders'
+              : (isTravel ? 'Trip Travellers' : 'Table Participants'),
           trailing: '${state.participants.length} people',
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -1329,6 +1346,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                 participant: participant,
                 isSelf: isSelf,
                 isTravel: isTravel,
+                isRide: isRide,
                 ownSettlement: isSelf ? currentSettlement : null,
                 onTap: () => unawaited(
                   ParticipantItemsSheet.show(
@@ -1773,6 +1791,7 @@ class _GuestParticipantRow extends StatelessWidget {
     required this.onTap,
     this.ownSettlement,
     this.isTravel = false,
+    this.isRide = false,
   });
 
   final ParticipantModel participant;
@@ -1780,6 +1799,7 @@ class _GuestParticipantRow extends StatelessWidget {
   final VoidCallback onTap;
   final SettlementModel? ownSettlement;
   final bool isTravel;
+  final bool isRide;
 
   @override
   Widget build(BuildContext context) {
@@ -1822,9 +1842,11 @@ class _GuestParticipantRow extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: isTravel
-          ? 'View tickets assigned to ${participant.displayName}'
-          : 'View items claimed by ${participant.displayName}',
+      label: isRide
+          ? 'View routes assigned to ${participant.displayName}'
+          : (isTravel
+                ? 'View tickets assigned to ${participant.displayName}'
+                : 'View items claimed by ${participant.displayName}'),
       child: Material(
         color: colors.surface,
         shape: RoundedRectangleBorder(

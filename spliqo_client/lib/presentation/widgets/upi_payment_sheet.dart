@@ -32,6 +32,7 @@ class UpiPaymentSheet extends ConsumerStatefulWidget {
     required this.onMarkPaid,
     this.intent,
     this.isTravel = false,
+    this.isRide = false,
     super.key,
   });
 
@@ -43,6 +44,7 @@ class UpiPaymentSheet extends ConsumerStatefulWidget {
   final PaymentIntentModel? intent;
   final Future<void> Function() onMarkPaid;
   final bool isTravel;
+  final bool isRide;
 
   static Future<bool?> show(
     BuildContext context, {
@@ -54,6 +56,7 @@ class UpiPaymentSheet extends ConsumerStatefulWidget {
     required Future<void> Function() onMarkPaid,
     PaymentIntentModel? intent,
     bool isTravel = false,
+    bool isRide = false,
   }) {
     return showModalBottomSheet<bool>(
       context: context,
@@ -68,6 +71,7 @@ class UpiPaymentSheet extends ConsumerStatefulWidget {
         intent: intent,
         onMarkPaid: onMarkPaid,
         isTravel: isTravel,
+        isRide: isRide,
       ),
     );
   }
@@ -163,9 +167,11 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
     await _postPinnedNotification(
       subtitle: _isPayToHost
           ? 'Amount copied — open your UPI app to pay ${widget.payeeName}'
-          : (widget.isTravel
-                ? 'Amount copied — enter exact amount for transit provider'
-                : 'Amount copied — enter exact amount in your UPI app at restaurant'),
+          : (widget.isRide
+                ? 'Amount copied — enter exact amount for ride provider'
+                : (widget.isTravel
+                      ? 'Amount copied — enter exact amount for transit provider'
+                      : 'Amount copied — enter exact amount in your UPI app at restaurant')),
     );
     _showToast(
       'Amount copied · pinned reminder active',
@@ -224,9 +230,11 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
       unawaited(
         Clipboard.setData(ClipboardData(text: _plainAmountForClipboard)),
       );
-      subtitle = widget.isTravel
-          ? 'Enter exact amount in ${app.name} for transit provider'
-          : 'Enter exact amount in ${app.name} at restaurant';
+      subtitle = widget.isRide
+          ? 'Enter exact amount in ${app.name} for ride provider'
+          : (widget.isTravel
+                ? 'Enter exact amount in ${app.name} for transit provider'
+                : 'Enter exact amount in ${app.name} at restaurant');
     }
 
     await _postPinnedNotification(subtitle: subtitle);
@@ -497,9 +505,11 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                         child: Icon(
                           _isPayToHost
                               ? Icons.account_balance_wallet_rounded
-                              : (widget.isTravel
-                                    ? Icons.directions_transit_rounded
-                                    : Icons.restaurant_rounded),
+                              : (widget.isRide
+                                    ? Icons.local_taxi_rounded
+                                    : (widget.isTravel
+                                          ? Icons.directions_transit_rounded
+                                          : Icons.restaurant_rounded)),
                           color: accentColor,
                           size: 20,
                         ),
@@ -523,9 +533,11 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                             Text(
                               _isPayToHost
                                   ? 'Copy UPI details & open any UPI app'
-                                  : (widget.isTravel
-                                        ? 'Pay exact share directly to the transit provider via UPI'
-                                        : 'Pay exact share at the counter via UPI'),
+                                  : (widget.isRide
+                                        ? 'Pay exact share directly to the ride provider via UPI'
+                                        : (widget.isTravel
+                                              ? 'Pay exact share directly to the transit provider via UPI'
+                                              : 'Pay exact share at the counter via UPI')),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colors.textSecondary,
                               ),

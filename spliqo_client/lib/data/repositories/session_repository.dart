@@ -115,10 +115,16 @@ class SessionRepository {
     required String sessionId,
     required List<Map<String, dynamic>> assignments,
     bool syncSharedFees = true,
+    List<String> lockedParticipantIds = const <String>[],
   }) async {
     return await _apiClient.put(
       '/sessions/$sessionId/assignments',
-      body: {'assignments': assignments, 'sync_shared_fees': syncSharedFees},
+      body: {
+        'assignments': assignments,
+        'sync_shared_fees': syncSharedFees,
+        if (lockedParticipantIds.isNotEmpty)
+          'locked_participant_ids': lockedParticipantIds,
+      },
     );
   }
 
