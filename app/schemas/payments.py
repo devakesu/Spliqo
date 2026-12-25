@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+import uuid
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -100,7 +101,7 @@ class ConfirmPaymentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     action: Literal["confirm_paid", "reject_unpaid"]
-    target_participant_id: str
+    target_participant_id: uuid.UUID
 
 
 class SettlementResponse(BaseModel):

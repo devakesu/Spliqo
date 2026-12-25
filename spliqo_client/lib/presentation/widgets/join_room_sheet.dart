@@ -3,20 +3,19 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/errors/failures.dart';
-import 'package:spliqo/core/router/route_paths.dart';
+import 'package:spliqo/core/router/session_destination.dart';
 import 'package:spliqo/core/storage/secure_storage_service.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
+import 'package:spliqo/core/utils/session_terminology.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/domain/models/session.dart';
-import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/state/auth_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
@@ -475,23 +474,13 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
         nav.pop<JoinRoomResult>((sessionId: sessionId, category: category));
         return;
       }
-      if (GoRouter.maybeOf(context) != null) {
-        unawaited(
-          context.push(
-            category == SessionCategory.travelRide
-                ? AppRoutes.travelRideSession(sessionId)
-                : (category == SessionCategory.travelTransit
-                      ? AppRoutes.travelSession(sessionId)
-                      : AppRoutes.room(sessionId)),
-          ),
-        );
-      } else {
-        await nav.push(
-          MaterialPageRoute<void>(
-            builder: (_) => ActiveRoomScreen(sessionId: sessionId),
-          ),
-        );
-      }
+      final target = sessionDestinationRoute(
+        sessionId: sessionId,
+        category: category,
+        status: SessionStatus.active,
+        isHost: false,
+      );
+      unawaited(pushSessionDestination(context, target));
     } on Failure catch (e) {
       if (!mounted) {
         return;
@@ -1108,13 +1097,8 @@ class _SessionPreviewCard extends StatelessWidget {
     final iconGradient = isJoined
         ? AppGradients.secondaryOcean
         : AppGradients.primaryAction;
-    final leadingIcon = isJoined
-        ? Icons.group_rounded
-        : (preview.sessionCategory == SessionCategory.travelRide
-              ? Icons.local_taxi_rounded
-              : (preview.sessionCategory == SessionCategory.travelTransit
-                    ? Icons.directions_transit_rounded
-                    : Icons.receipt_long_rounded));
+    final terms = SessionTerminology(preview.sessionCategory);
+    final leadingIcon = isJoined ? Icons.group_rounded : terms.categoryIcon;
 
     return Semantics(
       label:
@@ -1217,19 +1201,11 @@ class _SessionPreviewCard extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            preview.sessionCategory ==
-                                    SessionCategory.travelRide
-                                ? Icons.route_rounded
-                                : Icons.confirmation_number_rounded,
-                            size: 13,
-                            color: colors.infoFg,
-                          ),
+                          Icon(terms.itemIcon, size: 13, color: colors.infoFg),
                           const SizedBox(width: AppSpacing.xs),
                           Flexible(
                             child: Text(
-                              preview.sessionCategory ==
-                                      SessionCategory.travelRide
+                              terms.isRide
                                   ? (preview.slotItemPricePaise != null
                                         ? 'Route: ${preview.slotItemName!} · ${CurrencyFormatter.formatPaise(preview.slotItemPricePaise!)}'
                                         : 'Route: ${preview.slotItemName!}')

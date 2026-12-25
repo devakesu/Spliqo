@@ -11,6 +11,8 @@ import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
 import 'package:spliqo/presentation/widgets/invite_share_sheet.dart';
+import 'package:spliqo/presentation/widgets/spliqo_dialog.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_qr_code.dart';
 import 'package:spliqo/state/session_providers.dart';
 
@@ -610,7 +612,13 @@ void main() {
       await tester.pump();
 
       expect(find.text('Cancelling...'), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SpliqoDialog),
+          matching: find.byType(SpliqoProgressIndicator),
+        ),
+        findsOneWidget,
+      );
       final keepBtn = tester.widget<OutlinedButton>(
         find.widgetWithText(OutlinedButton, AppStrings.keepSplitCTA),
       );

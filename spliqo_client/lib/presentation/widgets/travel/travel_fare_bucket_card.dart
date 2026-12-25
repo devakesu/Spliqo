@@ -650,19 +650,22 @@ class _AssignBucketSheetState extends State<_AssignBucketSheet> {
                               padding: const EdgeInsets.symmetric(
                                 horizontal: AppSpacing.sm,
                               ),
-                              backgroundColor: colors.primaryFg,
+                              backgroundColor: colors.actionPrimaryBg,
                               foregroundColor: AppColors.white,
                               shape: const RoundedRectangleBorder(
                                 borderRadius: AppRadius.roundedMd,
                               ),
                             ),
                             icon: const Icon(Icons.link_rounded, size: 18),
-                            label: const Text(
-                              'Share Invite',
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
+                            label: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'Share Invite',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
                           ),
@@ -688,12 +691,15 @@ class _AssignBucketSheetState extends State<_AssignBucketSheet> {
                                 Icons.person_add_alt_1_rounded,
                                 size: 18,
                               ),
-                              label: const Text(
-                                'Add Contacts',
-                                maxLines: 1,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Add Contacts',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ),
@@ -705,7 +711,7 @@ class _AssignBucketSheetState extends State<_AssignBucketSheet> {
                       onPressed: () => Navigator.of(context).pop(),
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(48),
-                        backgroundColor: colors.primaryFg,
+                        backgroundColor: colors.actionPrimaryBg,
                         foregroundColor: AppColors.white,
                         shape: const RoundedRectangleBorder(
                           borderRadius: AppRadius.roundedMd,

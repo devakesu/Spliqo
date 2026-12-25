@@ -1,8 +1,9 @@
 """FastAPI router for payments, settlement, and UPI intents."""
 
+import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Header, Request, status
 
 from app.core.config import settings
 from app.core.infra.limiter import limiter
@@ -68,12 +69,13 @@ async def upsert_payout_profile(
     "/sessions/{session_id}/payment-intent", response_model=PaymentIntentResponse,
 )
 async def get_payment_intent(
-    session_id: str,
+    session_id: uuid.UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> PaymentIntentResponse:
     """Fetch host's decrypted payout UPI IDs & mobile number for a finalized session."""
     return await payments_service.get_payment_intent(
-        user_id=user_id, session_id=session_id,
+        user_id=user_id,
+        session_id=str(session_id),
     )
 
 
@@ -81,14 +83,14 @@ async def get_payment_intent(
     "/sessions/{session_id}/payment-preference", response_model=SettlementResponse,
 )
 async def update_payment_preference(
-    session_id: str,
+    session_id: uuid.UUID,
     data: UpdatePayPreferenceRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> SettlementResponse:
     """Participant sets their payment preference (pay_to_host, pay_restaurant, pay_later)."""
     return await payments_service.update_payment_preference(
         user_id=user_id,
-        session_id=session_id,
+        session_id=str(session_id),
         preference=data.preference,
     )
 
@@ -97,12 +99,15 @@ async def update_payment_preference(
     "/sessions/{session_id}/payment-pending", response_model=SettlementResponse,
 )
 async def mark_payment_pending(
-    session_id: str,
+    session_id: uuid.UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> SettlementResponse:
     """Participant marks 'I have paid' for host confirmation."""
     return await payments_service.mark_payment_pending(
-        user_id=user_id, session_id=session_id,
+        user_id=user_id,
+        session_id=str(session_id),
+        idempotency_key=idempotency_key,
     )
 
 
@@ -110,14 +115,16 @@ async def mark_payment_pending(
     "/sessions/{session_id}/payment-confirm", response_model=SettlementResponse,
 )
 async def confirm_payment(
-    session_id: str,
+    session_id: uuid.UUID,
     data: ConfirmPaymentRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> SettlementResponse:
     """Host confirms or rejects participant payment."""
     return await payments_service.confirm_payment(
         user_id=user_id,
-        session_id=session_id,
-        target_participant_id=data.target_participant_id,
+        session_id=str(session_id),
+        target_participant_id=str(data.target_participant_id),
         action=data.action,
+        idempotency_key=idempotency_key,
     )

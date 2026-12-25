@@ -15,16 +15,15 @@ from app.core.errors import (
 )
 from app.core.security.fle import compute_blind_index, get_envelope_encryptor
 from app.domain.allocation import calculate_split
-from app.domain.travel_ride import RideStopInput, calculate_ride_legs
 from app.integrations.gemini import ReceiptUploadPart, parse_receipt_documents
 from app.integrations.gemini_travel import (
-    ParsedTravelTicketData,
     TicketFingerprint,
     parse_travel_documents,
 )
 from app.repositories import (
     audit_repo,
     claims_repo,
+    idempotency_repo,
     invites_repo,
     sessions_repo,
     settlements_repo,
@@ -38,13 +37,10 @@ from app.schemas.sessions import (
     FinalizeSessionRequest,
     FinalizeSessionResponse,
     ParsedGroupItemResponse,
-    ParsedTravelPassengerResponse,
-    ParsedTravelTicketResponse,
     ParseReceiptResponse,
     ParseTravelTicketsResponse,
     PatchDraftSessionRequest,
     ResolveUnclaimedRequest,
-    RideDetailsRequest,
     RideDetailsResponse,
     RideStopResponse,
     SessionResponse,
@@ -53,6 +49,18 @@ from app.schemas.sessions import (
     UpdateDraftSessionRequest,
     UpdateTicketAssignmentsRequest,
     UpdateTicketAssignmentsResponse,
+)
+from app.services._sessions_parsing import (
+    map_parsed_travel_ticket as _map_parsed_travel_ticket,
+)
+from app.services._sessions_ride_validation import (
+    enforce_ride_patch_guard as _enforce_ride_patch_guard,
+)
+from app.services._sessions_ride_validation import (
+    validate_item_kinds_for_category as _validate_item_kinds_for_category,
+)
+from app.services._sessions_ride_validation import (
+    validate_travel_ride_payload as _validate_travel_ride_payload,
 )
 from app.services.payments_service import mask_upi_id
 from app.services.users_service import mask_phone_number
@@ -145,52 +153,6 @@ async def _load_ride_details_if_needed(
     return await sessions_repo.get_ride_details_with_stops(
         conn,
         str(session_row["id"]),
-    )
-
-
-def _normalize_ticket_metadata(ticket: ParsedTravelTicketData) -> dict[str, str]:
-    meta: dict[str, str] = {}
-    seen: set[str] = set()
-    for entry in ticket.bill_metadata:
-        lk = entry.key.lower()
-        if lk in seen or len(meta) >= 30:
-            continue
-        seen.add(lk)
-        meta[entry.key] = entry.value
-    return meta
-
-
-def _map_parsed_travel_ticket(
-    ticket: ParsedTravelTicketData,
-) -> ParsedTravelTicketResponse:
-    return ParsedTravelTicketResponse(
-        operator_name=ticket.operator_name,
-        transit_mode=ticket.transit_mode,
-        boarding=ticket.boarding,
-        destination=ticket.destination,
-        route_summary=ticket.route_summary,
-        ticket_type=ticket.ticket_type,
-        pnr_or_ref=ticket.pnr_or_ref,
-        journey_date=ticket.journey_date,
-        passengers=[
-            ParsedTravelPassengerResponse(
-                name=p.name,
-                fare_paise=p.fare_paise,
-                boarding=p.boarding or ticket.boarding,
-                destination=p.destination or ticket.destination,
-                seat_or_class=p.seat_or_class,
-                booking_status=p.booking_status,
-                ticket_ref=p.ticket_ref,
-            )
-            for p in ticket.passengers
-        ],
-        flat_fees_paise=ticket.flat_fees_paise,
-        pg_charges_paise=ticket.pg_charges_paise,
-        gst_paise=ticket.gst_paise,
-        discount_paise=ticket.discount_paise,
-        round_off_paise=ticket.round_off_paise,
-        total_paise=ticket.total_paise,
-        bill_metadata=_normalize_ticket_metadata(ticket),
     )
 
 
@@ -332,197 +294,17 @@ async def parse_and_create_draft(
     )
 
 
-def _validate_item_kinds_for_category(
-    category: str,
-    items: list[CreateDraftItemSchema],
-) -> None:
-    """Enforce strict separation between food, travel_transit, and travel_ride items."""
-    if category == "food":
-        if any(item.item_kind != "standard" for item in items):
-            raise SpliqoBaseError(
-                code="invalid_item_kind_for_category",
-                message="Food splits can only contain standard bill items.",
-                status_code=422,
-            )
-    elif category == "travel_transit":
-        if any(item.item_kind not in ("ticket", "shared_fee") for item in items):
-            raise SpliqoBaseError(
-                code="invalid_item_kind_for_category",
-                message="Travel splits can only contain ticket and shared_fee items.",
-                status_code=422,
-            )
-    elif category == "travel_ride" and any(item.item_kind != "leg" for item in items):
-        raise SpliqoBaseError(
-            code="invalid_item_kind_for_category",
-            message="Ride splits can only contain leg items.",
-            status_code=422,
-        )
-
-
-def _prepare_ride_details_for_persistence(
-    ride_details: RideDetailsRequest,
-) -> dict[str, Any]:
-    """Normalize stop distance_source values to match distance_mode constraints."""
-    stops_out: list[dict[str, Any]] = []
-    for stop in ride_details.stops:
-        if stop.stop_order == 0:
-            stops_out.append(
-                {
-                    "stop_order": 0,
-                    "label": stop.label,
-                    "latitude_e6": stop.latitude_e6,
-                    "longitude_e6": stop.longitude_e6,
-                    "distance_from_prev_meters": None,
-                    "distance_source": None,
-                },
-            )
-            continue
-        if ride_details.distance_mode == "equal_legs":
-            source = "equal"
-            dist = 1
-        else:
-            source = (
-                stop.distance_source
-                if stop.distance_source in ("osrm", "manual")
-                else (
-                    "osrm" if ride_details.distance_mode == "auto_route" else "manual"
-                )
-            )
-            dist = stop.distance_from_prev_meters
-        stops_out.append(
-            {
-                "stop_order": stop.stop_order,
-                "label": stop.label,
-                "latitude_e6": stop.latitude_e6,
-                "longitude_e6": stop.longitude_e6,
-                "distance_from_prev_meters": dist,
-                "distance_source": source,
-            },
-        )
-    return {
-        "vehicle_type": ride_details.vehicle_type,
-        "distance_mode": ride_details.distance_mode,
-        "base_fare_paise": ride_details.base_fare_paise,
-        "fuel_paise": ride_details.fuel_paise,
-        "tolls_paise": ride_details.tolls_paise,
-        "other_charges_paise": ride_details.other_charges_paise,
-        "stops": stops_out,
-    }
-
-
-def _reconcile_ride_legs(
-    *,
-    ride_details: RideDetailsRequest,
-    items: list[CreateDraftItemSchema],
-    subtotal_paise: int,
-    service_charge_paise: int,
-    tax_paise: int,
-    discount_paise: int,
-    round_off_paise: int,
-    total_paise: int,
-) -> dict[str, Any]:
-    """Recompute shared-segment leg prices and assert exact parity with incoming items."""
-    stop_inputs = [
-        RideStopInput(
-            stop_order=s.stop_order,
-            label=s.label,
-            distance_from_prev_meters=s.distance_from_prev_meters,
-            distance_source=s.distance_source,
-        )
-        for s in ride_details.stops
-    ]
-    try:
-        calc = calculate_ride_legs(
-            stops=stop_inputs,
-            distance_mode=ride_details.distance_mode,
-            base_fare_paise=ride_details.base_fare_paise,
-            fuel_paise=ride_details.fuel_paise,
-            tolls_paise=ride_details.tolls_paise,
-            other_charges_paise=ride_details.other_charges_paise,
-            tax_paise=tax_paise,
-            discount_paise=discount_paise,
-            round_off_paise=round_off_paise,
-        )
-    except ValueError as exc:
-        raise ReconciliationError(str(exc)) from exc
-
-    sorted_items = sorted(items, key=lambda it: it.position)
-    if (
-        calc.subtotal_paise != subtotal_paise
-        or calc.service_charge_paise != service_charge_paise
-        or calc.total_paise != total_paise
-        or len(sorted_items) != len(calc.legs)
-    ):
-        raise ReconciliationError("Ride leg totals do not reconcile with ride_details.")
-
-    for incoming_item, expected_leg in zip(sorted_items, calc.legs, strict=True):
-        if (
-            incoming_item.position != expected_leg.position
-            or incoming_item.price_paise != expected_leg.price_paise
-        ):
-            raise ReconciliationError(
-                "Ride leg prices do not match server Shared Segment calculation.",
-            )
-
-    return _prepare_ride_details_for_persistence(ride_details)
-
-
-def _validate_travel_ride_payload(
-    *,
-    category: str,
-    ride_details: RideDetailsRequest | None,
-    items: list[CreateDraftItemSchema] | None,
-    subtotal_paise: int,
-    service_charge_paise: int,
-    tax_paise: int,
-    discount_paise: int,
-    round_off_paise: int,
-    total_paise: int,
-    require_ride_details: bool,
-) -> dict[str, Any] | None:
-    """Authoritatively recompute and verify shared-segment leg prices on the server."""
-    if category != "travel_ride":
-        if ride_details is not None:
-            raise SpliqoBaseError(
-                code="ride_details_not_allowed",
-                message="ride_details is only allowed for travel_ride sessions.",
-                status_code=422,
-            )
-        return None
-
-    if ride_details is None:
-        if require_ride_details:
-            raise SpliqoBaseError(
-                code="missing_ride_details",
-                message="ride_details is required for travel_ride sessions.",
-                status_code=422,
-            )
-        return None
-
-    if items is None:
-        raise SpliqoBaseError(
-            code="missing_ride_legs",
-            message="items (legs) must be supplied alongside ride_details.",
-            status_code=422,
-        )
-
-    return _reconcile_ride_legs(
-        ride_details=ride_details,
-        items=items,
-        subtotal_paise=subtotal_paise,
-        service_charge_paise=service_charge_paise,
-        tax_paise=tax_paise,
-        discount_paise=discount_paise,
-        round_off_paise=round_off_paise,
-        total_paise=total_paise,
-    )
-
-
 async def create_draft(
     user_id: str,
     data: CreateDraftSessionRequest,
+    *,
+    idempotency_key: str | None = None,
 ) -> SessionResponse:
     """Create a new draft session and line items."""
+    key = idempotency_repo.validate_idempotency_key(idempotency_key)
+    endpoint = "POST:/v1/sessions/draft"
+    req_hash = idempotency_repo.compute_request_hash(data.model_dump(mode="json"))
+
     _validate_item_kinds_for_category(data.category, data.items)
 
     # Validate items sum to subtotal_paise
@@ -557,6 +339,17 @@ async def create_draft(
     )
 
     async with get_db_connection() as conn, conn.transaction():
+        if key is not None:
+            replay = await idempotency_repo.get_idempotency_record(
+                conn,
+                user_id,
+                key,
+                endpoint,
+            )
+            if replay is not None:
+                idempotency_repo.ensure_idempotency_hash_match(replay, req_hash)
+                return SessionResponse.model_validate(replay["response_body"])
+
         session_row, items = await sessions_repo.create_session_with_items(
             conn=conn,
             host_id=user_id,
@@ -590,7 +383,18 @@ async def create_draft(
             after_state=_redact_audit_session(session_row),
         )
 
-        return _build_session_response(session_row, items, ride_details=saved_ride)
+        response = _build_session_response(session_row, items, ride_details=saved_ride)
+        if key is not None:
+            await idempotency_repo.save_idempotency_record(
+                conn,
+                actor_id=user_id,
+                idempotency_key=key,
+                endpoint=endpoint,
+                request_hash=req_hash,
+                status_code=201,
+                response_body=response.model_dump(),
+            )
+        return response
 
 
 async def update_draft(
@@ -797,6 +601,8 @@ async def patch_draft(
                 f"Cannot edit session in '{session_row['status']}' state.",
             )
 
+        _enforce_ride_patch_guard(category, changed_fields, data.ride_details)
+
         if data.items is not None:
             _validate_item_kinds_for_category(category, data.items)
 
@@ -842,6 +648,9 @@ async def patch_draft(
                 else None
             ),
         )
+
+        if category == "travel_transit" and data.items is not None:
+            await sync_shared_fee_claims(conn, session_id)
 
         saved_ride: dict[str, Any] | None = None
         if ride_payload is not None:
@@ -912,6 +721,10 @@ async def activate_session(user_id: str, session_id: str) -> SessionResponse:
             session_id,
             "active",
         )
+
+        # C4: Seed default Full Ride 'self' claims for authenticated riders added in draft.
+        if str(updated_session.get("category") or "food") == "travel_ride":
+            await _seed_default_ride_self_claims(conn, session_id, items)
 
         await audit_repo.record_audit_event(
             conn=conn,
@@ -1020,21 +833,19 @@ async def reopen_session(user_id: str, session_id: str) -> SessionResponse:
                 "active",
             )
         elif session_row["status"] == "finalized":
-            # Section 3.3: only if no non-host settlement row has left 'unpaid'
-            active_settlements_count = await conn.fetchval(
-                """
-                SELECT count(*) FROM public.participant_settlements ps
-                JOIN public.session_participants sp ON sp.id = ps.participant_id
-                WHERE ps.session_id = $1
-                  AND sp.role <> 'host'
-                  AND ps.pay_status <> 'unpaid';
-                """,
-                session_id,
+            # Section 3.3: only if no non-host payable settlement row has left 'unpaid'
+            active_settlements_count = (
+                await settlements_repo.count_non_host_active_settlements(
+                    conn,
+                    session_id,
+                )
             )
-            if active_settlements_count and active_settlements_count > 0:
+            if active_settlements_count > 0:
                 raise ConflictError(
                     "Cannot reopen session with settlements in progress.",
                 )
+            await settlements_repo.delete_session_settlements(conn, session_id)
+            await settlements_repo.delete_session_payout_method(conn, session_id)
             updated_session = await sessions_repo.update_session_status(
                 conn,
                 session_id,
@@ -1108,6 +919,48 @@ async def _get_existing_final_amounts(
     return existing
 
 
+async def _seed_default_ride_self_claims(
+    conn: Any,
+    session_id: str,
+    items: list[dict[str, Any]],
+) -> None:
+    """Attach default Full Ride 'self' claims for draft-added Spliqo riders upon activation."""
+    leg_ids = [str(i["id"]) for i in items if str(i.get("item_kind")) == "leg"]
+    if not leg_ids:
+        return
+    participants = await sessions_repo.list_participants(conn, session_id)
+    claims_by_item = await claims_repo.get_claims_by_session(conn, session_id)
+    claimed_pids = {pid for pids in claims_by_item.values() for pid in pids}
+    claims_to_insert: list[tuple[str, str]] = []
+    for p in participants:
+        pid = str(p["id"])
+        if (
+            p.get("user_id") is None
+            or p.get("selection_completed_at") is not None
+            or pid in claimed_pids
+        ):
+            continue
+        for leg_id in leg_ids:
+            claims_to_insert.append((leg_id, pid))
+    if claims_to_insert:
+        await claims_repo.bulk_insert_claims(
+            conn,
+            session_id,
+            claims_to_insert,
+            source="self",
+        )
+
+
+async def sync_shared_fee_claims(
+    conn: Any,
+    session_id: str,
+) -> None:
+    """Recompute shared_fee claims across all current non-fee ticket holders."""
+    items = await sessions_repo.get_session_items(conn, session_id)
+    participants = await sessions_repo.list_participants(conn, session_id)
+    await _sync_shared_fee_claims(conn, session_id, items, participants)
+
+
 async def resolve_unclaimed_items(
     user_id: str,
     session_id: str,
@@ -1130,11 +983,25 @@ async def resolve_unclaimed_items(
         items = await sessions_repo.get_session_items(conn, session_id)
         claims = await claims_repo.get_claims_by_session(conn, session_id)
         participants = await sessions_repo.list_participants(conn, session_id)
+        valid_pids = {str(p["id"]) for p in participants}
+
+        target_pid_str = (
+            str(data.target_participant_id)
+            if data.target_participant_id is not None
+            else None
+        )
+        if data.action == "assign_to_participant" and (
+            target_pid_str is None or target_pid_str not in valid_pids
+        ):
+            raise NotFoundError("Target participant not found in this session.")
 
         all_unclaimed = [str(i["id"]) for i in items if not claims.get(str(i["id"]))]
-        target_item_ids = [
-            i for i in (data.item_ids or all_unclaimed) if i in all_unclaimed
-        ]
+        requested_ids = (
+            [str(i) for i in data.item_ids]
+            if data.item_ids is not None
+            else all_unclaimed
+        )
+        target_item_ids = [i for i in requested_ids if i in all_unclaimed]
 
         if not target_item_ids:
             return {"resolved_count": 0, "message": "No unclaimed items to resolve."}
@@ -1143,10 +1010,13 @@ async def resolve_unclaimed_items(
             action=data.action,
             target_item_ids=target_item_ids,
             participants=participants,
-            target_participant_id=data.target_participant_id,
+            target_participant_id=target_pid_str,
         )
 
         await claims_repo.bulk_insert_host_claims(conn, session_id, new_claims)
+
+        if str(session_row.get("category") or "food") == "travel_transit":
+            await _sync_shared_fee_claims(conn, session_id, items, participants)
 
         await audit_repo.record_audit_event(
             conn=conn,
@@ -1167,19 +1037,27 @@ async def resolve_unclaimed_items(
 def _validate_assignment_targets(
     data: UpdateTicketAssignmentsRequest,
     valid_item_ids: set[str],
+    shared_fee_item_ids: set[str],
     valid_participant_ids: set[str],
 ) -> None:
     """Validate that every assigned item and participant belongs to the session."""
     for entry in data.assignments:
-        if entry.item_id not in valid_item_ids:
+        item_id = str(entry.item_id)
+        if item_id in shared_fee_item_ids:
+            raise SpliqoBaseError(
+                code="invalid_item_kind",
+                message="Shared fee items are synced automatically and cannot be assigned manually.",
+                status_code=422,
+            )
+        if item_id not in valid_item_ids:
             raise NotFoundError("One or more items do not belong to this session.")
         for pid in entry.participant_ids:
-            if pid not in valid_participant_ids:
+            if str(pid) not in valid_participant_ids:
                 raise NotFoundError(
                     "One or more participants do not belong to this session.",
                 )
     for pid in data.locked_participant_ids:
-        if pid not in valid_participant_ids:
+        if str(pid) not in valid_participant_ids:
             raise NotFoundError(
                 "One or more participants do not belong to this session.",
             )
@@ -1227,6 +1105,13 @@ async def update_ticket_assignments(
             raise NotFoundError("Session not found.")
         if str(session_row["host_id"]) != user_id:
             raise ForbiddenError("Only the host can update ticket assignments.")
+        category = str(session_row.get("category") or "food")
+        if category not in ("travel_transit", "travel_ride"):
+            raise SpliqoBaseError(
+                code="invalid_category_operation",
+                message="Direct host assignments are only available for travel sessions.",
+                status_code=422,
+            )
         if session_row["status"] not in ("draft", "active", "reviewing"):
             raise ConflictError(
                 f"Cannot update assignments in '{session_row['status']}' state.",
@@ -1234,9 +1119,13 @@ async def update_ticket_assignments(
 
         items = await sessions_repo.get_session_items(conn, session_id)
         participants = await sessions_repo.list_participants(conn, session_id)
+        shared_fee_ids = {
+            str(i["id"]) for i in items if str(i.get("item_kind")) == "shared_fee"
+        }
         _validate_assignment_targets(
             data,
             valid_item_ids={str(i["id"]) for i in items},
+            shared_fee_item_ids=shared_fee_ids,
             valid_participant_ids={str(p["id"]) for p in participants},
         )
 
@@ -1244,18 +1133,18 @@ async def update_ticket_assignments(
             await claims_repo.replace_item_claims_host(
                 conn,
                 session_id,
-                entry.item_id,
-                entry.participant_ids,
+                str(entry.item_id),
+                [str(pid) for pid in entry.participant_ids],
             )
 
         if data.locked_participant_ids:
             await claims_repo.promote_participant_claims_to_host(
                 conn,
                 session_id,
-                data.locked_participant_ids,
+                [str(pid) for pid in data.locked_participant_ids],
             )
 
-        if data.sync_shared_fees:
+        if data.sync_shared_fees and category == "travel_transit":
             await _sync_shared_fee_claims(conn, session_id, items, participants)
 
         all_claims = await claims_repo.get_claims_by_session(conn, session_id)
@@ -1337,20 +1226,79 @@ async def _persist_session_payout_method(
     return mask_upi_id(value)
 
 
+async def _compute_and_store_final_settlements(
+    conn: Any,
+    session_id: str,
+    session_row: dict[str, Any],
+) -> dict[str, int]:
+    """Validate completion/claims, resync transit shared fees, and persist settlements."""
+    participants = await sessions_repo.list_participants(conn, session_id)
+    incomplete = [p for p in participants if p["selection_completed_at"] is None]
+    if incomplete:
+        raise ConflictError(
+            f"{len(incomplete)} participant(s) have not completed selection.",
+        )
+
+    session_items = await sessions_repo.get_session_items(conn, session_id)
+    if str(session_row.get("category") or "food") == "travel_transit":
+        await _sync_shared_fee_claims(conn, session_id, session_items, participants)
+
+    items_dict = {str(item["id"]): int(item["price_paise"]) for item in session_items}
+    claims_dict = await claims_repo.get_claims_by_session(conn, session_id)
+    unclaimed = [i for i in items_dict if not claims_dict.get(i)]
+    if unclaimed:
+        raise UnresolvedItemsError(unclaimed)
+
+    final_amounts = calculate_split(
+        items=items_dict,
+        claims=claims_dict,
+        participants=[str(p["id"]) for p in participants],
+        subtotal_paise=int(session_row["subtotal_paise"]),
+        total_paise=int(session_row["total_paise"]),
+    )
+    host_p = next(p for p in participants if p["role"] == "host")
+    auto_paid_ids = {
+        str(host_p["id"]),
+        *(pid for pid, amt in final_amounts.items() if amt == 0),
+    }
+    await settlements_repo.bulk_create_settlements(
+        conn,
+        session_id,
+        final_amounts,
+        auto_paid_participant_ids=auto_paid_ids,
+    )
+    return final_amounts
+
+
 async def finalize_session(
     user_id: str,
     session_id: str,
     data: FinalizeSessionRequest,
+    *,
+    idempotency_key: str | None = None,
 ) -> FinalizeSessionResponse:
     """Authoritative server finalization transaction (Sections 3.1, 8.7 & 11.2)."""
+    key = idempotency_repo.validate_idempotency_key(idempotency_key)
+    endpoint = f"POST:/v1/sessions/{session_id}/finalize"
+    req_hash = idempotency_repo.compute_request_hash(data.model_dump(mode="json"))
+
     async with get_db_connection() as conn, conn.transaction():
+        if key is not None:
+            replay = await idempotency_repo.get_idempotency_record(
+                conn,
+                user_id,
+                key,
+                endpoint,
+            )
+            if replay is not None:
+                idempotency_repo.ensure_idempotency_hash_match(replay, req_hash)
+                return FinalizeSessionResponse.model_validate(replay["response_body"])
+
         session_row = await sessions_repo.lock_session_for_update(conn, session_id)
         if not session_row:
             raise NotFoundError("Session not found.")
-
         if str(session_row["host_id"]) != user_id:
             raise ForbiddenError("Only the host can finalize the session.")
-
         if session_row["status"] == "finalized":
             existing = await _get_existing_final_amounts(conn, session_id)
             return FinalizeSessionResponse(
@@ -1358,61 +1306,23 @@ async def finalize_session(
                 status="finalized",
                 final_amounts=existing,
             )
-
         if session_row["status"] != "reviewing":
             raise ConflictError(
                 f"Session must be in 'reviewing' state to finalize (current: '{session_row['status']}').",
             )
 
-        # 2. Verify all participants completed
-        participants = await sessions_repo.list_participants(conn, session_id)
-        incomplete = [p for p in participants if p["selection_completed_at"] is None]
-        if incomplete:
-            raise ConflictError(
-                f"{len(incomplete)} participant(s) have not completed selection.",
-            )
-
-        # 3. Read items and claims
-        session_items = await sessions_repo.get_session_items(conn, session_id)
-        items_dict = {
-            str(item["id"]): int(item["price_paise"]) for item in session_items
-        }
-        claims_dict = await claims_repo.get_claims_by_session(conn, session_id)
-
-        # 4. Assert zero unclaimed items
-        unclaimed = [i for i in items_dict if not claims_dict.get(i)]
-        if unclaimed:
-            raise UnresolvedItemsError(unclaimed)
-
-        # 5. Execute authoritative pure allocation engine
-        participant_ids = [str(p["id"]) for p in participants]
-        final_amounts = calculate_split(
-            items=items_dict,
-            claims=claims_dict,
-            participants=participant_ids,
-            subtotal_paise=int(session_row["subtotal_paise"]),
-            total_paise=int(session_row["total_paise"]),
+        final_amounts = await _compute_and_store_final_settlements(
+            conn,
+            session_id,
+            session_row,
         )
-
-        # 6. Store final settlements
-        await settlements_repo.bulk_create_settlements(conn, session_id, final_amounts)
-
-        # 7. Host already paid restaurant -> host settlement set to 'paid' (Section 3.6)
-        host_p = next(p for p in participants if p["role"] == "host")
-        await settlements_repo.update_pay_status(conn, str(host_p["id"]), "paid")
-
-        # 8. Store host's single chosen payout method (and auto-save to profile if new)
         masked_payout = await _persist_session_payout_method(
             conn=conn,
             session_id=session_id,
             user_id=user_id,
             data=data,
         )
-
-        # 9. Advance status to 'finalized'
         await sessions_repo.update_session_status(conn, session_id, "finalized")
-
-        # 10. Record audit trail (masked payout identifier only)
         await audit_repo.record_audit_event(
             conn=conn,
             actor_id=user_id,
@@ -1425,12 +1335,22 @@ async def finalize_session(
                 "masked_payout_value": masked_payout,
             },
         )
-
-        return FinalizeSessionResponse(
+        response = FinalizeSessionResponse(
             session_id=session_id,
             status="finalized",
             final_amounts=final_amounts,
         )
+        if key is not None:
+            await idempotency_repo.save_idempotency_record(
+                conn,
+                actor_id=user_id,
+                idempotency_key=key,
+                endpoint=endpoint,
+                request_hash=req_hash,
+                status_code=200,
+                response_body=response.model_dump(),
+            )
+        return response
 
 
 async def cancel_session(

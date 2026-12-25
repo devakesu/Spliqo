@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
+import asyncpg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,15 +19,19 @@ from starlette.responses import Response
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.api.v1 import api_v1_router
+from app.api.v1.health import probe_router
 from app.core.config import settings
 from app.core.database import close_db_pool, init_db_pool
 from app.core.errors import (
     SpliqoBaseError,
+    format_error_response,
+    resolve_request_id,
     spliqo_exception_handler,
     validation_exception_handler,
 )
 from app.core.infra.correlation import CorrelationIdFilter, CorrelationIdMiddleware
 from app.core.infra.limiter import limiter
+from app.core.security.fle import FLEError
 from app.core.security.security import (
     RequestSizeLimitMiddleware,
     SecurityHeadersMiddleware,
@@ -93,6 +98,7 @@ app.add_middleware(
     allow_headers=[
         "Authorization",
         "Content-Type",
+        "Idempotency-Key",
         "X-Request-ID",
         "X-Correlation-ID",
     ],
@@ -104,32 +110,110 @@ app.add_middleware(SlowAPIMiddleware)
 
 
 def custom_rate_limit_handler(request: Request, exc: Exception) -> Response:
-    """Handle RateLimitExceeded exceptions by returning a 429 JSON response.
-
-    Args:
-        request: Incoming FastAPI HTTP request.
-        exc: The RateLimitExceeded exception instance.
-
-    Returns:
-        Response: 429 Too Many Requests JSON response.
-    """
-    _ = request
+    """Handle RateLimitExceeded exceptions with the standard error envelope."""
     detail_msg = "Rate limit exceeded. Please try again later."
     if isinstance(exc, RateLimitExceeded) and exc.detail:
         detail_msg = str(exc.detail)
 
     return JSONResponse(
         status_code=429,
-        content={"detail": detail_msg},
+        content=format_error_response(
+            code="rate_limit_exceeded",
+            message=detail_msg,
+            request_id=resolve_request_id(request),
+        ),
         headers={"Retry-After": "60"},
+    )
+
+
+_DB_TRIGGER_STATUS: dict[str, tuple[int, str, str]] = {
+    "P0001": (409, "selection_locked", "Selection is locked or session is not active."),
+    "P0002": (
+        409,
+        "cannot_reopen_settlement_in_progress",
+        "Cannot reopen session with settlements in progress.",
+    ),
+    "P0003": (409, "illegal_status_transition", "Invalid session status transition."),
+    "P0009": (403, "forbidden", "Shared fee items cannot be claimed directly."),
+    "P0010": (409, "category_immutable", "Session category cannot be changed."),
+    "P0011": (422, "invalid_item_kind", "Item kind is not allowed for this session."),
+    "P0012": (422, "invalid_category_operation", "Ride details are only valid for ride sessions."),
+    "P0013": (409, "invalid_settlement_state", "Settlement cannot be updated in the current session state."),
+}
+
+
+async def postgres_exception_handler(
+    request: Request,
+    exc: asyncpg.PostgresError,
+) -> JSONResponse:
+    """Map database trigger codes safely and never leak SQL details (Section 14)."""
+    sqlstate = str(getattr(exc, "sqlstate", "") or "")
+    mapped = _DB_TRIGGER_STATUS.get(sqlstate)
+    request_id = resolve_request_id(request)
+    if mapped is not None:
+        status_code, code, message = mapped
+        return JSONResponse(
+            status_code=status_code,
+            content=format_error_response(
+                code=code,
+                message=message,
+                request_id=request_id,
+            ),
+        )
+    logger.error("Unhandled database error sqlstate=%s request_id=%s", sqlstate, request_id)
+    return JSONResponse(
+        status_code=500,
+        content=format_error_response(
+            code="internal_error",
+            message="Request could not be processed.",
+            request_id=request_id,
+        ),
+    )
+
+
+async def fle_exception_handler(
+    request: Request,
+    exc: FLEError,
+) -> JSONResponse:
+    """Handle encryption/KMS errors with a generic envelope (no secret leakage)."""
+    request_id = resolve_request_id(request)
+    logger.error("Encryption service error type=%s request_id=%s", type(exc).__name__, request_id)
+    return JSONResponse(
+        status_code=503,
+        content=format_error_response(
+            code="service_unavailable",
+            message="Secure storage service is temporarily unavailable.",
+            request_id=request_id,
+        ),
+    )
+
+
+async def unhandled_exception_handler(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
+    """Catch-all safe error envelope (never leak tracebacks or internals)."""
+    request_id = resolve_request_id(request)
+    logger.exception("Unhandled error type=%s request_id=%s", type(exc).__name__, request_id)
+    return JSONResponse(
+        status_code=500,
+        content=format_error_response(
+            code="internal_error",
+            message="Request could not be processed.",
+            request_id=request_id,
+        ),
     )
 
 
 app.add_exception_handler(RateLimitExceeded, custom_rate_limit_handler)  # type: ignore[arg-type]
 app.add_exception_handler(SpliqoBaseError, spliqo_exception_handler)  # type: ignore[arg-type]
 app.add_exception_handler(RequestValidationError, validation_exception_handler)  # type: ignore[arg-type]
+app.add_exception_handler(asyncpg.PostgresError, postgres_exception_handler)  # type: ignore[arg-type]
+app.add_exception_handler(FLEError, fle_exception_handler)  # type: ignore[arg-type]
+app.add_exception_handler(Exception, unhandled_exception_handler)
 
-# Mount API Routers
+# Mount API Routers and root health probes (STANDARDS.md §17.3 & §20.3)
+app.include_router(probe_router)
 app.include_router(api_v1_router, prefix="/v1")
 app.include_router(api_v1_router, prefix="/api/v1")
 

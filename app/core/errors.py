@@ -10,6 +10,8 @@ from fastapi import Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.core.infra.correlation import get_request_id
+
 
 class SpliqoBaseError(Exception):
     """Base exception for all domain errors."""
@@ -127,11 +129,22 @@ def format_error_response(
     }
 
 
+def resolve_request_id(request: Request) -> str:
+    """Resolve the correlation ID bound to the request, falling back safely."""
+    state_id = getattr(request.state, "request_id", None)
+    if isinstance(state_id, str) and state_id:
+        return state_id
+    ctx_id = get_request_id()
+    if ctx_id:
+        return ctx_id
+    return request.headers.get("X-Request-ID", "unknown")
+
+
 async def spliqo_exception_handler(
     request: Request, exc: SpliqoBaseError,
 ) -> JSONResponse:
     """Handle domain exceptions."""
-    request_id = request.headers.get("X-Request-ID", "unknown")
+    request_id = resolve_request_id(request)
     content = format_error_response(
         code=exc.code,
         message=exc.message,
@@ -146,7 +159,7 @@ async def validation_exception_handler(
     exc: RequestValidationError,
 ) -> JSONResponse:
     """Handle Pydantic validation errors."""
-    request_id = request.headers.get("X-Request-ID", "unknown")
+    request_id = resolve_request_id(request)
     fields: list[dict[str, str]] = []
     for err in exc.errors():
         loc = ".".join(str(p) for p in err.get("loc", []))

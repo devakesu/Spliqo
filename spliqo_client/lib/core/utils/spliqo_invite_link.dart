@@ -1,3 +1,6 @@
+import 'package:spliqo/core/utils/session_terminology.dart';
+import 'package:spliqo/domain/models/session.dart';
+
 /// Strict allowlisted builder and parser for Spliqo invite deep links and codes.
 ///
 /// SECURITY: Deep links never perform a privileged action by themselves.
@@ -38,13 +41,15 @@ abstract final class SpliqoInviteLink {
     required String hostName,
     required String sessionTitle,
     required String inviteUrl,
+    SessionCategory category = SessionCategory.food,
   }) {
     final cleanHost = hostName.trim().isEmpty ? 'Host' : hostName.trim();
     final cleanTitle = sessionTitle.trim().isEmpty
         ? 'Split'
         : sessionTitle.trim();
+    final hint = SessionTerminology(category).inviteShareHint;
     return '$cleanHost invites you to join the split "$cleanTitle" on Spliqo!\n'
-        'Pick what you had and see your share live — no math needed.\n\n'
+        '$hint\n\n'
         'Join here: $inviteUrl';
   }
 

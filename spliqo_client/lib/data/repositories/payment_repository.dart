@@ -30,9 +30,13 @@ class PaymentRepository {
   }
 
   /// Participant marks 'I have paid' for host confirmation.
-  Future<SettlementModel> markPaymentPending(String sessionId) async {
+  Future<SettlementModel> markPaymentPending(
+    String sessionId, {
+    String? idempotencyKey,
+  }) async {
     final response = await _apiClient.post(
       '/sessions/$sessionId/payment-pending',
+      idempotencyKey: idempotencyKey,
     );
     return SettlementModel.fromJson(response);
   }
@@ -42,10 +46,12 @@ class PaymentRepository {
     required String sessionId,
     required String targetParticipantId,
     required String action,
+    String? idempotencyKey,
   }) async {
     final response = await _apiClient.post(
       '/sessions/$sessionId/payment-confirm',
       body: {'target_participant_id': targetParticipantId, 'action': action},
+      idempotencyKey: idempotencyKey,
     );
     return SettlementModel.fromJson(response);
   }

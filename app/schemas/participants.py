@@ -1,6 +1,7 @@
 """Pydantic schemas for participants and invites."""
 
 import re
+import uuid
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
@@ -26,8 +27,8 @@ class CreateInviteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     revoke_previous: bool = False
-    target_item_id: str | None = Field(default=None, min_length=1, max_length=64)
-    target_participant_id: str | None = Field(default=None, min_length=1, max_length=64)
+    target_item_id: uuid.UUID | None = None
+    target_participant_id: uuid.UUID | None = None
     max_uses: StrictInt | None = Field(default=None, ge=1, le=30)
 
 

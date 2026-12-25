@@ -8,6 +8,8 @@ import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
+import 'package:spliqo/core/utils/session_terminology.dart';
+import 'package:spliqo/domain/allocation/allocation.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
@@ -71,29 +73,18 @@ class _TravelInviteAcceptSheetState
   bool _isAccepting = false;
   String? _hostName;
   List<BillItemModel> _assignedTickets = const <BillItemModel>[];
+  Map<String, int> _itemSharePaiseById = const <String, int>{};
+  int? _estimatedTotalSharePaise;
 
-  bool get _isTravel => widget.summary.session.category.isTravel;
-  bool get _isRide => widget.summary.session.category.isRide;
+  SessionTerminology get _terms => SessionTerminology(
+    widget.summary.session.category,
+    billMetadata: widget.summary.session.billMetadata,
+  );
+  bool get _isTravel => _terms.isTravel;
+  bool get _isRide => _terms.isRide;
   bool get _isFinalized => widget.summary.isFinalized;
 
-  String get _transitLabel {
-    if (_isRide) {
-      final v = widget.summary.session.billMetadata['vehicle_type'];
-      return switch (v) {
-        'taxi' => 'Taxi / Cab',
-        'self_drive' => 'Self-Drive',
-        _ => 'Auto / Taxi',
-      };
-    }
-    final t = widget.summary.session.billMetadata['transit_type'];
-    if (t == 'train') {
-      return 'Train';
-    }
-    if (t == 'bus_metro') {
-      return 'Bus / Metro';
-    }
-    return _isTravel ? AppStrings.travelCategoryBadge : 'Food';
-  }
+  String get _transitLabel => _terms.inviteSubLabel;
 
   @override
   void initState() {
@@ -143,9 +134,46 @@ class _TravelInviteAcceptSheetState
           .where((item) => !item.isSharedFee && assignedIds.contains(item.id))
           .toList();
 
+      // MONEY: Compute caller's divided share per item via splitExact so shared
+      // routes/tickets never display full lump-sum prices as the guest's share.
+      final shareByItem = <String, int>{};
+      var itemsSubtotalShare = 0;
+      if (myPid != null) {
+        for (final item in fullSession.items) {
+          if (!assignedIds.contains(item.id)) {
+            continue;
+          }
+          final claimantIds = claims
+              .where((c) => c.itemId == item.id)
+              .map((c) => c.participantId)
+              .toSet();
+          if (claimantIds.isEmpty || !claimantIds.contains(myPid)) {
+            continue;
+          }
+          final share =
+              splitExact(item.pricePaise, {
+                for (final id in claimantIds) id: 1,
+              })[myPid] ??
+              0;
+          itemsSubtotalShare += share;
+          if (!item.isSharedFee) {
+            shareByItem[item.id] = share;
+          }
+        }
+      }
+      final estTotal = itemsSubtotalShare > 0 && fullSession.subtotalPaise > 0
+          ? estimateSharePaise(
+              itemsPaise: itemsSubtotalShare,
+              subtotalPaise: fullSession.subtotalPaise,
+              totalPaise: fullSession.totalPaise,
+            )
+          : null;
+
       setState(() {
         _hostName = host?.displayName ?? _hostName;
         _assignedTickets = tickets;
+        _itemSharePaiseById = shareByItem;
+        _estimatedTotalSharePaise = estTotal;
         _isLoadingDetails = false;
       });
     } on Object {
@@ -186,10 +214,13 @@ class _TravelInviteAcceptSheetState
         : 'Host';
     final fallbackNames = widget.summary.myAssignedItemNames;
     final hasAssigned = _assignedTickets.isNotEmpty || fallbackNames.isNotEmpty;
-    final estimatedSumPaise = _assignedTickets.fold<int>(
-      0,
-      (sum, item) => sum + item.pricePaise,
-    );
+    final estimatedSumPaise =
+        _estimatedTotalSharePaise ??
+        _assignedTickets.fold<int>(
+          0,
+          (sum, item) =>
+              sum + (_itemSharePaiseById[item.id] ?? item.pricePaise),
+        );
     final maxHeight = MediaQuery.sizeOf(context).height * 0.82;
 
     final accentFg = _isTravel ? colors.infoFg : colors.primaryFg;
@@ -237,11 +268,7 @@ class _TravelInviteAcceptSheetState
                         border: Border.all(color: accentBorder),
                       ),
                       child: Icon(
-                        _isRide
-                            ? Icons.local_taxi_rounded
-                            : (_isTravel
-                                  ? Icons.directions_transit_rounded
-                                  : Icons.receipt_long_rounded),
+                        _terms.categoryIcon,
                         color: accentFg,
                         size: 22,
                       ),
@@ -438,11 +465,7 @@ class _TravelInviteAcceptSheetState
                             child: Row(
                               children: [
                                 Icon(
-                                  _isRide
-                                      ? Icons.route_rounded
-                                      : (_isTravel
-                                            ? Icons.confirmation_number_rounded
-                                            : Icons.restaurant_menu_rounded),
+                                  _terms.itemIcon,
                                   size: 18,
                                   color: accentFg,
                                 ),
@@ -458,7 +481,9 @@ class _TravelInviteAcceptSheetState
                                 ),
                                 Text(
                                   CurrencyFormatter.formatPaise(
-                                    _assignedTickets[i].pricePaise,
+                                    _itemSharePaiseById[_assignedTickets[i]
+                                            .id] ??
+                                        _assignedTickets[i].pricePaise,
                                   ),
                                   style: theme.textTheme.bodyMedium?.copyWith(
                                     fontWeight: FontWeight.w800,
@@ -482,11 +507,7 @@ class _TravelInviteAcceptSheetState
                             child: Row(
                               children: [
                                 Icon(
-                                  _isRide
-                                      ? Icons.route_rounded
-                                      : (_isTravel
-                                            ? Icons.confirmation_number_rounded
-                                            : Icons.restaurant_menu_rounded),
+                                  _terms.itemIcon,
                                   size: 18,
                                   color: accentFg,
                                 ),
@@ -620,7 +641,11 @@ class _TravelInviteAcceptSheetState
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Assigned fare (before fees)',
+                                      _isRide
+                                          ? 'Estimated route share'
+                                          : (_isTravel
+                                                ? 'Assigned fare (before fees)'
+                                                : 'Assigned items (before tax)'),
                                       style: theme.textTheme.labelMedium
                                           ?.copyWith(
                                             color: accentFg,

@@ -42,6 +42,14 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     required this.errorFg,
     required this.errorSoftBg,
     required this.errorBorder,
+    required this.actionPrimaryBg,
+    required this.actionInfoBg,
+    required this.actionSecondaryBg,
+    required this.actionWarningBg,
+    required this.actionTealBg,
+    required this.actionErrorBg,
+    required this.actionDisabledBg,
+    required this.actionDisabledFg,
     required this.neutralBadgeBg,
     required this.neutralBadgeFg,
     required this.hostAvatarBg,
@@ -86,6 +94,14 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   final Color errorFg;
   final Color errorSoftBg;
   final Color errorBorder;
+  final Color actionPrimaryBg;
+  final Color actionInfoBg;
+  final Color actionSecondaryBg;
+  final Color actionWarningBg;
+  final Color actionTealBg;
+  final Color actionErrorBg;
+  final Color actionDisabledBg;
+  final Color actionDisabledFg;
   final Color neutralBadgeBg;
   final Color neutralBadgeFg;
   final Color hostAvatarBg;
@@ -130,6 +146,14 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     errorFg: AppColors.errorRedDeep,
     errorSoftBg: AppColors.errorRedSoft,
     errorBorder: AppColors.errorBorderLight,
+    actionPrimaryBg: AppColors.brandPrimary,
+    actionInfoBg: AppColors.oceanBlue,
+    actionSecondaryBg: AppColors.terracotta,
+    actionWarningBg: AppColors.amberWarm,
+    actionTealBg: AppColors.tealAccent,
+    actionErrorBg: AppColors.errorRedDeep,
+    actionDisabledBg: AppColors.disabledBgLight,
+    actionDisabledFg: AppColors.disabledFgLight,
     neutralBadgeBg: AppColors.surfaceVariantLight,
     neutralBadgeFg: AppColors.textSecondaryLight,
     hostAvatarBg: AppColors.amberWarm,
@@ -153,28 +177,36 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     textSecondary: AppColors.textSecondaryDark,
     textMuted: AppColors.textMutedDark,
     primaryFg: AppColors.brandPrimaryInkDark,
-    primarySoftBg: AppColors.brandPrimary.withValues(alpha: 0.18),
+    primarySoftBg: AppColors.brandPrimarySoftDark,
     primaryBorder: AppColors.brandPrimaryLight.withValues(alpha: 0.36),
     secondaryFg: AppColors.terracottaInkDark,
-    secondarySoftBg: AppColors.terracotta.withValues(alpha: 0.18),
+    secondarySoftBg: AppColors.terracottaSoftDark,
     secondaryBorder: AppColors.terracottaLight.withValues(alpha: 0.36),
     infoFg: AppColors.oceanBlueInkDark,
-    infoSoftBg: AppColors.oceanBlue.withValues(alpha: 0.18),
+    infoSoftBg: AppColors.oceanBlueSoftDark,
     infoBorder: AppColors.oceanBlueLight.withValues(alpha: 0.36),
     successFg: AppColors.brandPrimaryInkDark,
-    successSoftBg: AppColors.brandPrimary.withValues(alpha: 0.18),
-    successBadgeBg: AppColors.brandPrimary.withValues(alpha: 0.24),
+    successSoftBg: AppColors.brandPrimarySoftDark,
+    successBadgeBg: AppColors.brandPrimaryBadgeBgDark,
     successBorder: AppColors.brandPrimaryLight.withValues(alpha: 0.36),
     warningFg: AppColors.amberInkDark,
-    warningSoftBg: AppColors.amberWarm.withValues(alpha: 0.18),
-    warningBadgeBg: AppColors.amberWarm.withValues(alpha: 0.24),
+    warningSoftBg: AppColors.amberSoftDark,
+    warningBadgeBg: AppColors.amberBadgeBgDark,
     warningBorder: AppColors.amberLight.withValues(alpha: 0.38),
     tealFg: AppColors.tealInkDark,
-    tealSoftBg: AppColors.tealAccent.withValues(alpha: 0.18),
+    tealSoftBg: AppColors.tealSoftDark,
     tealBorder: AppColors.tealLight.withValues(alpha: 0.36),
     errorFg: AppColors.errorRedInkDark,
-    errorSoftBg: AppColors.errorRed.withValues(alpha: 0.16),
+    errorSoftBg: AppColors.errorRedSoftDark,
     errorBorder: AppColors.errorRedLight.withValues(alpha: 0.38),
+    actionPrimaryBg: AppColors.brandPrimary,
+    actionInfoBg: AppColors.oceanBlue,
+    actionSecondaryBg: AppColors.terracotta,
+    actionWarningBg: AppColors.amberWarm,
+    actionTealBg: AppColors.tealAccent,
+    actionErrorBg: AppColors.errorRedDeep,
+    actionDisabledBg: AppColors.disabledBgDark,
+    actionDisabledFg: AppColors.disabledFgDark,
     neutralBadgeBg: AppColors.surfaceVariantDark,
     neutralBadgeFg: AppColors.textSecondaryDark,
     hostAvatarBg: AppColors.amberWarm,
@@ -257,6 +289,14 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     Color? errorFg,
     Color? errorSoftBg,
     Color? errorBorder,
+    Color? actionPrimaryBg,
+    Color? actionInfoBg,
+    Color? actionSecondaryBg,
+    Color? actionWarningBg,
+    Color? actionTealBg,
+    Color? actionErrorBg,
+    Color? actionDisabledBg,
+    Color? actionDisabledFg,
     Color? neutralBadgeBg,
     Color? neutralBadgeFg,
     Color? hostAvatarBg,
@@ -301,6 +341,14 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
       errorFg: errorFg ?? this.errorFg,
       errorSoftBg: errorSoftBg ?? this.errorSoftBg,
       errorBorder: errorBorder ?? this.errorBorder,
+      actionPrimaryBg: actionPrimaryBg ?? this.actionPrimaryBg,
+      actionInfoBg: actionInfoBg ?? this.actionInfoBg,
+      actionSecondaryBg: actionSecondaryBg ?? this.actionSecondaryBg,
+      actionWarningBg: actionWarningBg ?? this.actionWarningBg,
+      actionTealBg: actionTealBg ?? this.actionTealBg,
+      actionErrorBg: actionErrorBg ?? this.actionErrorBg,
+      actionDisabledBg: actionDisabledBg ?? this.actionDisabledBg,
+      actionDisabledFg: actionDisabledFg ?? this.actionDisabledFg,
       neutralBadgeBg: neutralBadgeBg ?? this.neutralBadgeBg,
       neutralBadgeFg: neutralBadgeFg ?? this.neutralBadgeFg,
       hostAvatarBg: hostAvatarBg ?? this.hostAvatarBg,
@@ -367,6 +415,27 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
       errorFg: Color.lerp(errorFg, other.errorFg, t) ?? errorFg,
       errorSoftBg: Color.lerp(errorSoftBg, other.errorSoftBg, t) ?? errorSoftBg,
       errorBorder: Color.lerp(errorBorder, other.errorBorder, t) ?? errorBorder,
+      actionPrimaryBg:
+          Color.lerp(actionPrimaryBg, other.actionPrimaryBg, t) ??
+          actionPrimaryBg,
+      actionInfoBg:
+          Color.lerp(actionInfoBg, other.actionInfoBg, t) ?? actionInfoBg,
+      actionSecondaryBg:
+          Color.lerp(actionSecondaryBg, other.actionSecondaryBg, t) ??
+          actionSecondaryBg,
+      actionWarningBg:
+          Color.lerp(actionWarningBg, other.actionWarningBg, t) ??
+          actionWarningBg,
+      actionTealBg:
+          Color.lerp(actionTealBg, other.actionTealBg, t) ?? actionTealBg,
+      actionErrorBg:
+          Color.lerp(actionErrorBg, other.actionErrorBg, t) ?? actionErrorBg,
+      actionDisabledBg:
+          Color.lerp(actionDisabledBg, other.actionDisabledBg, t) ??
+          actionDisabledBg,
+      actionDisabledFg:
+          Color.lerp(actionDisabledFg, other.actionDisabledFg, t) ??
+          actionDisabledFg,
       neutralBadgeBg:
           Color.lerp(neutralBadgeBg, other.neutralBadgeBg, t) ?? neutralBadgeBg,
       neutralBadgeFg:

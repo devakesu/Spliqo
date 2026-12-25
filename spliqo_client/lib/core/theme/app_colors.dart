@@ -90,6 +90,22 @@ abstract final class AppColors {
   static const Color borderStrongDark = Color(0xFF3B4959);
   static const Color dragHandleDark = Color(0x3DFFFFFF);
 
+  // Solid opaque dark tonal fills (pre-blended over surfaceDark #131B24)
+  static const Color brandPrimarySoftDark = Color(0xFF0E2C25);
+  static const Color brandPrimaryBadgeBgDark = Color(0xFF10382E);
+  static const Color terracottaSoftDark = Color(0xFF2D1B14);
+  static const Color oceanBlueSoftDark = Color(0xFF0E2538);
+  static const Color amberSoftDark = Color(0xFF2C2111);
+  static const Color amberBadgeBgDark = Color(0xFF382912);
+  static const Color tealSoftDark = Color(0xFF0F2B2C);
+  static const Color errorRedSoftDark = Color(0xFF2D171C);
+
+  // Solid opaque disabled button fills & foregrounds
+  static const Color disabledBgLight = Color(0xFFE2E8F0);
+  static const Color disabledFgLight = Color(0xFF64748B);
+  static const Color disabledBgDark = Color(0xFF1F2B38);
+  static const Color disabledFgDark = Color(0xFF8395A8);
+
   // Typography Colors (WCAG AA compliant on respective surfaces)
   static const Color textPrimaryLight = Color(0xFF0F172A);
   static const Color textSecondaryLight = Color(0xFF475569);

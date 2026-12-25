@@ -324,7 +324,7 @@ class _DialogOptionCardState extends State<_DialogOptionCard> {
       curve: Curves.easeOutCubic,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: colors.surfaceVariant.withValues(alpha: 0.45),
+          color: colors.surfaceVariant,
           borderRadius: AppRadius.roundedLg,
           border: Border.all(color: widget.borderColor, width: 1.2),
         ),

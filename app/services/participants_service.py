@@ -80,13 +80,30 @@ def _to_participant_response(
 async def _validate_invite_targets(
     conn: Any,
     session_id: str,
+    session_category: str,
     target_item_id: str | None,
     target_participant_id: str | None,
 ) -> None:
+    if (target_item_id is not None or target_participant_id is not None) and (
+        session_category == "food"
+    ):
+        raise ConflictError(
+            "Slot-specific invites are only supported for travel sessions.",
+            code="invalid_category_operation",
+        )
     if target_item_id is not None:
         items = await sessions_repo.get_session_items(conn, session_id)
-        if not any(str(i["id"]) == target_item_id for i in items):
+        target_item = next(
+            (i for i in items if str(i["id"]) == target_item_id),
+            None,
+        )
+        if target_item is None:
             raise NotFoundError("Target ticket item not found in this session.")
+        if str(target_item.get("item_kind")) == "shared_fee":
+            raise ConflictError(
+                "Cannot create a slot invite for a shared fee item.",
+                code="invalid_item_kind",
+            )
     if target_participant_id is not None:
         target_p = await sessions_repo.get_participant_by_id(
             conn,
@@ -107,8 +124,16 @@ async def create_invite(
     request_data: CreateInviteRequest | None = None,
 ) -> CreateInviteResponse:
     """Host action to generate a 256-bit cryptographic session or slot invite token."""
-    target_item_id = request_data.target_item_id if request_data else None
-    target_participant_id = request_data.target_participant_id if request_data else None
+    target_item_id = (
+        str(request_data.target_item_id)
+        if request_data and request_data.target_item_id is not None
+        else None
+    )
+    target_participant_id = (
+        str(request_data.target_participant_id)
+        if request_data and request_data.target_participant_id is not None
+        else None
+    )
     max_uses = request_data.max_uses if request_data else None
     if max_uses is None and (target_item_id or target_participant_id):
         max_uses = 1
@@ -129,6 +154,7 @@ async def create_invite(
         await _validate_invite_targets(
             conn,
             session_id,
+            str(session_row.get("category") or "food"),
             target_item_id,
             target_participant_id,
         )
@@ -260,20 +286,19 @@ async def _assign_default_full_ride_claims(
     has_existing = any(participant_id in pids for pids in claims_by_item.values())
     if has_existing:
         return
-    for leg_id in leg_ids:
-        await claims_repo.insert_single_claim(
-            conn,
-            session_id,
-            leg_id,
-            participant_id,
-            source=source,
-        )
+    await claims_repo.bulk_insert_claims(
+        conn,
+        session_id,
+        [(leg_id, participant_id) for leg_id in leg_ids],
+        source=source,
+    )
 
 
 async def _apply_default_ride_claims_for_contact(
     conn: Any,
     session_id: str,
     session_category: str,
+    session_status: str,
     row: dict[str, Any],
     *,
     matched: bool,
@@ -281,14 +306,25 @@ async def _apply_default_ride_claims_for_contact(
 ) -> None:
     if session_category != "travel_ride" or was_existing:
         return
-    if row.get("selection_completed_at") is not None:
+    if not matched:
+        # C4: Unlinked placeholders are created with selection_completed_at = now(),
+        # so assign default Full Ride legs as host_assigned without skipping them.
+        await _assign_default_full_ride_claims(
+            conn,
+            session_id,
+            str(row["id"]),
+            source="host_assigned",
+        )
         return
-    source = "self" if matched else "host_assigned"
+    # C4: Matched Spliqo users only receive 'self' claims once the session is active
+    # (draft-added Spliqo users are seeded by activate_session to satisfy trg_guard_item_claim).
+    if session_status != "active" or row.get("selection_completed_at") is not None:
+        return
     await _assign_default_full_ride_claims(
         conn,
         session_id,
         str(row["id"]),
-        source=source,
+        source="self",
     )
 
 
@@ -299,6 +335,7 @@ async def _resolve_contact_batch(
     current_count: int,
     *,
     session_category: str = "food",
+    session_status: str = "active",
 ) -> tuple[list[dict[str, Any]], int, int, int]:
     """Resolve a batch of contact entries, deduplicating within batch and session."""
     results: list[dict[str, Any]] = []
@@ -328,6 +365,7 @@ async def _resolve_contact_batch(
             conn,
             session_id,
             session_category,
+            session_status,
             row,
             matched=matched,
             was_existing=was_existing,
@@ -364,6 +402,7 @@ async def create_placeholders(
             )
 
         session_category = str(session_row.get("category") or "food")
+        session_status = str(session_row["status"])
         current_count = await invites_repo.count_participants(conn, session_id)
         (
             results,
@@ -376,6 +415,7 @@ async def create_placeholders(
             items,
             current_count,
             session_category=session_category,
+            session_status=session_status,
         )
 
         # SECURITY: Audit counts only; never log phone numbers or blind indexes.
@@ -536,6 +576,42 @@ async def preview_invite(
         )
 
 
+async def _merge_existing_into_slot(
+    conn: Any,
+    session_id: str,
+    existing: dict[str, Any],
+    target_participant_id: str,
+) -> dict[str, Any]:
+    if existing.get("role") == "host":
+        raise ConflictError(
+            "The host cannot claim a participant invite slot.",
+            code="host_cannot_claim_slot",
+        )
+    if existing.get("selection_completed_at") is not None:
+        raise ConflictError(
+            "Your selection is already locked for this split.",
+            code="selection_already_completed",
+        )
+    target = await sessions_repo.get_participant_by_id(
+        conn,
+        session_id,
+        target_participant_id,
+    )
+    if not target or target.get("user_id") is not None:
+        raise ConflictError(
+            "This invite slot has already been claimed.",
+            code="invite_slot_taken",
+        )
+    await invites_repo.transfer_participant_claims(
+        conn,
+        session_id,
+        target_participant_id,
+        str(existing["id"]),
+    )
+    await invites_repo.delete_participant(conn, session_id, target_participant_id)
+    return existing
+
+
 async def _resolve_slot_participant(
     conn: Any,
     session_id: str,
@@ -554,27 +630,19 @@ async def _resolve_slot_participant(
                 user_id,
                 display_name,
             )
-            if upgraded is not None:
-                return upgraded
-        elif str(existing["id"]) != target_participant_id:
-            target = await sessions_repo.get_participant_by_id(
+            if upgraded is None:
+                raise ConflictError(
+                    "This invite slot has already been claimed.",
+                    code="invite_slot_taken",
+                )
+            return upgraded
+        if str(existing["id"]) != target_participant_id:
+            return await _merge_existing_into_slot(
                 conn,
                 session_id,
+                existing,
                 target_participant_id,
             )
-            if target and target.get("user_id") is None:
-                await invites_repo.transfer_participant_claims(
-                    conn,
-                    session_id,
-                    target_participant_id,
-                    str(existing["id"]),
-                )
-                await invites_repo.delete_participant(
-                    conn,
-                    session_id,
-                    target_participant_id,
-                )
-                return existing
 
     if existing is not None:
         return existing
@@ -614,20 +682,39 @@ async def _attach_slot_item_claim(
         )
 
 
+async def _maybe_resync_transit_fees(
+    conn: Any,
+    session_row: dict[str, Any],
+    session_id: str,
+) -> None:
+    if str(session_row.get("category") or "food") == "travel_transit":
+        from app.services import sessions_service
+
+        await sessions_service.sync_shared_fee_claims(conn, session_id)
+
+
 async def _attach_join_claims(
     conn: Any,
     session_id: str,
     session_category: str,
-    participant_id: str,
+    participant: dict[str, Any],
     target_item_id: str | None,
 ) -> None:
+    participant_id = str(participant["id"])
     await _attach_slot_item_claim(
         conn=conn,
         session_id=session_id,
         participant_id=participant_id,
         target_item_id=target_item_id,
     )
-    if session_category == "travel_ride":
+    if session_category == "travel_transit" and target_item_id is not None:
+        from app.services import sessions_service
+
+        await sessions_service.sync_shared_fee_claims(conn, session_id)
+    if (
+        session_category == "travel_ride"
+        and participant.get("selection_completed_at") is None
+    ):
         await _assign_default_full_ride_claims(
             conn,
             session_id,
@@ -711,7 +798,7 @@ async def join_session(
             conn=conn,
             session_id=session_id,
             session_category=session_category,
-            participant_id=str(participant["id"]),
+            participant=participant,
             target_item_id=target_item_id,
         )
         await invites_repo.increment_invite_use_count(conn, str(invite["id"]))
@@ -821,13 +908,12 @@ async def leave_session(
         if not deleted:
             raise NotFoundError("Participant not found.")
 
-        if session_row["status"] == "active":
-            next_status, auto_advanced = await _maybe_auto_advance_to_reviewing(
-                conn,
-                session_id,
-            )
-        else:
-            next_status, auto_advanced = str(session_row["status"]), False
+        await _maybe_resync_transit_fees(conn, session_row, session_id)
+
+        next_status, auto_advanced = await _maybe_auto_advance_to_reviewing(
+            conn,
+            session_id,
+        )
 
         await audit_repo.record_audit_event(
             conn=conn,
@@ -896,6 +982,8 @@ async def remove_participant(
         )
         if not deleted:
             raise NotFoundError("Participant not found.")
+
+        await _maybe_resync_transit_fees(conn, session_row, session_id)
 
         if session_row["status"] == "active":
             next_status, auto_advanced = await _maybe_auto_advance_to_reviewing(

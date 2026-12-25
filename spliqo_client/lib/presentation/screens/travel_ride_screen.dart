@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
@@ -67,6 +68,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
 
   late RideVehicleType _vehicleType;
   RideDistanceMode _distanceMode = RideDistanceMode.autoRoute;
+  int _roundOffPaise = 0;
   bool _showExtraTaxes = false;
   bool _isBusy = false;
   bool _isDeleting = false;
@@ -191,6 +193,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
   void _hydrateFromSession(SessionModel session) {
     _sessionId = session.id;
     _sessionStatus = session.status;
+    _roundOffPaise = session.roundOffPaise;
     _titleController.text = session.title;
     _userEditedTitle = true;
     _serverLegItems =
@@ -312,7 +315,12 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     if (!_hasValidStopLabels) {
       return null;
     }
-    final effectiveMode = _stops.length == 2
+    // C9: Preserve real 2-stop OSRM/manual distance; only fall back to
+    // equalLegs when the 2-stop leg has no positive distance yet.
+    final effectiveMode =
+        _stops.length == 2 &&
+            (_stops[1].distanceFromPrevMeters == null ||
+                _stops[1].distanceFromPrevMeters! <= 0)
         ? RideDistanceMode.equalLegs
         : _distanceMode;
     try {
@@ -326,6 +334,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
         otherChargesPaise: _otherPaise,
         taxPaise: _taxPaise,
         discountPaise: _discountPaise,
+        roundOffPaise: _roundOffPaise,
       );
     } on ArgumentError {
       return null;
@@ -342,7 +351,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
         .join(';');
     return '$_effectiveTitle|${_vehicleType.name}|${_distanceMode.name}|'
         '$_baseFarePaise|$_fuelPaise|$_tollsPaise|$_otherPaise|'
-        '$_taxPaise|$_discountPaise|$stopSig';
+        '$_taxPaise|$_discountPaise|$_roundOffPaise|$stopSig';
   }
 
   _RideDraftStatus get _draftStatus {
@@ -353,6 +362,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
       return _RideDraftStatus.error;
     }
     if (_sessionId != null &&
+        _dirtyRiderIds.isEmpty &&
         _lastSyncedDraftFingerprint == _currentDraftFingerprint()) {
       return _RideDraftStatus.saved;
     }
@@ -453,7 +463,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
         'items': calc.billItems,
         'ride_details': calc.rideDetailsJson,
       }, idempotencyKey: _uuid.v4());
-      if (_wasDeleted || _isDeleting) {
+      if (_wasDeleted || _isDeleting || !mounted) {
         return;
       }
       _sessionId = created.id;
@@ -477,15 +487,21 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
           );
       if (serverHost != null) {
         _segments.remove(_localHostTempId);
-        _segments[serverHost.id] =
-            (oldLocalSeg ??
-                    DraftRiderSegment(
-                      participantId: serverHost.id,
-                      isFullRide: true,
-                      boardStopIndex: 0,
-                      dropStopIndex: _serverLegItems.length,
-                    ))
-                .copyWith();
+        _segments[serverHost.id] = oldLocalSeg != null
+            ? DraftRiderSegment(
+                participantId: serverHost.id,
+                isFullRide: oldLocalSeg.isFullRide,
+                boardStopIndex: oldLocalSeg.boardStopIndex,
+                dropStopIndex: oldLocalSeg.dropStopIndex,
+                hasAnyClaim: oldLocalSeg.hasAnyClaim,
+                hasHostAssignedClaim: oldLocalSeg.hasHostAssignedClaim,
+              )
+            : DraftRiderSegment(
+                participantId: serverHost.id,
+                isFullRide: true,
+                boardStopIndex: 0,
+                dropStopIndex: _serverLegItems.length,
+              );
         _dirtyRiderIds.add(serverHost.id);
       }
       await _pushDirtyRiderAssignments(repo);
@@ -589,10 +605,22 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
       column: 'session_id',
       value: sessionId,
     );
+    final sessionIdFilter = PostgresChangeFilter(
+      type: PostgresChangeFilterType.eq,
+      column: 'id',
+      value: sessionId,
+    );
 
     try {
       _realtimeChannel = client
           .channel('ride_host_$sessionId')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.update,
+            schema: 'public',
+            table: 'sessions',
+            filter: sessionIdFilter,
+            callback: (_) => _onRealtimeHint(),
+          )
           .onPostgresChanges(
             event: PostgresChangeEvent.insert,
             schema: 'public',
@@ -663,6 +691,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     try {
       final repo = ref.read(sessionRepositoryProvider);
       final results = await Future.wait<Object>([
+        repo.fetchSession(sid),
         repo.fetchParticipants(sid),
         repo.fetchClaims(sid),
       ]);
@@ -670,8 +699,9 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
         return;
       }
       _latestAppliedClaimsSeq = seq;
-      final participants = results[0] as List<ParticipantModel>;
-      final claims = results[1] as List<ClaimModel>;
+      final refreshedSession = results[0] as SessionModel;
+      final participants = results[1] as List<ParticipantModel>;
+      final claims = results[2] as List<ClaimModel>;
       final derived = RideSegmentCalculator.deriveRiderSegments(
         orderedLegItems: _serverLegItems,
         claims: claims,
@@ -679,6 +709,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
       );
 
       setState(() {
+        _sessionStatus = refreshedSession.status;
         _participants = participants;
         final nextSegs = <String, DraftRiderSegment>{};
         for (final p in participants) {
@@ -856,6 +887,16 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
       ];
       _clearAutoRouteDistancesOnIndices(copy, [insertAt, insertAt + 1]);
       _stops = copy;
+      final maxIdx = _stops.length - 1;
+      _segments = {
+        for (final e in _segments.entries)
+          e.key: e.value.isFullRide
+              ? e.value.copyWith(boardStopIndex: 0, dropStopIndex: maxIdx)
+              : e.value,
+      };
+      _dirtyRiderIds.addAll(
+        _segments.entries.where((e) => e.value.isFullRide).map((e) => e.key),
+      );
       _isFetchingRoute = false;
       _routeDegraded = false;
     });
@@ -890,6 +931,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
                   dropStopIndex: e.value.dropStopIndex.clamp(1, maxIdx),
                 ),
       };
+      _dirtyRiderIds.addAll(_segments.keys);
     });
     _triggerAutoRouteOrSync();
   }
@@ -910,6 +952,15 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
         for (var i = 1; i < copy.length; i++) i,
       ]);
       _stops = copy;
+      _maybeAutoFillTripName();
+      final maxIdx = _stops.length - 1;
+      _segments = {
+        for (final e in _segments.entries)
+          e.key: e.value.isFullRide
+              ? e.value.copyWith(boardStopIndex: 0, dropStopIndex: maxIdx)
+              : e.value,
+      };
+      _dirtyRiderIds.addAll(_segments.keys);
     });
     _triggerAutoRouteOrSync();
   }
@@ -1122,6 +1173,10 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
       if (mounted) {
         SpliqoToast.error(context, f.message);
       }
+    } on Object catch (e) {
+      if (mounted) {
+        SpliqoToast.error(context, 'Could not add riders: $e');
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -1162,6 +1217,10 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     } on Failure catch (f) {
       if (mounted) {
         SpliqoToast.error(context, f.message);
+      }
+    } on Object catch (e) {
+      if (mounted) {
+        SpliqoToast.error(context, 'Could not share invite link: $e');
       }
     }
   }
@@ -1219,6 +1278,10 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     } on Failure catch (f) {
       if (mounted) {
         SpliqoToast.error(context, f.message);
+      }
+    } on Object catch (e) {
+      if (mounted) {
+        SpliqoToast.error(context, 'Could not remove rider: $e');
       }
     }
   }
@@ -1278,6 +1341,11 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
         setState(() => _isDeleting = false);
         SpliqoToast.error(context, f.message);
       }
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() => _isDeleting = false);
+        SpliqoToast.error(context, 'Could not delete ride: $e');
+      }
     }
   }
 
@@ -1302,13 +1370,12 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     });
     try {
       await _waitForLiveSync();
-      // Mark all segments dirty right before locking so host view is authoritative.
-      for (final p in _participants) {
-        if (_segments[p.id]?.isFullRide ?? false) {
-          _dirtyRiderIds.add(p.id);
-        }
-      }
+      // Preserve live participant stop choices on other devices; only push
+      // dirty host edits (and let _syncOnce handle leg-topology changes).
       await _syncOnce();
+      if (_sessionId == null || !mounted) {
+        return;
+      }
       final repo = ref.read(sessionRepositoryProvider);
       if (_sessionStatus == SessionStatus.draft) {
         final activated = await repo.activateSession(_sessionId!);
@@ -1318,12 +1385,12 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
         final locked = await repo.lockRoom(_sessionId!);
         _sessionStatus = locked.status;
       }
-      ref
-        ..invalidate(hostDraftSessionsProvider)
-        ..invalidate(activeSessionsProvider);
       if (!mounted) {
         return;
       }
+      ref
+        ..invalidate(hostDraftSessionsProvider)
+        ..invalidate(activeSessionsProvider);
       replaceSessionRoute(
         context,
         goRoutePath: AppRoutes.review(_sessionId!),
@@ -1332,6 +1399,10 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     } on Failure catch (f) {
       if (mounted) {
         SpliqoToast.error(context, f.message);
+      }
+    } on Object catch (e) {
+      if (mounted) {
+        SpliqoToast.error(context, 'Could not proceed to review: $e');
       }
     } finally {
       if (mounted) {
@@ -1385,128 +1456,139 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
         (_sessionStatus == SessionStatus.draft ||
             _sessionStatus == SessionStatus.active);
 
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onTap: () => FocusScope.of(context).unfocus(),
-      child: Scaffold(
-        backgroundColor: colors.canvas,
-        appBar: SpliqoTabHeader(
-          title: AppStrings.rideSplitTitle,
-          subtitle: AppStrings.rideSplitSubtitle,
-          trailing: _RideStatusPill(
-            status: _draftStatus,
-            onRetry: _enqueueLiveSync,
+    return PopScope(
+      canPop: !_isBusy && !_isDeleting,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => FocusScope.of(context).unfocus(),
+        child: Scaffold(
+          backgroundColor: colors.canvas,
+          appBar: SpliqoTabHeader(
+            title: AppStrings.rideSplitTitle,
+            subtitle: AppStrings.rideSplitSubtitle,
+            trailing: _RideStatusPill(
+              status: _draftStatus,
+              onRetry: _enqueueLiveSync,
+            ),
           ),
-        ),
-        body: Stack(
-          children: [
-            Column(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.md,
-                      AppSpacing.sm + 4,
-                      AppSpacing.md,
-                      AppSpacing.xl,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _buildVehicleSelector(colors),
-                        const SizedBox(height: AppSpacing.md),
-                        TextField(
-                          key: const ValueKey('ride_title_input'),
-                          controller: _titleController,
-                          textInputAction: TextInputAction.next,
-                          onChanged: (v) {
-                            _userEditedTitle = true;
-                            if (_titleError != null && v.trim().isNotEmpty) {
-                              setState(() => _titleError = null);
-                            }
-                            _scheduleLiveSync();
-                          },
-                          decoration: InputDecoration(
-                            labelText: 'Ride Name',
-                            errorText: _titleError,
-                            prefixIcon: const Icon(Icons.edit_note_rounded),
-                            border: OutlineInputBorder(
-                              borderRadius: AppRadius.roundedMd,
+          body: Stack(
+            children: [
+              Column(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.md,
+                        AppSpacing.sm + 4,
+                        AppSpacing.md,
+                        AppSpacing.xl,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildVehicleSelector(colors),
+                          const SizedBox(height: AppSpacing.md),
+                          TextField(
+                            key: const ValueKey('ride_title_input'),
+                            controller: _titleController,
+                            maxLength: 80,
+                            textInputAction: TextInputAction.next,
+                            onChanged: (v) {
+                              _userEditedTitle = true;
+                              if (_titleError != null && v.trim().isNotEmpty) {
+                                setState(() => _titleError = null);
+                              }
+                              _scheduleLiveSync();
+                            },
+                            buildCounter: (
+                              _, {
+                              required currentLength,
+                              required isFocused,
+                              required maxLength,
+                            }) => null,
+                            decoration: InputDecoration(
+                              labelText: 'Ride Name',
+                              hintText: 'e.g. Airport Cab or Goa Road Trip',
+                              errorText: _titleError,
+                              prefixIcon: const Icon(Icons.edit_note_rounded),
+                              border: OutlineInputBorder(
+                                borderRadius: AppRadius.roundedMd,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        RideStopRouteCard(
-                          stops: _stops,
-                          distanceMode: _distanceMode,
-                          legPricesPaise: legPrices,
-                          isFetchingRoute: _isFetchingRoute,
-                          routeDegraded: _routeDegraded,
-                          onStopLabelChanged: _handleStopLabelChanged,
-                          onStopSuggestionSelected:
-                              _handleStopSuggestionSelected,
-                          onAddStop: _handleAddStop,
-                          onRemoveStop: _handleRemoveStop,
-                          onMoveStopUp: (i) => _handleMoveStop(i, i - 1),
-                          onMoveStopDown: (i) => _handleMoveStop(i, i + 1),
-                          onDistanceModeChanged: _handleDistanceModeChanged,
-                          onLegDistanceChanged: _handleLegDistanceChanged,
-                          onRefreshRoute: _fetchOsrmDistances,
-                          searchPlaces: (q) => ref
-                              .read(sessionRepositoryProvider)
-                              .searchPlaces(query: q),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        _buildChargesCard(theme, colors),
-                        const SizedBox(height: AppSpacing.md),
-                        _buildRidersCard(theme, colors, estimates),
-                      ],
-                    ),
-                  ),
-                ),
-                _buildBottomDock(
-                  theme: theme,
-                  colors: colors,
-                  coveredLegs: coveredLegs,
-                  totalLegs: legCount,
-                  totalPaise: calc?.totalPaise ?? 0,
-                  canReview: canReview,
-                  canDelete: canDelete,
-                ),
-              ],
-            ),
-            if (_isBusy || _isDeleting)
-              ColoredBox(
-                color: AppColors.scrimDark,
-                child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    decoration: BoxDecoration(
-                      color: colors.surface,
-                      borderRadius: AppRadius.roundedLg,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const SpliqoProgressIndicator(),
-                        const SizedBox(height: AppSpacing.md),
-                        Text(
-                          _isDeleting
-                              ? 'Deleting ride…'
-                              : (_busyMessage ?? 'Working…'),
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: colors.textPrimary,
+                          const SizedBox(height: AppSpacing.md),
+                          RideStopRouteCard(
+                            stops: _stops,
+                            distanceMode: _distanceMode,
+                            legPricesPaise: legPrices,
+                            isFetchingRoute: _isFetchingRoute,
+                            routeDegraded: _routeDegraded,
+                            onStopLabelChanged: _handleStopLabelChanged,
+                            onStopSuggestionSelected:
+                                _handleStopSuggestionSelected,
+                            onAddStop: _handleAddStop,
+                            onRemoveStop: _handleRemoveStop,
+                            onMoveStopUp: (i) => _handleMoveStop(i, i - 1),
+                            onMoveStopDown: (i) => _handleMoveStop(i, i + 1),
+                            onDistanceModeChanged: _handleDistanceModeChanged,
+                            onLegDistanceChanged: _handleLegDistanceChanged,
+                            onRefreshRoute: _fetchOsrmDistances,
+                            searchPlaces: (q) => ref
+                                .read(sessionRepositoryProvider)
+                                .searchPlaces(query: q),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: AppSpacing.md),
+                          _buildChargesCard(theme, colors),
+                          const SizedBox(height: AppSpacing.md),
+                          _buildRidersCard(theme, colors, estimates),
+                        ],
+                      ),
+                    ),
+                  ),
+                  _buildBottomDock(
+                    theme: theme,
+                    colors: colors,
+                    coveredLegs: coveredLegs,
+                    totalLegs: legCount,
+                    totalPaise: calc?.totalPaise ?? 0,
+                    canReview: canReview,
+                    canDelete: canDelete,
+                  ),
+                ],
+              ),
+              if (_isBusy || _isDeleting)
+                ColoredBox(
+                  color: AppColors.scrimDark,
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      decoration: BoxDecoration(
+                        color: colors.surface,
+                        borderRadius: AppRadius.roundedLg,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const SpliqoProgressIndicator(),
+                          const SizedBox(height: AppSpacing.md),
+                          Text(
+                            _isDeleting
+                                ? 'Deleting ride…'
+                                : (_busyMessage ?? 'Working…'),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1818,10 +1900,12 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     required bool canDelete,
   }) {
     final allCovered = totalLegs > 0 && coveredLegs == totalLegs;
+    final isDark = theme.brightness == Brightness.dark;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surface,
         border: Border(top: BorderSide(color: colors.border)),
+        boxShadow: isDark ? null : AppShadows.floatingSurface,
       ),
       child: SafeArea(
         top: false,
@@ -1871,8 +1955,10 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
                       onPressed: canReview ? _handleReviewAndFinalize : null,
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(50),
-                        backgroundColor: AppColors.brandPrimary,
+                        backgroundColor: colors.actionPrimaryBg,
                         foregroundColor: AppColors.white,
+                        disabledBackgroundColor: colors.actionDisabledBg,
+                        disabledForegroundColor: colors.actionDisabledFg,
                         shape: const RoundedRectangleBorder(
                           borderRadius: AppRadius.roundedFull,
                         ),
@@ -1895,7 +1981,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
                       button: true,
                       label: 'Delete ride draft',
                       child: Material(
-                        color: AppColors.errorRed,
+                        color: colors.actionErrorBg,
                         shape: const CircleBorder(),
                         child: InkWell(
                           key: const ValueKey('ride_delete_draft_btn'),
@@ -1945,7 +2031,8 @@ class _VehicleTypeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = selected ? AppColors.tealAccent : colors.tealSoftBg;
+    final colors = AppSemanticColors.of(context);
+    final bg = selected ? colors.actionTealBg : colors.tealSoftBg;
     final fg = selected ? AppColors.white : colors.tealFg;
     return Semantics(
       button: true,
@@ -1966,7 +2053,7 @@ class _VehicleTypeChip extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: AppRadius.roundedMd,
               border: Border.all(
-                color: selected ? AppColors.tealAccent : colors.tealBorder,
+                color: selected ? colors.actionTealBg : colors.tealBorder,
               ),
             ),
             child: Column(
@@ -1974,13 +2061,16 @@ class _VehicleTypeChip extends StatelessWidget {
               children: [
                 Icon(_icon, size: 18, color: fg),
                 const SizedBox(height: 2),
-                Text(
-                  type.displayLabel,
-                  maxLines: 1,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: fg,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
-                    fontSize: 11,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    type.displayLabel,
+                    maxLines: 1,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: fg,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
+                      fontSize: 11,
+                    ),
                   ),
                 ),
               ],
@@ -2014,6 +2104,9 @@ class _MoneyField extends StatelessWidget {
     return TextField(
       controller: controller,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}$')),
+      ],
       onChanged: (_) => onChanged(),
       decoration: InputDecoration(
         labelText: label,
@@ -2022,7 +2115,7 @@ class _MoneyField extends StatelessWidget {
           minWidth: 38,
           minHeight: 38,
         ),
-        prefixText: '₹',
+        prefixText: '₹ ',
         isDense: true,
         border: OutlineInputBorder(
           borderRadius: AppRadius.roundedMd,
@@ -2062,7 +2155,7 @@ class _RideStatusPill extends StatelessWidget {
         Icons.error_outline_rounded,
       ),
       _RideDraftStatus.unsaved => (
-        AppStrings.foodBillDraftBadge,
+        AppStrings.foodBillUnsavedPill,
         colors.warningBadgeBg,
         colors.warningFg,
         Icons.edit_outlined,

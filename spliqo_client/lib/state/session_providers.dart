@@ -326,6 +326,7 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
   Timer? _debounceTimer;
   bool _hadDisconnect = false;
   bool _isDisposed = false;
+  bool _sawParticipantDelete = false;
 
   // Enterprise-grade concurrency state: per-item intent coalescing and
   // epoch-fenced single-flight RLS reconciliation (prevents claim flicker/revert).
@@ -360,6 +361,9 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
 
   Future<void> _init() async {
     await _fetchInitialData();
+    if (_isDisposed) {
+      return;
+    }
     try {
       _subscribeRealtime();
     } on Object {
@@ -486,7 +490,10 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
           event: PostgresChangeEvent.delete,
           schema: 'public',
           table: 'session_participants',
-          callback: (_) => _onInvalidationSignal(),
+          callback: (_) {
+            _sawParticipantDelete = true;
+            _onInvalidationSignal();
+          },
         )
         .onPostgresChanges(
           event: PostgresChangeEvent.update,
@@ -499,13 +506,29 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
           event: PostgresChangeEvent.delete,
           schema: 'public',
           table: 'sessions',
-          callback: (_) => _onInvalidationSignal(),
+          callback: (_) {
+            _sawParticipantDelete = false;
+            _onInvalidationSignal();
+          },
         )
         .onPostgresChanges(
-          event: PostgresChangeEvent.all,
+          event: PostgresChangeEvent.insert,
           schema: 'public',
           table: 'participant_settlements',
           filter: sessionFilter,
+          callback: (_) => _onInvalidationSignal(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'participant_settlements',
+          filter: sessionFilter,
+          callback: (_) => _onInvalidationSignal(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.delete,
+          schema: 'public',
+          table: 'participant_settlements',
           callback: (_) => _onInvalidationSignal(),
         );
 
@@ -611,6 +634,9 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
         _latestAppliedFetchSeq = fetchSeq;
 
         final removed = _isUserRemoved(participants);
+        if (!removed) {
+          _sawParticipantDelete = false;
+        }
         final currentId = removed
             ? null
             : _resolveCurrentParticipantId(participants);
@@ -657,8 +683,11 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
           return;
         }
         if (f.code == 'session_not_found' && state.session != null) {
+          final removedByHost = _sawParticipantDelete && !state.isHost;
+          _sawParticipantDelete = false;
           state = state.copyWith(
-            isDeletedByHost: true,
+            isRemovedFromSession: removedByHost,
+            isDeletedByHost: !removedByHost,
             connectionStatus: RealtimeConnectionStatus.live,
           );
           return;
@@ -772,7 +801,19 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
       return Future<void>.value();
     }
 
-    final currentlyClaimed = state.isItemClaimedByMe(itemId);
+    final existingClaim = state.claims.cast<ClaimModel?>().firstWhere(
+      (c) => c?.itemId == itemId && c?.participantId == participantId,
+      orElse: () => null,
+    );
+    final currentlyClaimed = existingClaim != null;
+    if (currentlyClaimed && existingClaim.source == ClaimSource.hostAssigned) {
+      // SECURITY: Participants cannot unclaim host-assigned items/tickets/routes.
+      state = state.copyWith(
+        errorMessage:
+            'This item was assigned by the host and cannot be removed.',
+      );
+      return Future<void>.value();
+    }
     final nextDesired = !currentlyClaimed;
     final epoch = ++_mutationEpoch;
 
@@ -905,7 +946,7 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
           _onInvalidationSignal();
         }
       }
-    } on Object {
+    } on Object catch (e) {
       if (_isDisposed) {
         return;
       }
@@ -931,10 +972,18 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
         );
       }
 
+      final errorText = e is Failure
+          ? (e.code == 'network_error' || e.code == 'timeout'
+                ? 'Could not reach server. Check your connection and try again.'
+                : e.message)
+          : (state.connectionStatus == RealtimeConnectionStatus.offline
+                ? 'You are offline. Changes could not be saved.'
+                : 'Selection is locked or room has advanced.');
+
       state = state.copyWith(
         claims: rolledBack,
         pendingItemIds: <String>{...state.pendingItemIds}..remove(itemId),
-        errorMessage: 'Selection is locked or room has advanced.',
+        errorMessage: errorText,
       );
       _onInvalidationSignal();
     } finally {
@@ -962,7 +1011,9 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
       }
       await sessionRepository.completeMySelection(sessionId);
       await _reReadThroughRLS();
-      ref.invalidate(activeSessionsProvider);
+      if (!_isDisposed) {
+        ref.invalidate(activeSessionsProvider);
+      }
     } on Failure catch (f) {
       if (!_isDisposed) {
         state = state.copyWith(errorMessage: f.message);
@@ -992,7 +1043,9 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
         state = state.copyWith(session: updated);
       }
       await _reReadThroughRLS();
-      ref.invalidate(activeSessionsProvider);
+      if (!_isDisposed) {
+        ref.invalidate(activeSessionsProvider);
+      }
     } on Failure catch (f) {
       if (!_isDisposed) {
         state = state.copyWith(errorMessage: f.message);
@@ -1020,7 +1073,9 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
         state = state.copyWith(session: updated);
       }
       await _reReadThroughRLS();
-      ref.invalidate(activeSessionsProvider);
+      if (!_isDisposed) {
+        ref.invalidate(activeSessionsProvider);
+      }
     } on Failure catch (f) {
       if (!_isDisposed) {
         state = state.copyWith(errorMessage: f.message);
@@ -1044,7 +1099,9 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
     state = state.copyWith(isMutatingRoom: true, errorMessage: null);
     try {
       await sessionRepository.leaveSession(sessionId);
-      ref.invalidate(activeSessionsProvider);
+      if (!_isDisposed) {
+        ref.invalidate(activeSessionsProvider);
+      }
       return true;
     } on Failure catch (f) {
       if (!_isDisposed) {
@@ -1074,7 +1131,9 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
         participantId: participantId,
       );
       await _reReadThroughRLS();
-      ref.invalidate(activeSessionsProvider);
+      if (!_isDisposed) {
+        ref.invalidate(activeSessionsProvider);
+      }
       return true;
     } on Failure catch (f) {
       if (!_isDisposed) {
@@ -1109,10 +1168,10 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
           activeInvite: null,
           isMutatingRoom: false,
         );
+        ref
+          ..invalidate(activeSessionsProvider)
+          ..invalidate(hostDraftSessionsProvider);
       }
-      ref
-        ..invalidate(activeSessionsProvider)
-        ..invalidate(hostDraftSessionsProvider);
       return true;
     } on Failure catch (f) {
       if (!_isDisposed) {
@@ -1137,6 +1196,10 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
   }
 
   Future<void> refresh() async {
+    if (state.session != null) {
+      await _reReadThroughRLS();
+      return;
+    }
     await _fetchInitialData();
   }
 }

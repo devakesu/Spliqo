@@ -128,13 +128,89 @@ class SpliqoDialog extends StatelessWidget {
               ),
               if (actions.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.lg),
-                Row(
-                  children: [
-                    for (var i = 0; i < actions.length; i++) ...[
-                      if (i > 0) const SizedBox(width: AppSpacing.sm + 2),
-                      Expanded(child: actions[i]),
+                Theme(
+                  data: theme.copyWith(
+                    elevatedButtonTheme: ElevatedButtonThemeData(
+                      style:
+                          (theme.elevatedButtonTheme.style ??
+                                  ElevatedButton.styleFrom())
+                              .merge(
+                                ElevatedButton.styleFrom(
+                                  minimumSize: const Size(0, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.sm + 4,
+                                    vertical: AppSpacing.sm + 4,
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                    ),
+                    filledButtonTheme: FilledButtonThemeData(
+                      style:
+                          (theme.filledButtonTheme.style ??
+                                  FilledButton.styleFrom())
+                              .merge(
+                                FilledButton.styleFrom(
+                                  minimumSize: const Size(0, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.sm + 4,
+                                    vertical: AppSpacing.sm + 4,
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                    ),
+                    outlinedButtonTheme: OutlinedButtonThemeData(
+                      style:
+                          (theme.outlinedButtonTheme.style ??
+                                  OutlinedButton.styleFrom())
+                              .merge(
+                                OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.sm + 4,
+                                    vertical: AppSpacing.sm + 4,
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                    ),
+                    textButtonTheme: TextButtonThemeData(
+                      style:
+                          (theme.textButtonTheme.style ??
+                                  TextButton.styleFrom())
+                              .merge(
+                                TextButton.styleFrom(
+                                  minimumSize: const Size(0, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.sm + 4,
+                                    vertical: AppSpacing.sm + 4,
+                                  ),
+                                  textStyle: const TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < actions.length; i++) ...[
+                        if (i > 0) const SizedBox(width: AppSpacing.sm + 2),
+                        Expanded(child: actions[i]),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ],
             ],

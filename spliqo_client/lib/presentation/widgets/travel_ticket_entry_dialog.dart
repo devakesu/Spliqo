@@ -406,7 +406,7 @@ class _SubOptionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Material(
-      color: colors.surfaceVariant.withAlpha(140),
+      color: colors.surfaceVariant,
       borderRadius: AppRadius.roundedMd,
       child: InkWell(
         onTap: onTap,

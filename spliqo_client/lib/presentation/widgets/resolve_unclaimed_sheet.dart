@@ -6,6 +6,7 @@ import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
+import 'package:spliqo/core/utils/session_terminology.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
@@ -87,6 +88,11 @@ class _ResolveUnclaimedSheetState extends State<ResolveUnclaimedSheet> {
     });
   }
 
+  SessionTerminology get _terms => SessionTerminology.fromBooleans(
+    isTravel: widget.isTravel,
+    isRide: widget.isRide,
+  );
+
   Future<void> _openParticipantPicker() async {
     if (_isSubmitting || widget.participants.isEmpty) {
       return;
@@ -100,6 +106,7 @@ class _ResolveUnclaimedSheetState extends State<ResolveUnclaimedSheet> {
         participants: widget.participants,
         selectedParticipantId: _selectedParticipantId,
         currentParticipantId: widget.currentParticipantId,
+        personTitle: _terms.personSingularTitle,
       ),
     );
     if (picked != null && mounted) {
@@ -113,11 +120,8 @@ class _ResolveUnclaimedSheetState extends State<ResolveUnclaimedSheet> {
     if (_selectedItemIds.isEmpty || _isSubmitting) {
       if (_selectedItemIds.isEmpty) {
         setState(() {
-          _errorMessage = widget.isRide
-              ? 'Please select at least one route to resolve.'
-              : (widget.isTravel
-                    ? 'Please select at least one ticket to resolve.'
-                    : 'Please select at least one item to resolve.');
+          _errorMessage =
+              'Please select at least one ${_terms.itemSingular} to resolve.';
         });
       }
       return;
@@ -224,11 +228,7 @@ class _ResolveUnclaimedSheetState extends State<ResolveUnclaimedSheet> {
                       const SizedBox(width: AppSpacing.sm + 2),
                       Expanded(
                         child: Text(
-                          widget.isRide
-                              ? 'Unassigned Routes (${widget.unclaimedItems.length})'
-                              : (widget.isTravel
-                                    ? 'Unassigned Tickets (${widget.unclaimedItems.length})'
-                                    : 'Unresolved Items (${widget.unclaimedItems.length})'),
+                          '${_terms.unresolvedHeaderPrefix} (${widget.unclaimedItems.length})',
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w800,
                             color: colors.textPrimary,
@@ -281,8 +281,7 @@ class _ResolveUnclaimedSheetState extends State<ResolveUnclaimedSheet> {
                         const SizedBox(width: AppSpacing.xs + 2),
                         Expanded(
                           child: Text(
-                            'Selected: ${_selectedItemIds.length} '
-                            '${widget.isRide ? (_selectedItemIds.length == 1 ? "route" : "routes") : (widget.isTravel ? (_selectedItemIds.length == 1 ? "ticket" : "tickets") : (_selectedItemIds.length == 1 ? "item" : "items"))} '
+                            'Selected: ${_terms.itemCountLabel(_selectedItemIds.length)} '
                             '(${CurrencyFormatter.formatPaise(_selectedTotalPaise)})',
                             style: theme.textTheme.labelMedium?.copyWith(
                               color: colors.textPrimary,
@@ -443,14 +442,10 @@ class _ResolveUnclaimedSheetState extends State<ResolveUnclaimedSheet> {
                           // 1. Split equally (ocean blue tonal card)
                           _ActionOptionCard(
                             icon: Icons.call_split_rounded,
-                            title: widget.isRide
-                                ? 'Split Among All Riders'
-                                : (widget.isTravel
-                                      ? 'Split Among All Travellers'
-                                      : 'Split Among All Participants'),
+                            title: _terms.splitAmongAllTitle,
                             subtitle: _activeAction == 'split_all'
                                 ? 'Updating split…'
-                                : 'Divides ${CurrencyFormatter.formatPaise(_selectedTotalPaise)} equally (~${CurrencyFormatter.formatPaise(perPersonSplitPaise)} each for $participantCount ${widget.isRide ? "riders" : (widget.isTravel ? "travellers" : "people")})',
+                                : 'Divides ${CurrencyFormatter.formatPaise(_selectedTotalPaise)} equally (~${CurrencyFormatter.formatPaise(perPersonSplitPaise)} each for $participantCount ${_terms.peoplePlural})',
                             bgColor: colors.infoSoftBg,
                             borderColor: colors.infoBorder,
                             accentColor: colors.infoFg,
@@ -467,9 +462,7 @@ class _ResolveUnclaimedSheetState extends State<ResolveUnclaimedSheet> {
                           // 2. Host absorbs (teal tonal card)
                           _ActionOptionCard(
                             icon: Icons.shield_outlined,
-                            title: widget.isTravel
-                                ? 'Host Absorbs Unassigned'
-                                : 'Host Absorbs Unclaimed',
+                            title: _terms.hostAbsorbsTitle,
                             subtitle: _activeAction == 'host_absorb'
                                 ? 'Updating split…'
                                 : 'Host covers ${CurrencyFormatter.formatPaise(_selectedTotalPaise)} directly.',
@@ -564,7 +557,7 @@ class _ResolveUnclaimedSheetState extends State<ResolveUnclaimedSheet> {
                                             ),
                                             const SizedBox(width: 6),
                                             Text(
-                                              'Assign to specific participant',
+                                              'Assign to specific ${_terms.personSingular}',
                                               style: theme.textTheme.labelMedium
                                                   ?.copyWith(
                                                     fontWeight: FontWeight.w800,
@@ -577,7 +570,7 @@ class _ResolveUnclaimedSheetState extends State<ResolveUnclaimedSheet> {
                                         Semantics(
                                           button: true,
                                           label:
-                                              'Select participant to assign, currently ${selectedParticipant.displayName}',
+                                              'Select ${_terms.personSingular} to assign, currently ${selectedParticipant.displayName}',
                                           child: Material(
                                             color: colors.surface,
                                             shape: RoundedRectangleBorder(
@@ -746,7 +739,7 @@ class _ResolveUnclaimedSheetState extends State<ResolveUnclaimedSheet> {
                                               _activeAction ==
                                                       'assign_to_participant'
                                                   ? 'Assigning…'
-                                                  : 'Confirm Assignment to Participant',
+                                                  : 'Confirm Assignment to ${_terms.personSingularTitle}',
                                               style: const TextStyle(
                                                 fontWeight: FontWeight.w700,
                                               ),
@@ -779,11 +772,13 @@ class _ParticipantPickerSheet extends StatefulWidget {
     required this.participants,
     required this.selectedParticipantId,
     this.currentParticipantId,
+    this.personTitle = 'Participant',
   });
 
   final List<ParticipantModel> participants;
   final String? selectedParticipantId;
   final String? currentParticipantId;
+  final String personTitle;
 
   @override
   State<_ParticipantPickerSheet> createState() =>
@@ -867,7 +862,7 @@ class _ParticipantPickerSheetState extends State<_ParticipantPickerSheet> {
                     const SizedBox(width: AppSpacing.sm + 2),
                     Expanded(
                       child: Text(
-                        'Select Participant',
+                        'Select ${widget.personTitle}',
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w800,
                           color: colors.textPrimary,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +19,7 @@ class _TestEdgePaymentRepository implements PaymentRepository {
   String? confirmedAction;
   PayPreference? lastPreference;
   bool markedPending = false;
+  Completer<void>? updatePreferenceCompleter;
 
   @override
   Future<PaymentIntentModel> getPaymentIntent(String sessionId) async {
@@ -43,6 +46,9 @@ class _TestEdgePaymentRepository implements PaymentRepository {
     required PayPreference preference,
   }) async {
     lastPreference = preference;
+    if (updatePreferenceCompleter != null) {
+      await updatePreferenceCompleter!.future;
+    }
     return SettlementModel(
       participantId: 'part-guest',
       sessionId: sessionId,
@@ -53,7 +59,10 @@ class _TestEdgePaymentRepository implements PaymentRepository {
   }
 
   @override
-  Future<SettlementModel> markPaymentPending(String sessionId) async {
+  Future<SettlementModel> markPaymentPending(
+    String sessionId, {
+    String? idempotencyKey,
+  }) async {
     markedPending = true;
     return const SettlementModel(
       participantId: 'part-guest',
@@ -69,6 +78,7 @@ class _TestEdgePaymentRepository implements PaymentRepository {
     required String sessionId,
     required String targetParticipantId,
     required String action,
+    String? idempotencyKey,
   }) async {
     confirmedParticipantId = targetParticipantId;
     confirmedAction = action;
@@ -807,7 +817,7 @@ void main() {
     );
 
     testWidgets(
-      'host confirming last non-pay-later participant redirects back to Home',
+      'host confirming payment stays on settlement screen and surfaces Pay Later participants first',
       (tester) async {
         tester.view.physicalSize = const Size(430, 1200);
         tester.view.devicePixelRatio = 1.0;
@@ -916,20 +926,27 @@ void main() {
         await tester.tap(find.text('Home Marker'));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Mark Paid').first);
+        await tester.tap(find.text('Mark Paid').last);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Confirm Payment'));
         await tester.pumpAndSettle();
 
         expect(fakeRepo.confirmedAction, 'confirm_paid');
-        expect(find.text('Home Marker'), findsOneWidget);
-        expect(find.byType(SettlementScreen), findsNothing);
-        expect(find.text('All payments settled!'), findsOneWidget);
+        expect(fakeRepo.confirmedParticipantId, 'part-guest');
+        expect(find.byType(SettlementScreen), findsOneWidget);
+        expect(find.text('Payment confirmed.'), findsOneWidget);
+        // Pay Later participant (Guest Carol) is surfaced first for the host.
+        final carolY = tester.getTopLeft(find.text('Guest Carol')).dy;
+        final bobY = tester.getTopLeft(find.text('Guest Bob')).dy;
+        final aliceY = tester.getTopLeft(find.text('Host Alice (You)')).dy;
+        expect(carolY, lessThan(bobY));
+        expect(bobY, lessThan(aliceY));
+        expect(find.textContaining('1 pay later'), findsOneWidget);
       },
     );
 
     testWidgets(
-      'host is redirected home via realtime when last unsettled guest chooses Pay Later',
+      'host stays on settlement screen when guest chooses Pay Later and sees Pay Later first',
       (tester) async {
         tester.view.physicalSize = const Size(430, 1200);
         tester.view.devicePixelRatio = 1.0;
@@ -1019,9 +1036,61 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Home Marker'), findsOneWidget);
-        expect(find.byType(SettlementScreen), findsNothing);
-        expect(find.text('All payments settled!'), findsOneWidget);
+        expect(find.byType(SettlementScreen), findsOneWidget);
+        expect(find.textContaining('1 pay later'), findsOneWidget);
+        expect(find.text('Pay Later'), findsWidgets);
+        final bobY = tester.getTopLeft(find.text('Guest Bob')).dy;
+        final aliceY = tester.getTopLeft(find.text('Host Alice (You)')).dy;
+        expect(bobY, lessThan(aliceY));
+      },
+    );
+
+    testWidgets(
+      'shows immediate loading state while Pay to Host request is in flight',
+      (tester) async {
+        final fakeRepo = _TestEdgePaymentRepository()
+          ..updatePreferenceCompleter = Completer<void>();
+
+        const state = SessionRoomState(
+          session: sampleSession,
+          participants: [hostParticipant, guestParticipant],
+          settlements: [
+            SettlementModel(
+              participantId: 'part-guest',
+              sessionId: sessionId,
+              finalAmountPaise: 30000,
+              payPreference: PayPreference.undecided,
+              payStatus: PayStatus.unpaid,
+            ),
+          ],
+          currentParticipantId: 'part-guest',
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              paymentRepositoryProvider.overrideWithValue(fakeRepo),
+              paymentAssistServiceProvider.overrideWithValue(
+                _TestAssistService(),
+              ),
+              sessionRoomProvider(sessionId).overrideWith(
+                () => _TestSettlementRoomNotifier(sessionId, state),
+              ),
+            ],
+            child: const MaterialApp(
+              home: SettlementScreen(sessionId: sessionId),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Pay to Host'));
+        await tester.pump();
+        expect(find.text('Opening payment…'), findsOneWidget);
+
+        fakeRepo.updatePreferenceCompleter!.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Pay to Host Alice'), findsOneWidget);
       },
     );
   });

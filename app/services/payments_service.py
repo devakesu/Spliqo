@@ -8,7 +8,7 @@ from app.core.errors import ConflictError, ForbiddenError, NotFoundError
 from app.core.security.fle import compute_blind_index, get_envelope_encryptor
 from app.repositories import (
     audit_repo,
-    invites_repo,
+    idempotency_repo,
     sessions_repo,
     settlements_repo,
     users_repo,
@@ -177,11 +177,9 @@ async def save_payout_profile(
             phone_encrypted=phone_encrypted,
             phone_bidx=phone_bidx,
         )
-        await invites_repo.claim_placeholders_by_phone_bidx(
-            conn=conn,
-            user_id=user_id,
-            phone_bidx=phone_bidx,
-        )
+        # SECURITY: Do NOT auto-link placeholders on unverified payout phone edits.
+        # Until verified phone-on-signup exists, placeholders are claimed only via
+        # signed invite links.
         await settlements_repo.replace_payout_profiles(
             conn=conn,
             user_id=user_id,
@@ -294,7 +292,8 @@ async def update_payment_preference(
 ) -> SettlementResponse:
     """Participant updates their payment preference (pay_to_host, pay_restaurant, pay_later)."""
     async with get_db_connection() as conn, conn.transaction():
-        session_row = await sessions_repo.get_session_by_id(conn, session_id)
+        # Global lock order: sessions -> participant_settlements (Section 8.7)
+        session_row = await sessions_repo.lock_session_for_share(conn, session_id)
         if not session_row:
             raise NotFoundError("Session not found.")
 
@@ -308,7 +307,10 @@ async def update_payment_preference(
             raise NotFoundError("Session not found.")
 
         participant_id = str(participant["id"])
-        settlement = await settlements_repo.get_settlement(conn, participant_id)
+        settlement = await settlements_repo.get_settlement_for_update(
+            conn,
+            participant_id,
+        )
         if not settlement:
             raise NotFoundError("Settlement record not found.")
 
@@ -339,37 +341,66 @@ async def update_payment_preference(
         )
 
 
+async def _load_settlement_for_mark_pending(
+    conn: Any,
+    user_id: str,
+    session_id: str,
+) -> tuple[str, dict[str, Any]]:
+    # Global lock order: sessions -> participant_settlements (Section 8.7)
+    session_row = await sessions_repo.lock_session_for_share(conn, session_id)
+    if not session_row:
+        raise NotFoundError("Session not found.")
+    if session_row["status"] != "finalized":
+        raise ConflictError(
+            "Payments can only be marked pending for finalized sessions.",
+        )
+    participant = await sessions_repo.get_participant(conn, session_id, user_id)
+    if not participant:
+        raise NotFoundError("Session not found.")
+    participant_id = str(participant["id"])
+    settlement = await settlements_repo.get_settlement_for_update(conn, participant_id)
+    if not settlement:
+        raise NotFoundError("Settlement record not found.")
+    if settlement["pay_preference"] not in _MARK_PENDING_PREFS:
+        raise ConflictError(
+            "Choose 'pay_to_host' or 'pay_restaurant' before marking payment pending.",
+        )
+    if settlement["pay_status"] != "unpaid":
+        raise ConflictError(f"Payment is already '{settlement['pay_status']}'.")
+    return participant_id, settlement
+
+
 async def mark_payment_pending(
     user_id: str,
     session_id: str,
+    *,
+    idempotency_key: str | None = None,
 ) -> SettlementResponse:
     """Participant marks: 'I have paid' (transitions unpaid -> pending)."""
+    key = idempotency_repo.validate_idempotency_key(idempotency_key)
+    endpoint = f"POST:/v1/sessions/{session_id}/payment-pending"
+    req_hash = idempotency_repo.compute_request_hash({"session_id": session_id})
+
     async with get_db_connection() as conn, conn.transaction():
-        session_row = await sessions_repo.get_session_by_id(conn, session_id)
-        if not session_row:
-            raise NotFoundError("Session not found.")
-
-        participant = await sessions_repo.get_participant(conn, session_id, user_id)
-        if not participant:
-            raise NotFoundError("Session not found.")
-
-        participant_id = str(participant["id"])
-        settlement = await settlements_repo.get_settlement(conn, participant_id)
-        if not settlement:
-            raise NotFoundError("Settlement record not found.")
-
-        if settlement["pay_preference"] not in _MARK_PENDING_PREFS:
-            raise ConflictError(
-                "Choose 'pay_to_host' or 'pay_restaurant' before marking payment pending.",
+        if key is not None:
+            replay = await idempotency_repo.get_idempotency_record(
+                conn,
+                user_id,
+                key,
+                endpoint,
             )
+            if replay is not None:
+                idempotency_repo.ensure_idempotency_hash_match(replay, req_hash)
+                return SettlementResponse.model_validate(replay["response_body"])
 
-        if settlement["pay_status"] != "unpaid":
-            raise ConflictError(f"Payment is already '{settlement['pay_status']}'.")
-
+        participant_id, settlement = await _load_settlement_for_mark_pending(
+            conn,
+            user_id,
+            session_id,
+        )
         updated = await settlements_repo.update_pay_status(
             conn, participant_id, "pending",
         )
-
         await audit_repo.record_audit_event(
             conn=conn,
             actor_id=user_id,
@@ -381,14 +412,24 @@ async def mark_payment_pending(
                 "pay_status": "pending",
             },
         )
-
-        return SettlementResponse(
+        response = SettlementResponse(
             participant_id=str(updated["participant_id"]),
             session_id=str(updated["session_id"]),
             final_amount_paise=updated["final_amount_paise"],
             pay_preference=updated["pay_preference"],
             pay_status=updated["pay_status"],
         )
+        if key is not None:
+            await idempotency_repo.save_idempotency_record(
+                conn,
+                actor_id=user_id,
+                idempotency_key=key,
+                endpoint=endpoint,
+                request_hash=req_hash,
+                status_code=200,
+                response_body=response.model_dump(),
+            )
+        return response
 
 
 async def confirm_payment(
@@ -396,17 +437,49 @@ async def confirm_payment(
     session_id: str,
     target_participant_id: str,
     action: str,
+    *,
+    idempotency_key: str | None = None,
 ) -> SettlementResponse:
     """Host action to confirm or reject receipt of funds (Section 3.6)."""
+    key = idempotency_repo.validate_idempotency_key(idempotency_key)
+    endpoint = f"POST:/v1/sessions/{session_id}/payment-confirm"
+    req_hash = idempotency_repo.compute_request_hash(
+        {
+            "session_id": session_id,
+            "target_participant_id": target_participant_id,
+            "action": action,
+        },
+    )
+
     async with get_db_connection() as conn, conn.transaction():
-        session_row = await sessions_repo.get_session_by_id(conn, session_id)
+        if key is not None:
+            replay = await idempotency_repo.get_idempotency_record(
+                conn,
+                user_id,
+                key,
+                endpoint,
+            )
+            if replay is not None:
+                idempotency_repo.ensure_idempotency_hash_match(replay, req_hash)
+                return SettlementResponse.model_validate(replay["response_body"])
+
+        # Global lock order: sessions -> participant_settlements (Section 8.7)
+        session_row = await sessions_repo.lock_session_for_share(conn, session_id)
         if not session_row:
             raise NotFoundError("Session not found.")
 
         if str(session_row["host_id"]) != user_id:
             raise ForbiddenError("Only the host can confirm or reject payments.")
 
-        settlement = await settlements_repo.get_settlement(conn, target_participant_id)
+        if session_row["status"] != "finalized":
+            raise ConflictError(
+                "Payments can only be confirmed or rejected for finalized sessions.",
+            )
+
+        settlement = await settlements_repo.get_settlement_for_update(
+            conn,
+            target_participant_id,
+        )
         # SECURITY: Prevent cross-session IDOR on target_participant_id.
         if not settlement or str(settlement["session_id"]) != session_id:
             raise NotFoundError("Settlement record not found.")
@@ -430,10 +503,21 @@ async def confirm_payment(
             after_state=updated,
         )
 
-        return SettlementResponse(
+        response = SettlementResponse(
             participant_id=str(updated["participant_id"]),
             session_id=str(updated["session_id"]),
             final_amount_paise=updated["final_amount_paise"],
             pay_preference=updated["pay_preference"],
             pay_status=updated["pay_status"],
         )
+        if key is not None:
+            await idempotency_repo.save_idempotency_record(
+                conn,
+                actor_id=user_id,
+                idempotency_key=key,
+                endpoint=endpoint,
+                request_hash=req_hash,
+                status_code=200,
+                response_body=response.model_dump(),
+            )
+        return response

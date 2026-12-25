@@ -24,26 +24,42 @@ async def get_claims_by_session(
     return dict(result)
 
 
+async def bulk_insert_claims(
+    conn: asyncpg.Connection,
+    session_id: str,
+    claims: list[tuple[str, str]],  # (item_id, participant_id)
+    *,
+    source: str = "self",
+) -> None:
+    """Batch-insert idempotent claims scoped to session_id using a single unnest query."""
+    deduped = list(dict.fromkeys(claims))
+    if not deduped:
+        return
+    item_ids = [pair[0] for pair in deduped]
+    participant_ids = [pair[1] for pair in deduped]
+    await conn.execute(
+        """
+        INSERT INTO public.item_claims (
+          session_id, item_id, participant_id, source
+        )
+        SELECT $1, x.item_id, x.participant_id, $4::public.claim_source
+        FROM unnest($2::uuid[], $3::uuid[]) AS x(item_id, participant_id)
+        ON CONFLICT (item_id, participant_id) DO NOTHING;
+        """,
+        session_id,
+        item_ids,
+        participant_ids,
+        source,
+    )
+
+
 async def bulk_insert_host_claims(
     conn: asyncpg.Connection,
     session_id: str,
     claims: list[tuple[str, str]],  # (item_id, participant_id)
 ) -> None:
     """Insert host-assigned claims during reviewing resolution."""
-    if not claims:
-        return
-    for item_id, participant_id in claims:
-        await conn.execute(
-            """
-            INSERT INTO public.item_claims (
-              session_id, item_id, participant_id, source
-            ) VALUES ($1, $2, $3, 'host_assigned')
-            ON CONFLICT (item_id, participant_id) DO NOTHING;
-            """,
-            session_id,
-            item_id,
-            participant_id,
-        )
+    await bulk_insert_claims(conn, session_id, claims, source="host_assigned")
 
 
 async def replace_item_claims_host(
@@ -98,19 +114,20 @@ async def replace_item_claims_host(
             removed_ids,
         )
 
-    for pid in target_ids:
-        if pid in existing_ids:
-            continue
+    new_pids = [pid for pid in target_ids if pid not in existing_ids]
+    if new_pids:
         await conn.execute(
             """
             INSERT INTO public.item_claims (
               session_id, item_id, participant_id, source
-            ) VALUES ($1, $2, $3, 'host_assigned')
+            )
+            SELECT $1, $2, pid, 'host_assigned'
+            FROM unnest($3::uuid[]) AS pid
             ON CONFLICT (item_id, participant_id) DO NOTHING;
             """,
             session_id,
             item_id,
-            pid,
+            new_pids,
         )
 
 

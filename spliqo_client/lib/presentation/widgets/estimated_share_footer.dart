@@ -8,6 +8,7 @@ import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/presentation/widgets/animated_paise_counter.dart';
+import 'package:spliqo/presentation/widgets/spliqo_dialog.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 
 /// Sticky bottom dock displaying the running provisional share adhering to Section 15.3:
@@ -45,71 +46,20 @@ class EstimatedShareFooter extends StatelessWidget {
     final formattedEstimate = CurrencyFormatter.formatPaise(
       estimatedSharePaise,
     );
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showSpliqoDialog<bool>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: colors.surface,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.roundedXl,
-          side: BorderSide(color: colors.border),
-        ),
-        titlePadding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.sm,
-        ),
-        contentPadding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          0,
-          AppSpacing.lg,
-          AppSpacing.lg,
-        ),
-        actionsPadding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          0,
-          AppSpacing.lg,
-          AppSpacing.lg,
-        ),
-        title: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: isZeroItems
-                    ? colors.warningSoftBg
-                    : colors.primarySoftBg,
-                borderRadius: AppRadius.roundedSm,
-                border: Border.all(
-                  color: isZeroItems
-                      ? colors.warningBorder
-                      : colors.primaryBorder,
-                ),
-              ),
-              child: Icon(
-                isZeroItems
-                    ? Icons.help_outline_rounded
-                    : Icons.check_circle_outline_rounded,
-                color: isZeroItems ? colors.warningFg : colors.primaryFg,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm + 4),
-            Expanded(
-              child: Text(
-                isZeroItems
-                    ? AppStrings.zeroItemsDoneTitle
-                    : 'Lock your selection?',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: colors.textPrimary,
-                ),
-              ),
-            ),
-          ],
-        ),
+      builder: (dialogCtx) => SpliqoDialog(
+        title: isZeroItems
+            ? AppStrings.zeroItemsDoneTitle
+            : 'Lock your selection?',
+        icon: isZeroItems
+            ? Icons.help_outline_rounded
+            : Icons.check_circle_outline_rounded,
+        iconColor: isZeroItems ? colors.warningFg : colors.primaryFg,
+        iconBgColor: isZeroItems ? colors.warningSoftBg : colors.primarySoftBg,
+        iconBorderColor: isZeroItems
+            ? colors.warningBorder
+            : colors.primaryBorder,
         content: Text(
           isZeroItems
               ? AppStrings.zeroItemsDoneMessage
@@ -120,40 +70,32 @@ class EstimatedShareFooter extends StatelessWidget {
           ),
         ),
         actions: [
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => Navigator.of(dialogCtx).pop(false),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(46),
-                    foregroundColor: colors.textPrimary,
-                    side: BorderSide(color: colors.borderStrong),
-                  ),
-                  child: const Text(AppStrings.foodBillCancelCTA),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm + 2),
-              Expanded(
-                child: ElevatedButton.icon(
-                  key: ValueKey(
-                    isZeroItems
-                        ? 'zero_items_confirm_done_btn'
-                        : 'confirm_done_selecting_btn',
-                  ),
-                  onPressed: () => Navigator.of(dialogCtx).pop(true),
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(46),
-                  ),
-                  icon: const Icon(Icons.lock_outline_rounded, size: 18),
-                  label: Text(
-                    isZeroItems
-                        ? AppStrings.zeroItemsDoneConfirmCTA
-                        : 'Lock In',
-                  ),
-                ),
-              ),
-            ],
+          OutlinedButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colors.textPrimary,
+              side: BorderSide(color: colors.borderStrong),
+            ),
+            child: const Text(
+              AppStrings.foodBillCancelCTA,
+              textAlign: TextAlign.center,
+            ),
+          ),
+          ElevatedButton(
+            key: ValueKey(
+              isZeroItems
+                  ? 'zero_items_confirm_done_btn'
+                  : 'confirm_done_selecting_btn',
+            ),
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: colors.actionPrimaryBg,
+              foregroundColor: AppColors.white,
+            ),
+            child: Text(
+              isZeroItems ? AppStrings.zeroItemsDoneConfirmCTA : 'Lock In',
+              textAlign: TextAlign.center,
+            ),
           ),
         ],
       ),

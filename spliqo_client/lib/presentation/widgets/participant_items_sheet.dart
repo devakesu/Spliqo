@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
+import 'package:spliqo/core/utils/session_terminology.dart';
 import 'package:spliqo/domain/allocation/allocation.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
@@ -141,6 +142,13 @@ class _ParticipantItemsSheetState extends State<ParticipantItemsSheet> {
     final isHost = participant.role == ParticipantRole.host;
     final totalPaise = widget.summaryTotalPaise ?? itemsSubtotalPaise;
     final adjustmentsPaise = totalPaise - itemsSubtotalPaise;
+    final terms = SessionTerminology.fromBooleans(
+      isTravel: widget.isTravel,
+      isRide: widget.isRide,
+    );
+    final countableCount = terms.isTravel
+        ? items.where((e) => !e.item.isSharedFee).length
+        : items.length;
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -236,11 +244,7 @@ class _ParticipantItemsSheetState extends State<ParticipantItemsSheet> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            widget.isRide
-                                ? '${items.where((e) => !e.item.isSharedFee).length} ${items.where((e) => !e.item.isSharedFee).length == 1 ? "route" : "routes"} assigned'
-                                : (widget.isTravel
-                                      ? '${items.where((e) => !e.item.isSharedFee).length} ${items.where((e) => !e.item.isSharedFee).length == 1 ? "ticket" : "tickets"} assigned'
-                                      : '${items.length} ${items.length == 1 ? "item" : "items"} claimed'),
+                            '${terms.itemCountLabel(countableCount)} ${terms.claimVerbPast}',
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: colors.textSecondary,
                               fontWeight: FontWeight.w600,
@@ -276,21 +280,13 @@ class _ParticipantItemsSheetState extends State<ParticipantItemsSheet> {
                     child: Column(
                       children: [
                         Icon(
-                          widget.isRide
-                              ? Icons.route_rounded
-                              : (widget.isTravel
-                                    ? Icons.confirmation_number_outlined
-                                    : Icons.restaurant_menu_rounded),
+                          terms.emptyItemIcon,
                           size: 32,
                           color: colors.textMuted,
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         Text(
-                          widget.isRide
-                              ? 'No routes assigned yet'
-                              : (widget.isTravel
-                                    ? 'No tickets assigned yet'
-                                    : 'No items claimed yet'),
+                          'No ${terms.itemPlural} ${terms.claimVerbPast} yet',
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: colors.textPrimary,
@@ -298,9 +294,9 @@ class _ParticipantItemsSheetState extends State<ParticipantItemsSheet> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          widget.isRide
+                          terms.isRide
                               ? 'Route segments claimed by or assigned to this rider will appear here.'
-                              : (widget.isTravel
+                              : (terms.isTravel
                                     ? 'Tickets claimed by or assigned to this traveller will appear here.'
                                     : 'Items claimed by or assigned to this participant will appear here.'),
                           textAlign: TextAlign.center,
@@ -505,11 +501,7 @@ class _ParticipantItemsSheetState extends State<ParticipantItemsSheet> {
                     child: Column(
                       children: [
                         _SummaryLine(
-                          label: widget.isRide
-                              ? 'Routes Subtotal'
-                              : (widget.isTravel
-                                    ? 'Tickets & Fees Subtotal'
-                                    : 'Items Subtotal'),
+                          label: terms.subtotalSummaryLabel,
                           amountPaise: itemsSubtotalPaise,
                         ),
                         const SizedBox(height: 6),

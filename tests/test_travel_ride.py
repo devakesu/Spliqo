@@ -602,7 +602,7 @@ async def test_join_ride_defaults_to_full_ride_and_preserves_host_claims() -> No
             new=AsyncMock(return_value={}),
         ),
         patch(
-            "app.services.participants_service.claims_repo.insert_single_claim",
+            "app.services.participants_service.claims_repo.bulk_insert_claims",
             new=insert_spy,
         ),
         patch(
@@ -620,10 +620,11 @@ async def test_join_ride_defaults_to_full_ride_and_preserves_host_claims() -> No
             display_name="Alex",
         )
 
-    assert insert_spy.await_count == 2
-    inserted_items = {c.args[2] for c in insert_spy.await_args_list}
-    assert inserted_items == {leg1_id, leg2_id}
-    assert all(c.kwargs["source"] == "self" for c in insert_spy.await_args_list)
+    assert insert_spy.await_count == 1
+    assert insert_spy.await_args is not None
+    inserted_pairs = insert_spy.await_args.args[2]
+    assert {pair[0] for pair in inserted_pairs} == {leg1_id, leg2_id}
+    assert insert_spy.await_args.kwargs["source"] == "self"
 
     # Existing host-assigned claim prevents overwriting with default Full Ride.
     insert_spy.reset_mock()
@@ -637,7 +638,7 @@ async def test_join_ride_defaults_to_full_ride_and_preserves_host_claims() -> No
             new=AsyncMock(return_value={leg2_id: [rider_id]}),
         ),
         patch(
-            "app.services.participants_service.claims_repo.insert_single_claim",
+            "app.services.participants_service.claims_repo.bulk_insert_claims",
             new=insert_spy,
         ),
     ):

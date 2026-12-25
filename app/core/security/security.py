@@ -12,6 +12,9 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.responses import JSONResponse
 from starlette.types import Message
 
+from app.core.errors import format_error_response
+from app.core.infra.correlation import get_request_id
+
 logger = logging.getLogger(__name__)
 
 # 10 MB maximum request payload size limit
@@ -30,11 +33,11 @@ def _check_content_length(content_length: str | None) -> Response | None:
             )
             return JSONResponse(
                 status_code=413,
-                content={
-                    "detail": (
-                        "Payload too large. Maximum allowed request payload is 10MB."
-                    ),
-                },
+                content=format_error_response(
+                    code="payload_too_large",
+                    message="Payload too large. Maximum allowed request payload is 10MB.",
+                    request_id=get_request_id() or "unknown",
+                ),
             )
     except ValueError:
         pass
@@ -107,7 +110,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             )
         else:
             headers["Cross-Origin-Resource-Policy"] = "same-origin"
-            if path.startswith("/api/"):
+            if path.startswith("/api/") or path.startswith("/v1/"):
                 headers["Cache-Control"] = "no-store, max-age=0"
 
         headers["Server"] = "Spliqo-Engine"
@@ -167,6 +170,12 @@ class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
             if exc.status_code == 413:
                 return JSONResponse(
                     status_code=413,
-                    content={"detail": exc.detail},
+                    content=format_error_response(
+                        code="payload_too_large",
+                        message=str(exc.detail),
+                        request_id=getattr(request.state, "request_id", None)
+                        or get_request_id()
+                        or "unknown",
+                    ),
                 )
             raise

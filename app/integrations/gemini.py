@@ -510,6 +510,12 @@ def _reconcile_parsed_receipt(
         parsed.tax_paise = component_tax
 
     items_sum = sum(i.price_paise for i in expanded)
+    if items_sum > MAX_RECEIPT_TOTAL_PAISE:
+        raise SpliqoBaseError(
+            code="receipt_total_exceeded",
+            message="Parsed receipt total exceeds the maximum allowed limit.",
+            status_code=422,
+        )
     if items_sum != parsed.subtotal_paise:
         flags.append("subtotal_mismatch")
         parsed.subtotal_paise = items_sum
@@ -696,12 +702,36 @@ def _record_response_status(status_code: int) -> None:
         gemini_circuit_breaker.record_failure()
 
 
+MAX_GEMINI_RESPONSE_BYTES: Final[int] = 2 * 1024 * 1024
+
+
+async def _read_bounded_response(resp: httpx.Response) -> httpx.Response:
+    """Buffer a streaming Gemini HTTP response enforcing MAX_GEMINI_RESPONSE_BYTES."""
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in resp.aiter_bytes():
+        total += len(chunk)
+        if total > MAX_GEMINI_RESPONSE_BYTES:
+            raise SpliqoBaseError(
+                code="ocr_service_error",
+                message="Receipt parsing response exceeded size limit.",
+                status_code=502,
+            )
+        chunks.append(chunk)
+    return httpx.Response(
+        status_code=resp.status_code,
+        headers=resp.headers,
+        content=b"".join(chunks),
+        request=resp.request,
+    )
+
+
 async def _post_gemini_with_retry(
     url: str,
     headers: dict[str, str],
     payload: dict[str, Any],
 ) -> httpx.Response:
-    """POST to Gemini with bounded exponential backoff, jitter, and circuit breaker."""
+    """POST to Gemini with bounded exponential backoff, jitter, byte cap, and circuit breaker."""
     gemini_circuit_breaker.ensure_closed()
     timeout = httpx.Timeout(connect=5.0, read=48.0, write=10.0, pool=5.0)
     last_error: Exception | None = None
@@ -710,7 +740,13 @@ async def _post_gemini_with_retry(
         for attempt in range(MAX_RETRIES + 1):
             started = time.monotonic()
             try:
-                resp = await client.post(url, headers=headers, json=payload)
+                async with client.stream(
+                    "POST",
+                    url,
+                    headers=headers,
+                    json=payload,
+                ) as raw_resp:
+                    resp = await _read_bounded_response(raw_resp)
                 elapsed_ms = int((time.monotonic() - started) * 1000)
                 logger.info(
                     "Gemini response model=%s attempt=%d status=%d elapsed_ms=%d",

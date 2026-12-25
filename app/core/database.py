@@ -1,5 +1,6 @@
 """Database connection pool management using asyncpg."""
 
+import asyncio
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -30,6 +31,13 @@ async def init_db_pool() -> asyncpg.Pool:
             min_size=settings.database_pool_min,
             max_size=settings.database_pool_max,
             statement_cache_size=0,
+            command_timeout=15.0,
+            timeout=10.0,
+            server_settings={
+                "statement_timeout": "15000",
+                "lock_timeout": "5000",
+                "idle_in_transaction_session_timeout": "30000",
+            },
             ssl=ssl_arg,
         )
     return _pool
@@ -57,3 +65,15 @@ async def get_db_connection() -> AsyncGenerator[Any, None]:
     pool = get_db_pool()
     async with pool.acquire() as conn:
         yield conn
+
+
+async def check_db_readiness(timeout_seconds: float = 2.0) -> bool:
+    """Return True if the DB pool is initialized and answers SELECT 1 within timeout."""
+    if _pool is None:
+        return False
+    try:
+        async with asyncio.timeout(timeout_seconds), _pool.acquire() as conn:
+            val = await conn.fetchval("SELECT 1;")
+            return val == 1
+    except (asyncpg.PostgresError, OSError, TimeoutError, RuntimeError):
+        return False

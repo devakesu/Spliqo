@@ -219,7 +219,7 @@ class _TravelOptionTile extends StatelessWidget {
     final colors = AppSemanticColors.of(context);
 
     return Material(
-      color: enabled ? colors.surface : colors.surfaceVariant.withAlpha(110),
+      color: enabled ? colors.surface : colors.surfaceVariant,
       borderRadius: AppRadius.roundedLg,
       child: InkWell(
         onTap: onTap,

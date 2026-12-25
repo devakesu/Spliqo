@@ -79,6 +79,29 @@ abstract final class AppTheme {
           elevation: 0,
           backgroundColor: AppColors.brandPrimary,
           foregroundColor: AppColors.onPrimaryLight,
+          disabledBackgroundColor: AppColors.disabledBgLight,
+          disabledForegroundColor: AppColors.disabledFgLight,
+          shape: const RoundedRectangleBorder(
+            borderRadius: AppRadius.roundedFull,
+          ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.md,
+          ),
+          textStyle: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.2,
+          ),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          elevation: 0,
+          backgroundColor: AppColors.brandPrimary,
+          foregroundColor: AppColors.white,
+          disabledBackgroundColor: AppColors.disabledBgLight,
+          disabledForegroundColor: AppColors.disabledFgLight,
           shape: const RoundedRectangleBorder(
             borderRadius: AppRadius.roundedFull,
           ),
@@ -96,6 +119,7 @@ abstract final class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.brandPrimaryDeep,
+          disabledForegroundColor: AppColors.disabledFgLight,
           side: const BorderSide(color: AppColors.brandPrimary, width: 1.5),
           shape: const RoundedRectangleBorder(
             borderRadius: AppRadius.roundedFull,
@@ -105,6 +129,13 @@ abstract final class AppTheme {
             vertical: AppSpacing.md,
           ),
           textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.brandPrimaryDeep,
+          disabledForegroundColor: AppColors.disabledFgLight,
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
         ),
       ),
       inputDecorationTheme: const InputDecorationTheme(
@@ -288,6 +319,29 @@ abstract final class AppTheme {
           elevation: 0,
           backgroundColor: AppColors.brandPrimary,
           foregroundColor: AppColors.white,
+          disabledBackgroundColor: AppColors.disabledBgDark,
+          disabledForegroundColor: AppColors.disabledFgDark,
+          shape: const RoundedRectangleBorder(
+            borderRadius: AppRadius.roundedFull,
+          ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.md,
+          ),
+          textStyle: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.2,
+          ),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          elevation: 0,
+          backgroundColor: AppColors.brandPrimary,
+          foregroundColor: AppColors.white,
+          disabledBackgroundColor: AppColors.disabledBgDark,
+          disabledForegroundColor: AppColors.disabledFgDark,
           shape: const RoundedRectangleBorder(
             borderRadius: AppRadius.roundedFull,
           ),
@@ -305,6 +359,7 @@ abstract final class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.brandPrimaryInkDark,
+          disabledForegroundColor: AppColors.disabledFgDark,
           side: const BorderSide(
             color: AppColors.brandPrimaryLight,
             width: 1.5,
@@ -317,6 +372,13 @@ abstract final class AppTheme {
             vertical: AppSpacing.md,
           ),
           textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.brandPrimaryInkDark,
+          disabledForegroundColor: AppColors.disabledFgDark,
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
         ),
       ),
       inputDecorationTheme: const InputDecorationTheme(

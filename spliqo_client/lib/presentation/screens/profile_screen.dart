@@ -1260,9 +1260,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
     Widget? suffixIcon,
   }) {
     final colors = AppSemanticColors.of(context);
-    final fillColor = isDark
-        ? colors.surfaceVariant.withValues(alpha: 0.65)
-        : colors.canvas;
+    final fillColor = isDark ? colors.inputFill : colors.canvas;
 
     return InputDecoration(
       labelText: labelText,
@@ -1595,21 +1593,29 @@ class _UnsavedChangesDialog extends StatelessWidget {
         ),
       ),
       actions: [
-        TextButton.icon(
+        TextButton(
           onPressed: () =>
               Navigator.of(context).pop(_UnsavedExitAction.discard),
           style: TextButton.styleFrom(
             foregroundColor: colors.errorFg,
             minimumSize: const Size(48, 48),
           ),
-          icon: const Icon(Icons.delete_sweep_rounded, size: 18),
-          label: const Text(AppStrings.discardChangesCTA),
+          child: const Text(
+            AppStrings.discardChangesCTA,
+            textAlign: TextAlign.center,
+          ),
         ),
-        ElevatedButton.icon(
+        ElevatedButton(
           onPressed: () => Navigator.of(context).pop(_UnsavedExitAction.save),
-          style: ElevatedButton.styleFrom(minimumSize: const Size(48, 48)),
-          icon: const Icon(Icons.check_rounded, size: 18),
-          label: const Text(AppStrings.saveBeforeLeavingCTA),
+          style: ElevatedButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            backgroundColor: colors.actionPrimaryBg,
+            foregroundColor: AppColors.white,
+          ),
+          child: const Text(
+            AppStrings.saveBeforeLeavingCTA,
+            textAlign: TextAlign.center,
+          ),
         ),
       ],
     );
@@ -1701,20 +1707,25 @@ class _ConfirmChangesDialog extends StatelessWidget {
         ),
       ),
       actions: [
-        TextButton.icon(
+        TextButton(
           onPressed: () => Navigator.of(context).pop(false),
           style: TextButton.styleFrom(
             foregroundColor: colors.textSecondary,
             minimumSize: const Size(48, 48),
           ),
-          icon: const Icon(Icons.close_rounded, size: 18),
-          label: const Text('Cancel'),
+          child: const Text('Cancel', textAlign: TextAlign.center),
         ),
-        ElevatedButton.icon(
+        ElevatedButton(
           onPressed: () => Navigator.of(context).pop(true),
-          style: ElevatedButton.styleFrom(minimumSize: const Size(48, 48)),
-          icon: const Icon(Icons.check_rounded, size: 18),
-          label: const Text(AppStrings.confirmSaveCTA),
+          style: ElevatedButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            backgroundColor: colors.actionPrimaryBg,
+            foregroundColor: AppColors.white,
+          ),
+          child: const Text(
+            AppStrings.confirmSaveCTA,
+            textAlign: TextAlign.center,
+          ),
         ),
       ],
     );
@@ -2210,7 +2221,7 @@ class _GradientSaveButtonState extends State<_GradientSaveButton> {
                             children: [
                               const Icon(
                                 Icons.check_rounded,
-                                color: Colors.white,
+                                color: AppColors.white,
                                 size: 20,
                               ),
                               const SizedBox(width: AppSpacing.sm),
@@ -2219,7 +2230,7 @@ class _GradientSaveButtonState extends State<_GradientSaveButton> {
                                   widget.label,
                                   textAlign: TextAlign.center,
                                   style: const TextStyle(
-                                    color: Colors.white,
+                                    color: AppColors.white,
                                     fontSize: 15.5,
                                     fontWeight: FontWeight.w700,
                                     letterSpacing: 0.2,

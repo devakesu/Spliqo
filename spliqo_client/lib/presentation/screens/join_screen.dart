@@ -1,21 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/errors/failures.dart';
-import 'package:spliqo/core/router/route_paths.dart';
+import 'package:spliqo/core/router/session_destination.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/domain/models/session.dart';
-import 'package:spliqo/presentation/screens/active_room_screen.dart';
-import 'package:spliqo/presentation/screens/travel_participant_screen.dart';
-import 'package:spliqo/presentation/screens/travel_ride_participant_screen.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/state/auth_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
@@ -94,49 +89,32 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
           .joinSession(inviteToken: code, displayName: name);
 
       final sessionId = participant.sessionId;
-      final isRide = participant.sessionCategory == SessionCategory.travelRide;
-      final isTravel =
-          participant.sessionCategory == SessionCategory.travelTransit;
-      ref.invalidate(activeSessionsProvider);
+      final target = sessionDestinationRoute(
+        sessionId: sessionId,
+        category: participant.sessionCategory,
+        status: SessionStatus.active,
+        isHost: false,
+      );
       if (mounted) {
-        if (GoRouter.maybeOf(context) != null) {
-          unawaited(
-            context.push(
-              isRide
-                  ? AppRoutes.travelRideSession(sessionId)
-                  : (isTravel
-                        ? AppRoutes.travelSession(sessionId)
-                        : AppRoutes.room(sessionId)),
-            ),
-          );
-        } else {
-          await Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => isRide
-                  ? TravelRideParticipantScreen(sessionId: sessionId)
-                  : (isTravel
-                        ? TravelParticipantScreen(sessionId: sessionId)
-                        : ActiveRoomScreen(sessionId: sessionId)),
-            ),
-          );
-        }
+        ref.invalidate(activeSessionsProvider);
+        unawaited(pushSessionDestination(context, target));
       }
     } on Failure catch (e) {
       if (!mounted) {
         return;
       }
-      setState(() {
-        _isLoading = false;
-        _errorMessage = e.message;
-      });
-    } on Exception {
+      setState(() => _errorMessage = e.message);
+    } on Object {
       if (!mounted) {
         return;
       }
-      setState(() {
-        _isLoading = false;
-        _errorMessage = 'Could not join this split. Please check the invite link and try again.';
-      });
+      setState(
+        () => _errorMessage = 'Could not join this split. Please check the invite link and try again.',
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -244,11 +222,6 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
                     controller: _codeController,
                     autocorrect: false,
                     enableSuggestions: false,
-                    inputFormatters: [
-                      LengthLimitingTextInputFormatter(
-                        SpliqoInviteLink.maxCodeLength,
-                      ),
-                    ],
                     decoration: const InputDecoration(
                       hintText: AppStrings.joinCodeHint,
                       prefixIcon: Icon(Icons.tag_rounded),

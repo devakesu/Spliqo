@@ -280,7 +280,7 @@ class _QuantityStepper extends StatelessWidget {
     final theme = Theme.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.surfaceVariant.withValues(alpha: 0.72),
+        color: colors.surfaceVariant,
         borderRadius: AppRadius.roundedMd,
         border: Border.all(color: colors.border),
       ),

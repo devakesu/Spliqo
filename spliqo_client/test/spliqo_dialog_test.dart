@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/theme/app_theme.dart';
 import 'package:spliqo/presentation/widgets/spliqo_dialog.dart';
 
@@ -95,6 +96,46 @@ void main() {
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       expect(find.text('Adjust Tax'), findsNothing);
+    });
+
+    test('dark theme uses solid opaque button and tonal fill tokens', () {
+      final dark = AppSemanticColors.dark;
+      for (final color in [
+        dark.actionPrimaryBg,
+        dark.actionInfoBg,
+        dark.actionSecondaryBg,
+        dark.actionWarningBg,
+        dark.actionTealBg,
+        dark.actionErrorBg,
+        dark.actionDisabledBg,
+        dark.actionDisabledFg,
+        dark.primarySoftBg,
+        dark.secondarySoftBg,
+        dark.infoSoftBg,
+        dark.successSoftBg,
+        dark.successBadgeBg,
+        dark.warningSoftBg,
+        dark.warningBadgeBg,
+        dark.tealSoftBg,
+        dark.errorSoftBg,
+      ]) {
+        expect(color.a, 1.0);
+      }
+
+      final darkTheme = AppTheme.darkTheme;
+      expect(darkTheme.filledButtonTheme.style, isNotNull);
+      final elevatedDisabledBg = darkTheme
+          .elevatedButtonTheme
+          .style
+          ?.backgroundColor
+          ?.resolve({WidgetState.disabled});
+      final filledDisabledBg = darkTheme
+          .filledButtonTheme
+          .style
+          ?.backgroundColor
+          ?.resolve({WidgetState.disabled});
+      expect(elevatedDisabledBg?.a, 1.0);
+      expect(filledDisabledBg?.a, 1.0);
     });
   });
 }

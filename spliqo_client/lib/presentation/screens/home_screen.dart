@@ -6,22 +6,19 @@ import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
+import 'package:spliqo/core/router/session_destination.dart';
 import 'package:spliqo/core/router/session_navigation.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/theme/app_typography.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
+import 'package:spliqo/core/utils/session_terminology.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/domain/models/travel_ride_models.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
-import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
-import 'package:spliqo/presentation/screens/host_review_screen.dart';
-import 'package:spliqo/presentation/screens/settlement_screen.dart';
-import 'package:spliqo/presentation/screens/travel_participant_screen.dart';
-import 'package:spliqo/presentation/screens/travel_ride_participant_screen.dart';
 import 'package:spliqo/presentation/screens/travel_ride_screen.dart';
 import 'package:spliqo/presentation/screens/travel_transit_screen.dart';
 import 'package:spliqo/presentation/widgets/food_bill_entry_dialog.dart';
@@ -139,13 +136,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       initialToken: initialToken,
     );
     if (result != null && mounted) {
-      if (result.category == SessionCategory.travelRide) {
-        await _pushTravelRideParticipant(result.sessionId);
-      } else if (result.category == SessionCategory.travelTransit) {
-        await _pushTravelParticipant(result.sessionId);
-      } else {
-        await _pushActiveRoom(result.sessionId);
-      }
+      await pushSessionDestination(
+        context,
+        sessionDestinationRoute(
+          sessionId: result.sessionId,
+          category: result.category,
+          status: SessionStatus.active,
+          isHost: false,
+        ),
+      );
+      _refreshHomeLists();
     }
   }
 
@@ -155,19 +155,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     } else {
       await Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => TravelRideScreen(args: args)),
-      );
-    }
-    _refreshHomeLists();
-  }
-
-  Future<void> _pushTravelRideParticipant(String sessionId) async {
-    if (GoRouter.maybeOf(context) != null) {
-      await context.push(AppRoutes.travelRideSession(sessionId));
-    } else {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => TravelRideParticipantScreen(sessionId: sessionId),
-        ),
       );
     }
     _refreshHomeLists();
@@ -186,7 +173,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         return;
       }
       setState(() => _resumingDraftId = null);
-      await _pushTravelRide(TravelRideRouteArgs(initialSession: fullSession));
+      await pushSessionDestination(
+        context,
+        sessionDestinationRoute(
+          sessionId: fullSession.id,
+          category: fullSession.category,
+          status: fullSession.status,
+          isHost: true,
+          initialSession: fullSession,
+        ),
+      );
+      _refreshHomeLists();
     } on Object {
       if (!mounted) {
         return;
@@ -194,19 +191,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       setState(() => _resumingDraftId = null);
       SpliqoToast.error(context, 'Could not open this ride split.');
     }
-  }
-
-  Future<void> _pushTravelParticipant(String sessionId) async {
-    if (GoRouter.maybeOf(context) != null) {
-      await context.push(AppRoutes.travelSession(sessionId));
-    } else {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => TravelParticipantScreen(sessionId: sessionId),
-        ),
-      );
-    }
-    _refreshHomeLists();
   }
 
   Future<void> _handleResumeTravelActive(String sessionId) async {
@@ -222,12 +206,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         return;
       }
       setState(() => _resumingDraftId = null);
-      await _pushTravelTransit(
-        TravelTransitRouteArgs(
-          mode: TravelEntryMode.manual,
+      await pushSessionDestination(
+        context,
+        sessionDestinationRoute(
+          sessionId: fullSession.id,
+          category: fullSession.category,
+          status: fullSession.status,
+          isHost: true,
           initialSession: fullSession,
         ),
       );
+      _refreshHomeLists();
     } on Object {
       if (!mounted) {
         return;
@@ -239,8 +228,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   Future<void> _handleActiveSplitTap(ActiveSessionSummary item) async {
     final session = item.session;
-    final isTravel = session.category.isTravel;
-    final isRide = session.category.isRide;
 
     if (!item.isHost && !item.myAccepted) {
       final accepted = await TravelInviteAcceptSheet.show(
@@ -256,37 +243,41 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       if (!accepted || !mounted) {
         return;
       }
-      if (item.isFinalized) {
-        await _pushSettlement(session.id);
-      } else if (isRide) {
-        await _pushTravelRideParticipant(session.id);
-      } else if (isTravel) {
-        await _pushTravelParticipant(session.id);
+      await pushSessionDestination(
+        context,
+        sessionDestinationRoute(
+          sessionId: session.id,
+          category: session.category,
+          status: session.status,
+          isHost: false,
+        ),
+      );
+      _refreshHomeLists();
+      return;
+    }
+
+    if (item.isHost &&
+        !item.isFinalized &&
+        session.status != SessionStatus.reviewing &&
+        session.category.isTravel) {
+      if (session.category.isRide) {
+        await _handleResumeTravelRideActive(session.id);
       } else {
-        await _pushActiveRoom(session.id);
+        await _handleResumeTravelActive(session.id);
       }
       return;
     }
 
-    if (item.isFinalized) {
-      await _pushSettlement(session.id);
-    } else if (session.status == SessionStatus.reviewing && item.isHost) {
-      await _pushHostReview(session.id);
-    } else if (isRide) {
-      if (item.isHost) {
-        await _handleResumeTravelRideActive(session.id);
-      } else {
-        await _pushTravelRideParticipant(session.id);
-      }
-    } else if (isTravel) {
-      if (item.isHost) {
-        await _handleResumeTravelActive(session.id);
-      } else {
-        await _pushTravelParticipant(session.id);
-      }
-    } else {
-      await _pushActiveRoom(session.id);
-    }
+    await pushSessionDestination(
+      context,
+      sessionDestinationRoute(
+        sessionId: session.id,
+        category: session.category,
+        status: session.status,
+        isHost: item.isHost,
+      ),
+    );
+    _refreshHomeLists();
   }
 
   Future<void> _pushFoodBill(FoodBillRouteArgs args) async {
@@ -302,49 +293,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         ..invalidate(hostDraftSessionsProvider)
         ..invalidate(activeSessionsProvider);
     }
-  }
-
-  Future<void> _pushActiveRoom(String sessionId) async {
-    if (GoRouter.maybeOf(context) != null) {
-      await context.push(AppRoutes.room(sessionId));
-    } else {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => ActiveRoomScreen(sessionId: sessionId),
-        ),
-      );
-    }
-    if (mounted) {
-      ref
-        ..invalidate(hostDraftSessionsProvider)
-        ..invalidate(activeSessionsProvider);
-    }
-  }
-
-  Future<void> _pushHostReview(String sessionId) async {
-    if (GoRouter.maybeOf(context) != null) {
-      await context.push(AppRoutes.review(sessionId));
-    } else {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => HostReviewScreen(sessionId: sessionId),
-        ),
-      );
-    }
-    _refreshHomeLists();
-  }
-
-  Future<void> _pushSettlement(String sessionId) async {
-    if (GoRouter.maybeOf(context) != null) {
-      await context.push(AppRoutes.settle(sessionId));
-    } else {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => SettlementScreen(sessionId: sessionId),
-        ),
-      );
-    }
-    _refreshHomeLists();
   }
 
   Future<void> _pushTravelTransit(TravelTransitRouteArgs args) async {
@@ -402,23 +350,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         return;
       }
       setState(() => _resumingDraftId = null);
-      if (fullSession.category == SessionCategory.travelRide) {
-        await _pushTravelRide(TravelRideRouteArgs(initialSession: fullSession));
-      } else if (fullSession.category == SessionCategory.travelTransit) {
-        await _pushTravelTransit(
-          TravelTransitRouteArgs(
-            mode: TravelEntryMode.manual,
-            initialSession: fullSession,
-          ),
-        );
-      } else {
-        await _pushFoodBill(
-          FoodBillRouteArgs(
-            mode: FoodBillEntryMode.manual,
-            initialSession: fullSession,
-          ),
-        );
-      }
+      await pushSessionDestination(
+        context,
+        sessionDestinationRoute(
+          sessionId: fullSession.id,
+          category: fullSession.category,
+          status: fullSession.status,
+          isHost: true,
+          initialSession: fullSession,
+        ),
+      );
+      _refreshHomeLists();
     } on Object {
       if (!mounted) {
         return;
@@ -577,25 +519,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     );
 
     if (loadedSession != null && mounted) {
-      if (loadedSession.category == SessionCategory.travelRide) {
-        await _pushTravelRide(
-          TravelRideRouteArgs(initialSession: loadedSession),
-        );
-      } else if (loadedSession.category == SessionCategory.travelTransit) {
-        await _pushTravelTransit(
-          TravelTransitRouteArgs(
-            mode: TravelEntryMode.manual,
-            initialSession: loadedSession,
-          ),
-        );
-      } else {
-        await _pushFoodBill(
-          FoodBillRouteArgs(
-            mode: FoodBillEntryMode.manual,
-            initialSession: loadedSession,
-          ),
-        );
-      }
+      await pushSessionDestination(
+        context,
+        sessionDestinationRoute(
+          sessionId: loadedSession.id,
+          category: loadedSession.category,
+          status: loadedSession.status,
+          isHost: true,
+          initialSession: loadedSession,
+        ),
+      );
+      _refreshHomeLists();
     }
   }
 
@@ -1070,11 +1004,9 @@ class _ActiveSplitCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final session = summary.session;
-    final isTravel = session.category.isTravel;
-    final isRide = session.category.isRide;
-    final travelIcon = isRide
-        ? Icons.local_taxi_rounded
-        : Icons.directions_transit_rounded;
+    final terms = SessionTerminology(session.category);
+    final isTravel = terms.isTravel;
+    final travelIcon = terms.categoryIcon;
     final isUnacceptedInvite = !summary.isHost && !summary.myAccepted;
     final isReviewing = session.status == SessionStatus.reviewing;
     final isFinalized = summary.isFinalized;
@@ -1325,7 +1257,8 @@ class _DraftSplitCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isTravel = draft.category.isTravel;
+    final terms = SessionTerminology(draft.category);
+    final isTravel = terms.isTravel;
     final updatedLabel = _formatRelativeUpdated(
       draft.updatedAt ?? draft.createdAt,
     );
@@ -1356,11 +1289,7 @@ class _DraftSplitCard extends StatelessWidget {
                     borderRadius: AppRadius.roundedSm,
                   ),
                   child: Icon(
-                    isTravel
-                        ? (draft.category.isRide
-                              ? Icons.local_taxi_rounded
-                              : Icons.directions_transit_rounded)
-                        : Icons.receipt_long_rounded,
+                    terms.categoryIcon,
                     size: 20,
                     color: isTravel ? colors.infoFg : colors.warningFg,
                   ),

@@ -424,7 +424,7 @@ async def test_create_placeholders_links_existing_spliqo_user_by_phone() -> None
 
 
 @pytest.mark.asyncio
-async def test_upsert_profile_auto_links_placeholders_on_phone_save() -> None:
+async def test_upsert_profile_does_not_auto_link_placeholders_on_unverified_phone() -> None:
     from app.schemas.users import UpdateProfileRequest
     from app.services import users_service
 
@@ -452,9 +452,8 @@ async def test_upsert_profile_auto_links_placeholders_on_phone_save() -> None:
             data=UpdateProfileRequest(display_name="Guest", phone_number="9876543210"),
         )
 
-    claim_mock.assert_awaited_once()
-    assert claim_mock.await_args is not None
-    assert claim_mock.await_args.kwargs["user_id"] == GUEST_ID
+    # SECURITY (C1): Unverified profile phone updates must never claim placeholders.
+    claim_mock.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -463,6 +462,7 @@ async def test_update_ticket_assignments_syncs_shared_fees() -> None:
     session_row = {
         "id": SESSION_ID,
         "host_id": HOST_ID,
+        "category": "travel_transit",
         "status": "draft",
     }
     items = [
@@ -534,7 +534,12 @@ async def test_update_ticket_assignments_syncs_shared_fees() -> None:
 @pytest.mark.asyncio
 async def test_update_ticket_assignments_rejects_cross_session_item() -> None:
     conn = _make_conn()
-    session_row = {"id": SESSION_ID, "host_id": HOST_ID, "status": "draft"}
+    session_row = {
+        "id": SESSION_ID,
+        "host_id": HOST_ID,
+        "category": "travel_transit",
+        "status": "draft",
+    }
 
     with (
         patch("app.services.sessions_service.get_db_connection", _mock_db_conn(conn)),
@@ -948,7 +953,7 @@ async def test_reconcile_bill_items_preserves_tickets_on_charge_changes() -> Non
     # Zero DELETEs and zero UPDATEs on existing tickets; only 1 INSERT for shared_fee.
     assert len(sql_calls) == 1
     assert "INSERT INTO public.bill_items" in sql_calls[0]
-    assert conn.execute.await_args_list[0].args[5] == "shared_fee"
+    assert conn.execute.await_args_list[0].args[5] == ["shared_fee"]
 
 
 @pytest.mark.asyncio
@@ -993,10 +998,10 @@ async def test_reconcile_bill_items_shifts_position_safely_on_delete_first_ticke
     assert len(calls) == 3
     assert "DELETE FROM public.bill_items" in calls[0].args[0]
     assert calls[0].args[2] == [ITEM_1_ID]
-    assert calls[1].args[2] == ITEM_2_ID
-    assert calls[1].args[3] >= 100
-    assert calls[2].args[2] == ITEM_2_ID
-    assert calls[2].args[3] == 0
+    assert calls[1].args[2] == [ITEM_2_ID]
+    assert calls[1].args[3][0] >= 100
+    assert calls[2].args[2] == [ITEM_2_ID]
+    assert calls[2].args[3] == [0]
 
 
 @pytest.mark.asyncio
@@ -1029,4 +1034,4 @@ async def test_replace_item_claims_host_preserves_existing_self_claims() -> None
     assert calls[1].args[3] == [removed_id]
     # 3. Insert ONLY the newly added participant as host_assigned.
     assert "INSERT INTO public.item_claims" in calls[2].args[0]
-    assert calls[2].args[3] == added_id
+    assert calls[2].args[3] == [added_id]

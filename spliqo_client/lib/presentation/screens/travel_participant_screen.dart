@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
+import 'package:spliqo/core/router/session_destination.dart';
 import 'package:spliqo/core/router/session_navigation.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
@@ -44,6 +45,7 @@ class _TravelParticipantScreenState
     with WidgetsBindingObserver {
   bool _hasNavigatedToSettlement = false;
   bool _hasShownDeletedDialog = false;
+  bool _hasRedirectedForFlow = false;
 
   @override
   void initState() {
@@ -158,10 +160,13 @@ class _TravelParticipantScreenState
           FilledButton(
             onPressed: () => Navigator.of(dialogCtx).pop(true),
             style: FilledButton.styleFrom(
-              backgroundColor: colors.errorFg,
+              backgroundColor: colors.actionErrorBg,
               foregroundColor: AppColors.white,
             ),
-            child: const Text(AppStrings.leaveSplitConfirmCTA),
+            child: const Text(
+              AppStrings.leaveSplitConfirmCTA,
+              textAlign: TextAlign.center,
+            ),
           ),
         ],
       ),
@@ -241,6 +246,36 @@ class _TravelParticipantScreenState
 
     if (!_hasShownDeletedDialog && state.isDeletedByHost) {
       _scheduleSplitDeletedDialog();
+    }
+
+    final currentSession = state.session;
+    if (!_hasRedirectedForFlow &&
+        currentSession != null &&
+        currentSession.status != SessionStatus.finalized &&
+        (currentSession.category != SessionCategory.travelTransit ||
+            (state.isHost &&
+                (currentSession.status == SessionStatus.active ||
+                    currentSession.status == SessionStatus.reviewing)))) {
+      _hasRedirectedForFlow = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          return;
+        }
+        final route = ModalRoute.of(context);
+        if (route != null && !route.isActive) {
+          return;
+        }
+        replaceWithSessionDestination(
+          context,
+          sessionDestinationRoute(
+            sessionId: widget.sessionId,
+            category: currentSession.category,
+            status: currentSession.status,
+            isHost: state.isHost,
+            initialSession: currentSession,
+          ),
+        );
+      });
     }
 
     if (!_hasNavigatedToSettlement &&

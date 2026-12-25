@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
@@ -68,7 +69,7 @@ class TravelFeeControlsCard extends StatelessWidget {
                   label: AppStrings.travelFeeSmart,
                   icon: Icons.auto_awesome_rounded,
                   selected: feeMode == TravelFeeMode.smart,
-                  activeBg: colors.infoFg,
+                  activeBg: colors.actionInfoBg,
                   inactiveBg: colors.infoSoftBg,
                   inactiveBorder: colors.infoBorder,
                   inactiveFg: colors.infoFg,
@@ -81,7 +82,7 @@ class TravelFeeControlsCard extends StatelessWidget {
                   label: AppStrings.travelFeeEqual,
                   icon: Icons.balance_rounded,
                   selected: feeMode == TravelFeeMode.equal,
-                  activeBg: colors.primaryFg,
+                  activeBg: colors.actionPrimaryBg,
                   inactiveBg: colors.primarySoftBg,
                   inactiveBorder: colors.primaryBorder,
                   inactiveFg: colors.primaryFg,
@@ -94,7 +95,7 @@ class TravelFeeControlsCard extends StatelessWidget {
                   label: AppStrings.travelFeeProportional,
                   icon: Icons.percent_rounded,
                   selected: feeMode == TravelFeeMode.proportional,
-                  activeBg: colors.secondaryFg,
+                  activeBg: colors.actionSecondaryBg,
                   inactiveBg: colors.secondarySoftBg,
                   inactiveBorder: colors.secondaryBorder,
                   inactiveFg: colors.secondaryFg,
@@ -117,6 +118,8 @@ class TravelFeeControlsCard extends StatelessWidget {
                 child: _FeeInput(
                   controller: flatFeesController,
                   label: 'Flat / Conv. Fee',
+                  icon: Icons.confirmation_number_outlined,
+                  iconColor: colors.infoFg,
                   onChanged: onAmountChanged,
                 ),
               ),
@@ -125,6 +128,8 @@ class TravelFeeControlsCard extends StatelessWidget {
                 child: _FeeInput(
                   controller: pgChargesController,
                   label: 'PG Charges',
+                  icon: Icons.credit_card_outlined,
+                  iconColor: colors.secondaryFg,
                   onChanged: onAmountChanged,
                 ),
               ),
@@ -137,6 +142,8 @@ class TravelFeeControlsCard extends StatelessWidget {
                 child: _FeeInput(
                   controller: gstController,
                   label: 'GST / Tax',
+                  icon: Icons.percent_rounded,
+                  iconColor: colors.warningFg,
                   onChanged: onAmountChanged,
                 ),
               ),
@@ -145,6 +152,8 @@ class TravelFeeControlsCard extends StatelessWidget {
                 child: _FeeInput(
                   controller: discountController,
                   label: 'Discount (−)',
+                  icon: Icons.discount_outlined,
+                  iconColor: colors.successFg,
                   onChanged: onAmountChanged,
                 ),
               ),
@@ -210,15 +219,17 @@ class _FeeModeButton extends StatelessWidget {
               children: [
                 Icon(icon, size: 18, color: fg),
                 const SizedBox(height: 3),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.visible,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: fg,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
-                    fontSize: 12,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: fg,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               ],
@@ -234,11 +245,15 @@ class _FeeInput extends StatelessWidget {
   const new({
     required this.controller,
     required this.label,
+    required this.icon,
+    required this.iconColor,
     required this.onChanged,
   });
 
   final TextEditingController controller;
   final String label;
+  final IconData icon;
+  final Color iconColor;
   final VoidCallback onChanged;
 
   @override
@@ -247,10 +262,18 @@ class _FeeInput extends StatelessWidget {
     return TextField(
       controller: controller,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}$')),
+      ],
       onChanged: (_) => onChanged(),
       decoration: InputDecoration(
         labelText: label,
-        prefixText: '₹',
+        prefixIcon: Icon(icon, size: 18, color: iconColor),
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: 38,
+          minHeight: 38,
+        ),
+        prefixText: '₹ ',
         isDense: true,
         border: OutlineInputBorder(
           borderRadius: AppRadius.roundedMd,

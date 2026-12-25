@@ -22,6 +22,7 @@ import 'package:spliqo/presentation/widgets/animated_paise_counter.dart';
 import 'package:spliqo/presentation/widgets/food_bill_item_card.dart';
 import 'package:spliqo/presentation/widgets/receipt_preview_dialog.dart';
 import 'package:spliqo/presentation/widgets/receipt_scanning_view.dart';
+import 'package:spliqo/presentation/widgets/spliqo_dialog.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_tab_header.dart';
 import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
@@ -226,6 +227,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
   bool _isDeleting = false;
   bool _wasDeleted = false;
   bool _isDisposing = false;
+  bool _isConfirmingPop = false;
   String? _syncError;
   bool _isRevisionConflict = false;
   Timer? _autosaveDebounceTimer;
@@ -1340,61 +1342,14 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
 
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showSpliqoDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: colors.surface,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.roundedXl,
-          side: BorderSide(color: colors.border),
-        ),
-        titlePadding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.sm,
-        ),
-        contentPadding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          0,
-          AppSpacing.lg,
-          AppSpacing.lg,
-        ),
-        actionsPadding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          0,
-          AppSpacing.lg,
-          AppSpacing.lg,
-        ),
-        title: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: colors.errorSoftBg,
-                borderRadius: AppRadius.roundedSm,
-                border: Border.all(color: colors.errorBorder),
-              ),
-              child: Icon(
-                Icons.delete_outline_rounded,
-                color: colors.errorFg,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm + 4),
-            Expanded(
-              child: Text(
-                AppStrings.foodBillDeleteTitle,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: colors.textPrimary,
-                ),
-              ),
-            ),
-          ],
-        ),
+      builder: (dialogContext) => SpliqoDialog(
+        title: AppStrings.foodBillDeleteTitle,
+        icon: Icons.delete_outline_rounded,
+        iconColor: colors.errorFg,
+        iconBgColor: colors.errorSoftBg,
+        iconBorderColor: colors.errorBorder,
         content: Text(
           AppStrings.foodBillDeleteMessage,
           style: theme.textTheme.bodyMedium?.copyWith(
@@ -1403,35 +1358,29 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
           ),
         ),
         actions: [
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  key: const ValueKey('food_bill_cancel_delete_btn'),
-                  onPressed: () => Navigator.of(dialogContext).pop(false),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(46),
-                    foregroundColor: colors.textPrimary,
-                    side: BorderSide(color: colors.borderStrong),
-                  ),
-                  child: const Text(AppStrings.foodBillCancelCTA),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm + 2),
-              Expanded(
-                child: ElevatedButton.icon(
-                  key: const ValueKey('food_bill_confirm_delete_btn'),
-                  onPressed: () => Navigator.of(dialogContext).pop(true),
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(46),
-                    backgroundColor: colors.errorFg,
-                    foregroundColor: AppColors.white,
-                  ),
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                  label: const Text(AppStrings.foodBillDeleteConfirmCTA),
-                ),
-              ),
-            ],
+          OutlinedButton(
+            key: const ValueKey('food_bill_cancel_delete_btn'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colors.textPrimary,
+              side: BorderSide(color: colors.borderStrong),
+            ),
+            child: const Text(
+              AppStrings.foodBillCancelCTA,
+              textAlign: TextAlign.center,
+            ),
+          ),
+          ElevatedButton(
+            key: const ValueKey('food_bill_confirm_delete_btn'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: colors.actionErrorBg,
+              foregroundColor: AppColors.white,
+            ),
+            child: const Text(
+              AppStrings.foodBillDeleteConfirmCTA,
+              textAlign: TextAlign.center,
+            ),
           ),
         ],
       ),
@@ -1492,6 +1441,45 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
     }
   }
 
+  bool get _hasAnyUserInput {
+    if (_titleController.text.trim().isNotEmpty) {
+      return true;
+    }
+    if (_items.length > 1) {
+      return true;
+    }
+    if (_items.any(
+      (i) => i.name.trim().isNotEmpty || i.unitPricePaise > 0 || i.quantity > 1,
+    )) {
+      return true;
+    }
+    if (_gstMode != _GstInputMode.slab || _selectedGstBps != 500) {
+      return true;
+    }
+    if (_showServiceCharge || _serviceChargePaise > 0) {
+      return true;
+    }
+    if (_showDiscount || _discountPaise > 0) {
+      return true;
+    }
+    if (_showRoundOff || _roundOffMagnitudePaise > 0) {
+      return true;
+    }
+    if (_metadataEntries.any(
+      (e) =>
+          e.keyController.text.trim().isNotEmpty ||
+          e.valueController.text.trim().isNotEmpty,
+    )) {
+      return true;
+    }
+    if (_capturedBundle != null || _aiAutoFilled) {
+      return true;
+    }
+    return false;
+  }
+
+  bool get _isEmptyUnsavedForm => _savedSessionId == null && !_hasAnyUserInput;
+
   bool get _isCleanlySaved =>
       _savedSessionId != null &&
       !_computeHasPendingDiff() &&
@@ -1512,41 +1500,63 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
   }
 
   Future<bool> _confirmDiscardIfDirty() async {
-    if (_isScanning || _isCleanlySaved) {
+    if (_isScanning || _isCleanlySaved || _isEmptyUnsavedForm || _wasDeleted) {
       return true;
     }
-    if (_savedSessionId != null && _syncError == null) {
-      await _flushAndDrain();
-      if (_isCleanlySaved) {
+    if (_isConfirmingPop) {
+      return false;
+    }
+    _isConfirmingPop = true;
+    try {
+      if (_savedSessionId != null && _syncError == null) {
+        await _flushAndDrain();
+        if (_isCleanlySaved) {
+          return true;
+        }
+      }
+      if (!mounted) {
         return true;
       }
-    }
-    if (!mounted) {
-      return true;
-    }
-    final colors = AppSemanticColors.of(context);
-    final discard = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text(AppStrings.foodBillDiscardTitle),
-        content: const Text(AppStrings.foodBillDiscardMessage),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text(AppStrings.foodBillKeepEditingCTA),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: colors.errorFg,
-              foregroundColor: AppColors.white,
+      final colors = AppSemanticColors.of(context);
+      final discard = await showSpliqoDialog<bool>(
+        context: context,
+        builder: (dialogContext) => SpliqoDialog(
+          title: AppStrings.foodBillDiscardTitle,
+          icon: Icons.warning_amber_rounded,
+          iconColor: colors.warningFg,
+          iconBgColor: colors.warningSoftBg,
+          iconBorderColor: colors.warningBorder,
+          content: const Text(AppStrings.foodBillDiscardMessage),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colors.textPrimary,
+                side: BorderSide(color: colors.borderStrong),
+              ),
+              child: const Text(
+                AppStrings.foodBillKeepEditingCTA,
+                textAlign: TextAlign.center,
+              ),
             ),
-            child: const Text(AppStrings.foodBillDiscardCTA),
-          ),
-        ],
-      ),
-    );
-    return discard ?? false;
+            ElevatedButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colors.actionErrorBg,
+                foregroundColor: AppColors.white,
+              ),
+              child: const Text(
+                AppStrings.foodBillDiscardCTA,
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+        ),
+      );
+      return discard ?? false;
+    } finally {
+      _isConfirmingPop = false;
+    }
   }
 
   @override
@@ -1556,7 +1566,8 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
     final previewPages = _capturedBundle?.previewImagePages ?? const [];
 
     return PopScope(
-      canPop: _isScanning || _isCleanlySaved || _wasDeleted,
+      canPop:
+          _isScanning || _isCleanlySaved || _isEmptyUnsavedForm || _wasDeleted,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) {
           return;
@@ -1700,6 +1711,8 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                       ? AutovalidateMode.onUserInteraction
                       : AutovalidateMode.disabled,
                   child: ListView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.fromLTRB(
                       AppSpacing.md,
                       AppSpacing.sm,
@@ -2599,9 +2612,18 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
             _formError = null;
           }),
           onFieldSubmitted: (_) => _onTextFieldBlur(),
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             labelText: AppStrings.foodBillGstAmountLabel,
             hintText: AppStrings.foodBillGstAmountHint,
+            prefixIcon: Icon(
+              Icons.percent_rounded,
+              size: 18,
+              color: colors.infoFg,
+            ),
+            prefixIconConstraints: const BoxConstraints(
+              minWidth: 38,
+              minHeight: 38,
+            ),
             prefixText: '₹ ',
           ),
         ),
@@ -2681,7 +2703,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
             // Grouped ledger toggle rows with inline fields
             DecoratedBox(
               decoration: BoxDecoration(
-                color: colors.surfaceVariant.withValues(alpha: 0.42),
+                color: colors.surfaceVariant,
                 borderRadius: AppRadius.roundedMd,
                 border: Border.all(color: colors.border),
               ),
@@ -2752,9 +2774,18 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                               _formError = null;
                             }),
                             onFieldSubmitted: (_) => _onTextFieldBlur(),
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               labelText:
                                   '${AppStrings.foodBillServiceCharge} (₹)',
+                              prefixIcon: Icon(
+                                Icons.room_service_rounded,
+                                size: 18,
+                                color: colors.secondaryFg,
+                              ),
+                              prefixIconConstraints: const BoxConstraints(
+                                minWidth: 38,
+                                minHeight: 38,
+                              ),
                               prefixText: '₹ ',
                             ),
                           )
@@ -2833,8 +2864,17 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                               _formError = null;
                             }),
                             onFieldSubmitted: (_) => _onTextFieldBlur(),
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               labelText: '${AppStrings.foodBillDiscount} (₹)',
+                              prefixIcon: Icon(
+                                Icons.local_offer_rounded,
+                                size: 18,
+                                color: colors.successFg,
+                              ),
+                              prefixIconConstraints: const BoxConstraints(
+                                minWidth: 38,
+                                minHeight: 38,
+                              ),
                               prefixText: '− ₹ ',
                             ),
                           )
@@ -2938,9 +2978,18 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                                     _formError = null;
                                   }),
                                   onFieldSubmitted: (_) => _onTextFieldBlur(),
-                                  decoration: const InputDecoration(
+                                  decoration: InputDecoration(
                                     labelText:
                                         '${AppStrings.foodBillRoundOff} (₹)',
+                                    prefixIcon: Icon(
+                                      Icons.exposure_rounded,
+                                      size: 18,
+                                      color: colors.infoFg,
+                                    ),
+                                    prefixIconConstraints: const BoxConstraints(
+                                      minWidth: 38,
+                                      minHeight: 38,
+                                    ),
                                     prefixText: '₹ ',
                                   ),
                                 ),
@@ -3375,41 +3424,43 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                         ),
                 ),
               ),
-              const SizedBox(width: AppSpacing.sm + 2),
-              Semantics(
-                button: true,
-                label: AppStrings.foodBillDeleteTooltip,
-                child: Tooltip(
-                  message: AppStrings.foodBillDeleteTooltip,
-                  child: Material(
-                    color: colors.errorFg,
-                    shape: const CircleBorder(),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      key: const ValueKey('food_bill_delete_btn'),
-                      onTap: (_isDeleting || _isContinuing)
-                          ? null
-                          : () => unawaited(_confirmAndDeleteDraft()),
-                      child: SizedBox(
-                        width: 50,
-                        height: 50,
-                        child: Center(
-                          child: _isDeleting
-                              ? const SpliqoProgressIndicator.compact(
-                                  size: 18,
-                                  color: AppColors.white,
-                                )
-                              : const Icon(
-                                  Icons.delete_outline_rounded,
-                                  color: AppColors.white,
-                                  size: 22,
-                                ),
+              if (_savedSessionId != null) ...[
+                const SizedBox(width: AppSpacing.sm + 2),
+                Semantics(
+                  button: true,
+                  label: AppStrings.foodBillDeleteTooltip,
+                  child: Tooltip(
+                    message: AppStrings.foodBillDeleteTooltip,
+                    child: Material(
+                      color: colors.actionErrorBg,
+                      shape: const CircleBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        key: const ValueKey('food_bill_delete_btn'),
+                        onTap: (_isDeleting || _isContinuing)
+                            ? null
+                            : () => unawaited(_confirmAndDeleteDraft()),
+                        child: SizedBox(
+                          width: 50,
+                          height: 50,
+                          child: Center(
+                            child: _isDeleting
+                                ? const SpliqoProgressIndicator.compact(
+                                    size: 18,
+                                    color: AppColors.white,
+                                  )
+                                : const Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: AppColors.white,
+                                    size: 22,
+                                  ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ),

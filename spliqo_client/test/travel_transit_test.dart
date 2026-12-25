@@ -960,7 +960,11 @@ void main() {
 
         expect(find.byIcon(Icons.auto_awesome_rounded), findsOneWidget);
         expect(find.byIcon(Icons.balance_rounded), findsOneWidget);
-        expect(find.byIcon(Icons.percent_rounded), findsOneWidget);
+        // Appears on both Proportional mode button and GST / Tax fee input.
+        expect(find.byIcon(Icons.percent_rounded), findsNWidgets(2));
+        expect(find.byIcon(Icons.confirmation_number_outlined), findsOneWidget);
+        expect(find.byIcon(Icons.credit_card_outlined), findsOneWidget);
+        expect(find.byIcon(Icons.discount_outlined), findsOneWidget);
 
         await tester.tap(find.text(AppStrings.travelFeeEqual));
         await tester.pump();
@@ -1644,10 +1648,10 @@ void main() {
         await tester.tap(find.text('Open Travel'));
         await tester.pumpAndSettle();
 
-        // Rounded delete button sits beside Review & Finalize and status starts as Draft.
+        // Delete button stays hidden until the first ticket creates a server draft.
         expect(
           find.byKey(const ValueKey('travel_delete_draft_btn')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(
           find.byKey(const ValueKey('travel_status_pill_unsaved')),
@@ -1671,7 +1675,11 @@ void main() {
           'travel_transit',
         );
         expect(fakeRepo.createdDraftPayloads.first['total_paise'], 4000);
-        // Saved pill appears once auto-draft finishes syncing.
+        // Delete button now appears beside Review & Finalize and saved pill shows.
+        expect(
+          find.byKey(const ValueKey('travel_delete_draft_btn')),
+          findsOneWidget,
+        );
         expect(
           find.byKey(const ValueKey('travel_status_pill_saved')),
           findsOneWidget,
@@ -1965,11 +1973,11 @@ void main() {
         );
         expect(
           find.byKey(const ValueKey('travel_delete_draft_btn')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(find.byIcon(Icons.confirmation_number_outlined), findsWidgets);
 
-        // Adding a ticket saves draft and switches status pill to Draft saved.
+        // Adding a ticket saves draft, reveals delete button, and switches status pill.
         await tester.tap(find.text(AppStrings.travelAddTicketCTA));
         await tester.pumpAndSettle();
         await tester.enterText(
@@ -1979,6 +1987,10 @@ void main() {
         await tester.tap(find.text('Add Ticket').last);
         await tester.pumpAndSettle();
 
+        expect(
+          find.byKey(const ValueKey('travel_delete_draft_btn')),
+          findsOneWidget,
+        );
         expect(
           find.byKey(const ValueKey('travel_status_pill_saved')),
           findsOneWidget,
@@ -2082,7 +2094,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Traveller Allocation Preview'), findsOneWidget);
-        expect(find.text('1/1 tickets assigned'), findsOneWidget);
+        expect(find.text('1/1 ticket assigned'), findsOneWidget);
         expect(find.textContaining('1 ticket assigned · Est.'), findsOneWidget);
         expect(find.text('Trip Summary'), findsOneWidget);
         expect(find.text('Finalise Trip & Generate Shares'), findsOneWidget);

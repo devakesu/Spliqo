@@ -9,9 +9,11 @@ import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
+import 'package:spliqo/core/utils/session_terminology.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
+import 'package:spliqo/presentation/widgets/spliqo_dialog.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_qr_code.dart';
 import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
@@ -138,11 +140,29 @@ class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
     SpliqoToast.success(context, AppStrings.inviteLinkCopied);
   }
 
-  Future<void> _shareInvite(String url, {required String hostName}) async {
+  SessionTerminology _resolveTerms(SessionModel? session) {
+    if (session != null) {
+      return SessionTerminology(
+        session.category,
+        billMetadata: session.billMetadata,
+      );
+    }
+    return SessionTerminology.fromBooleans(
+      isTravel: widget.isTravel,
+      isRide: widget.isRide,
+    );
+  }
+
+  Future<void> _shareInvite(
+    String url, {
+    required String hostName,
+    required SessionCategory category,
+  }) async {
     final text = SpliqoInviteLink.buildShareMessage(
       hostName: hostName,
       sessionTitle: widget.sessionTitle,
       inviteUrl: url,
+      category: category,
     );
     await SharePlus.instance.share(
       ShareParams(
@@ -155,43 +175,14 @@ class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
   Future<void> _confirmResetInvite() async {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showSpliqoDialog<bool>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: colors.surface,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.roundedXl,
-          side: BorderSide(color: colors.border),
-        ),
-        title: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: colors.warningSoftBg,
-                borderRadius: AppRadius.roundedSm,
-                border: Border.all(color: colors.warningBorder),
-              ),
-              child: Icon(
-                Icons.refresh_rounded,
-                color: colors.warningFg,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm + 2),
-            Expanded(
-              child: Text(
-                AppStrings.inviteResetTitle,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: colors.textPrimary,
-                ),
-              ),
-            ),
-          ],
-        ),
+      builder: (dialogCtx) => SpliqoDialog(
+        title: AppStrings.inviteResetTitle,
+        icon: Icons.refresh_rounded,
+        iconColor: colors.warningFg,
+        iconBgColor: colors.warningSoftBg,
+        iconBorderColor: colors.warningBorder,
         content: Text(
           AppStrings.inviteResetMessage,
           style: theme.textTheme.bodyMedium?.copyWith(
@@ -200,17 +191,27 @@ class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
           ),
         ),
         actions: [
-          TextButton(
+          OutlinedButton(
             onPressed: () => Navigator.of(dialogCtx).pop(false),
-            child: const Text(AppStrings.foodBillCancelCTA),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colors.textPrimary,
+              side: BorderSide(color: colors.borderStrong),
+            ),
+            child: const Text(
+              AppStrings.foodBillCancelCTA,
+              textAlign: TextAlign.center,
+            ),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(dialogCtx).pop(true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: colors.warningFg,
+              backgroundColor: colors.actionWarningBg,
               foregroundColor: AppColors.white,
             ),
-            child: const Text(AppStrings.inviteResetConfirmCTA),
+            child: const Text(
+              AppStrings.inviteResetConfirmCTA,
+              textAlign: TextAlign.center,
+            ),
           ),
         ],
       ),
@@ -234,6 +235,7 @@ class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
     final participants = roomState.participants;
     final totalJoined = participants.length;
     final completedCount = roomState.completedParticipantsCount;
+    final terms = _resolveTerms(roomState.session);
 
     return Container(
       padding: EdgeInsets.fromLTRB(
@@ -312,11 +314,7 @@ class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
             ),
             const SizedBox(height: AppSpacing.xs + 4),
             Text(
-              widget.isRide
-                  ? 'Friends can scan this QR code with Spliqo to join the ride and pick where they boarded and dropped off.'
-                  : (widget.isTravel
-                        ? 'Friends can scan this QR code with Spliqo to join the trip, pick their ticket, or wait while you assign.'
-                        : AppStrings.inviteSheetSubtitle),
+              terms.inviteSheetSubtitle,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.textSecondary,
                 height: 1.35,
@@ -498,6 +496,7 @@ class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
                             _shareInvite(
                               inviteUrl,
                               hostName: roomState.hostDisplayName,
+                              category: terms.category,
                             ),
                           ),
                     style: FilledButton.styleFrom(
@@ -558,13 +557,11 @@ class _InviteShareSheetState extends ConsumerState<InviteShareSheet> {
                 size: 20,
               ),
               label: Text(
-                widget.isRide
-                    ? 'Back to Ride'
-                    : (widget.isTravel
-                          ? 'Back to Trip'
-                          : (widget.isInitialLaunch
-                                ? AppStrings.inviteStartClaimingCTA
-                                : AppStrings.inviteBackToSplitCTA)),
+                terms.isTravel
+                    ? terms.backToSplitLabel
+                    : (widget.isInitialLaunch
+                          ? AppStrings.inviteStartClaimingCTA
+                          : AppStrings.inviteBackToSplitCTA),
               ),
             ),
           ],

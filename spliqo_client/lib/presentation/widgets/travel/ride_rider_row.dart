@@ -94,7 +94,7 @@ class RideRiderRow extends StatelessWidget {
         vertical: AppSpacing.sm,
       ),
       decoration: BoxDecoration(
-        color: colors.surfaceVariant.withAlpha(80),
+        color: colors.surfaceVariant,
         borderRadius: AppRadius.roundedMd,
         border: Border.all(
           color: isCovered ? colors.primaryBorder : colors.border,
@@ -138,19 +138,19 @@ class RideRiderRow extends StatelessWidget {
                 Semantics(
                   button: true,
                   label: 'Remove rider',
-                  child: Tooltip(
-                    message: 'Remove rider',
-                    child: InkWell(
-                      borderRadius: AppRadius.roundedFull,
-                      onTap: onRemove,
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Icon(
-                          Icons.close_rounded,
-                          size: 16,
-                          color: colors.textMuted,
-                        ),
-                      ),
+                  child: IconButton(
+                    tooltip: 'Remove rider',
+                    onPressed: onRemove,
+                    constraints: const BoxConstraints(
+                      minWidth: 44,
+                      minHeight: 44,
+                    ),
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: colors.textMuted,
                     ),
                   ),
                 ),

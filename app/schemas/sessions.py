@@ -1,7 +1,9 @@
 """Pydantic schemas for Sessions and Bill Items."""
 
+import json
 import re
 import unicodedata
+import uuid
 from typing import Any, Literal
 
 from pydantic import (
@@ -24,6 +26,26 @@ RideDistanceSource = Literal["osrm", "manual", "equal"]
 MAX_BILL_METADATA_ENTRIES = 30
 MAX_BILL_METADATA_KEY_LEN = 60
 MAX_BILL_METADATA_VALUE_LEN = 200
+MAX_BILL_METADATA_BYTES = 8192
+MAX_RECEIPT_TOTAL_PAISE = 10_000_000
+
+
+def _ensure_unique_item_positions(items: list["CreateDraftItemSchema"]) -> None:
+    """Fill missing item positions sequentially and reject explicit duplicates."""
+    used: set[int] = set()
+    for item in items:
+        if item.position is not None:
+            if item.position in used:
+                raise ValueError("Duplicate item position values are not allowed.")
+            used.add(item.position)
+    next_pos = 0
+    for item in items:
+        if item.position is None:
+            while next_pos in used:
+                next_pos += 1
+            item.position = next_pos
+            used.add(next_pos)
+            next_pos += 1
 
 
 def normalize_clean_text(value: str) -> str:
@@ -57,6 +79,11 @@ def normalize_bill_metadata(raw: dict[str, str]) -> dict[str, str]:
                 f"Bill metadata values must be at most {MAX_BILL_METADATA_VALUE_LEN} chars.",
             )
         cleaned[key] = value
+    encoded_len = len(json.dumps(cleaned, ensure_ascii=False).encode("utf-8"))
+    if encoded_len > MAX_BILL_METADATA_BYTES:
+        raise ValueError(
+            f"Bill metadata must not exceed {MAX_BILL_METADATA_BYTES} UTF-8 bytes.",
+        )
     return cleaned
 
 
@@ -65,9 +92,10 @@ class CreateDraftItemSchema(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    id: uuid.UUID | None = None
     name: str = Field(..., min_length=1, max_length=80)
-    price_paise: StrictInt = Field(..., ge=1, le=10_000_000)
-    position: StrictInt = Field(0, ge=0)
+    price_paise: StrictInt = Field(..., ge=1, le=MAX_RECEIPT_TOTAL_PAISE)
+    position: StrictInt | None = Field(default=None, ge=0)
     item_kind: BillItemKind = "standard"
 
     @field_validator("name")
@@ -152,12 +180,16 @@ class CreateDraftSessionRequest(BaseModel):
 
     title: str = Field(..., min_length=1, max_length=80)
     category: SessionCategory = "food"
-    subtotal_paise: StrictInt = Field(..., ge=1, le=10_000_000)
-    tax_paise: StrictInt = Field(0, ge=0)
-    service_charge_paise: StrictInt = Field(0, ge=0)
-    discount_paise: StrictInt = Field(0, ge=0)
-    round_off_paise: StrictInt = Field(0)
-    total_paise: StrictInt = Field(..., ge=1, le=10_000_000)
+    subtotal_paise: StrictInt = Field(..., ge=1, le=MAX_RECEIPT_TOTAL_PAISE)
+    tax_paise: StrictInt = Field(0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    service_charge_paise: StrictInt = Field(0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    discount_paise: StrictInt = Field(0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    round_off_paise: StrictInt = Field(
+        0,
+        ge=-MAX_RECEIPT_TOTAL_PAISE,
+        le=MAX_RECEIPT_TOTAL_PAISE,
+    )
+    total_paise: StrictInt = Field(..., ge=1, le=MAX_RECEIPT_TOTAL_PAISE)
     host_display_name: str = Field("Host", min_length=1, max_length=40)
     bill_metadata: dict[str, str] = Field(default_factory=dict[str, str])
     items: list[CreateDraftItemSchema] = Field(..., min_length=1, max_length=200)
@@ -173,6 +205,11 @@ class CreateDraftSessionRequest(BaseModel):
     def clean_bill_metadata(cls, v: dict[str, str]) -> dict[str, str]:
         return normalize_bill_metadata(v)
 
+    @model_validator(mode="after")
+    def validate_item_positions(self) -> "CreateDraftSessionRequest":
+        _ensure_unique_item_positions(self.items)
+        return self
+
 
 class UpdateDraftSessionRequest(BaseModel):
     """Request payload to update a draft session and its line items before activation."""
@@ -180,12 +217,16 @@ class UpdateDraftSessionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: str | None = Field(None, min_length=1, max_length=80)
-    subtotal_paise: StrictInt = Field(..., ge=1, le=10_000_000)
-    tax_paise: StrictInt = Field(0, ge=0)
-    service_charge_paise: StrictInt = Field(0, ge=0)
-    discount_paise: StrictInt = Field(0, ge=0)
-    round_off_paise: StrictInt = Field(0)
-    total_paise: StrictInt = Field(..., ge=1, le=10_000_000)
+    subtotal_paise: StrictInt = Field(..., ge=1, le=MAX_RECEIPT_TOTAL_PAISE)
+    tax_paise: StrictInt = Field(0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    service_charge_paise: StrictInt = Field(0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    discount_paise: StrictInt = Field(0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    round_off_paise: StrictInt = Field(
+        0,
+        ge=-MAX_RECEIPT_TOTAL_PAISE,
+        le=MAX_RECEIPT_TOTAL_PAISE,
+    )
+    total_paise: StrictInt = Field(..., ge=1, le=MAX_RECEIPT_TOTAL_PAISE)
     bill_metadata: dict[str, str] | None = None
     items: list[CreateDraftItemSchema] = Field(..., min_length=1, max_length=200)
     ride_details: RideDetailsRequest | None = None
@@ -204,6 +245,11 @@ class UpdateDraftSessionRequest(BaseModel):
             return None
         return normalize_bill_metadata(v)
 
+    @model_validator(mode="after")
+    def validate_item_positions(self) -> "UpdateDraftSessionRequest":
+        _ensure_unique_item_positions(self.items)
+        return self
+
 
 class PatchDraftSessionRequest(BaseModel):
     """Request payload for partial, optimistic-concurrency updates to a draft session."""
@@ -212,12 +258,20 @@ class PatchDraftSessionRequest(BaseModel):
 
     expected_revision: StrictInt | None = Field(None, ge=0)
     title: str | None = Field(None, min_length=1, max_length=80)
-    subtotal_paise: StrictInt | None = Field(None, ge=1, le=10_000_000)
-    tax_paise: StrictInt | None = Field(None, ge=0)
-    service_charge_paise: StrictInt | None = Field(None, ge=0)
-    discount_paise: StrictInt | None = Field(None, ge=0)
-    round_off_paise: StrictInt | None = None
-    total_paise: StrictInt | None = Field(None, ge=1, le=10_000_000)
+    subtotal_paise: StrictInt | None = Field(None, ge=1, le=MAX_RECEIPT_TOTAL_PAISE)
+    tax_paise: StrictInt | None = Field(None, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    service_charge_paise: StrictInt | None = Field(
+        None,
+        ge=0,
+        le=MAX_RECEIPT_TOTAL_PAISE,
+    )
+    discount_paise: StrictInt | None = Field(None, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    round_off_paise: StrictInt | None = Field(
+        None,
+        ge=-MAX_RECEIPT_TOTAL_PAISE,
+        le=MAX_RECEIPT_TOTAL_PAISE,
+    )
+    total_paise: StrictInt | None = Field(None, ge=1, le=MAX_RECEIPT_TOTAL_PAISE)
     bill_metadata: dict[str, str] | None = None
     items: list[CreateDraftItemSchema] | None = Field(
         None, min_length=1, max_length=200,
@@ -237,6 +291,12 @@ class PatchDraftSessionRequest(BaseModel):
         if v is None:
             return None
         return normalize_bill_metadata(v)
+
+    @model_validator(mode="after")
+    def validate_item_positions(self) -> "PatchDraftSessionRequest":
+        if self.items is not None:
+            _ensure_unique_item_positions(self.items)
+        return self
 
 
 class BillItemResponse(BaseModel):
@@ -287,8 +347,8 @@ class ResolveUnclaimedRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     action: Literal["assign_to_participant", "split_all", "host_absorb"]
-    target_participant_id: str | None = None
-    item_ids: list[str] | None = None
+    target_participant_id: uuid.UUID | None = None
+    item_ids: list[uuid.UUID] | None = None
 
 
 class FinalizeSessionRequest(BaseModel):
@@ -420,8 +480,11 @@ class TicketAssignmentEntry(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    item_id: str = Field(..., min_length=1, max_length=64)
-    participant_ids: list[str] = Field(default_factory=list, max_length=30)
+    item_id: uuid.UUID
+    participant_ids: list[uuid.UUID] = Field(
+        default_factory=list[uuid.UUID],
+        max_length=30,
+    )
 
 
 class UpdateTicketAssignmentsRequest(BaseModel):
@@ -431,8 +494,8 @@ class UpdateTicketAssignmentsRequest(BaseModel):
 
     assignments: list[TicketAssignmentEntry] = Field(..., max_length=200)
     sync_shared_fees: bool = True
-    locked_participant_ids: list[str] = Field(
-        default_factory=list[str],
+    locked_participant_ids: list[uuid.UUID] = Field(
+        default_factory=list[uuid.UUID],
         max_length=30,
     )
 

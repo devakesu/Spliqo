@@ -112,6 +112,7 @@ abstract final class TravelFeeCalculator {
       }
       final name = rawName.length > 80 ? rawName.substring(0, 80) : rawName;
       billItems.add({
+        if (t.serverItemId != null) 'id': t.serverItemId!,
         'name': name,
         'price_paise': t.farePaise,
         'position': pos,

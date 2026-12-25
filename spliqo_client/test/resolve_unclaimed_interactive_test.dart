@@ -110,7 +110,7 @@ void main() {
       // Select only "Garlic Bread"
       await tester.tap(find.text('Garlic Bread'));
       await tester.pumpAndSettle();
-      expect(find.text('Selected: 1 items (₹200.00)'), findsOneWidget);
+      expect(find.text('Selected: 1 item (₹200.00)'), findsOneWidget);
 
       // Tap "Host Absorbs Unclaimed"
       await tester.tap(find.text('Host Absorbs Unclaimed'));

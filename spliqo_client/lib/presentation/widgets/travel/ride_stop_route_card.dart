@@ -114,12 +114,16 @@ class _RideStopRouteCardState extends State<RideStopRouteCard> {
       _focusNodes.putIfAbsent(stop.localId, () {
         final node = FocusNode();
         node.addListener(() {
+          if (!mounted) {
+            return;
+          }
           if (!node.hasFocus && _activeSearchStopId == stop.localId) {
             // Defer clearing so suggestion InkWell taps fire before hide.
             Future<void>.delayed(const Duration(milliseconds: 180), () {
-              if (mounted &&
-                  _activeSearchStopId == stop.localId &&
-                  !node.hasFocus) {
+              if (!mounted || _focusNodes[stop.localId] != node) {
+                return;
+              }
+              if (_activeSearchStopId == stop.localId && !node.hasFocus) {
                 setState(() {
                   _activeSearchStopId = null;
                   _suggestions = const <PlaceSuggestionModel>[];
@@ -178,14 +182,22 @@ class _RideStopRouteCardState extends State<RideStopRouteCard> {
     });
     final seq = ++_searchSeq;
     _searchDebounce = Timer(const Duration(milliseconds: 350), () async {
-      final results = await widget.searchPlaces(trimmed);
-      if (!mounted || seq != _searchSeq) {
-        return;
+      try {
+        final results = await widget.searchPlaces(trimmed);
+        if (!mounted || seq != _searchSeq) {
+          return;
+        }
+        setState(() => _suggestions = results);
+      } on Object {
+        if (!mounted || seq != _searchSeq) {
+          return;
+        }
+        setState(() => _suggestions = const <PlaceSuggestionModel>[]);
+      } finally {
+        if (mounted && seq == _searchSeq) {
+          setState(() => _isSearching = false);
+        }
       }
-      setState(() {
-        _suggestions = results;
-        _isSearching = false;
-      });
     });
   }
 
@@ -383,7 +395,7 @@ class _RideStopRouteCardState extends State<RideStopRouteCard> {
                     label: AppStrings.rideDistanceAuto,
                     icon: Icons.alt_route_rounded,
                     selected: widget.distanceMode == RideDistanceMode.autoRoute,
-                    activeBg: AppColors.oceanBlue,
+                    activeBg: colors.actionInfoBg,
                     inactiveBg: colors.infoSoftBg,
                     inactiveBorder: colors.infoBorder,
                     inactiveFg: colors.infoFg,
@@ -399,7 +411,7 @@ class _RideStopRouteCardState extends State<RideStopRouteCard> {
                     label: AppStrings.rideDistanceManual,
                     icon: Icons.straighten_rounded,
                     selected: widget.distanceMode == RideDistanceMode.manual,
-                    activeBg: AppColors.brandPrimary,
+                    activeBg: colors.actionPrimaryBg,
                     inactiveBg: colors.primarySoftBg,
                     inactiveBorder: colors.primaryBorder,
                     inactiveFg: colors.primaryFg,
@@ -414,7 +426,7 @@ class _RideStopRouteCardState extends State<RideStopRouteCard> {
                     label: AppStrings.rideDistanceEqual,
                     icon: Icons.balance_rounded,
                     selected: widget.distanceMode == RideDistanceMode.equalLegs,
-                    activeBg: AppColors.terracotta,
+                    activeBg: colors.actionSecondaryBg,
                     inactiveBg: colors.secondarySoftBg,
                     inactiveBorder: colors.secondaryBorder,
                     inactiveFg: colors.secondaryFg,
@@ -644,6 +656,7 @@ class _RideStopRouteCardState extends State<RideStopRouteCard> {
     AppSemanticColors colors,
     ThemeData theme,
   ) {
+    final prevStop = widget.stops[legIndex];
     final nextStop = widget.stops[legIndex + 1];
     final pricePaise = legIndex < widget.legPricesPaise.length
         ? widget.legPricesPaise[legIndex]
@@ -652,13 +665,18 @@ class _RideStopRouteCardState extends State<RideStopRouteCard> {
     final hasDistance = meters != null && meters > 0;
     final isEqualMode = widget.distanceMode == RideDistanceMode.equalLegs;
     final isManualMode = widget.distanceMode == RideDistanceMode.manual;
+    final isAutoMissingCoords =
+        widget.distanceMode == RideDistanceMode.autoRoute &&
+        widget.stops.length >= 3 &&
+        (!prevStop.hasCoordinates || !nextStop.hasCoordinates);
 
     // Wait until actual distance is resolved in auto-route mode;
-    // never display "Tap to enter km" on incomplete stops.
+    // allow manual "Add km" when 3+ stops lack coordinates or in manual mode.
     final showPill =
         isEqualMode ||
         hasDistance ||
-        (isManualMode && widget.stops.length >= 3);
+        (isManualMode && widget.stops.length >= 3) ||
+        isAutoMissingCoords;
     final String pillText;
     final bool needsDistance;
     if (isEqualMode) {
@@ -801,14 +819,17 @@ class _DistanceModeButton extends StatelessWidget {
               children: [
                 Icon(icon, size: 16, color: fg),
                 const SizedBox(height: 2),
-                Text(
-                  label,
-                  maxLines: 1,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: fg,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
-                    fontSize: 11,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: fg,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
+                      fontSize: 11,
+                    ),
                   ),
                 ),
               ],

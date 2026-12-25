@@ -4,27 +4,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
+import 'package:spliqo/core/router/session_destination.dart';
 import 'package:spliqo/core/router/session_navigation.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
+import 'package:spliqo/core/utils/session_terminology.dart';
 import 'package:spliqo/domain/allocation/allocation.dart';
 import 'package:spliqo/domain/models/session.dart';
-import 'package:spliqo/domain/models/travel_ride_models.dart';
-import 'package:spliqo/domain/models/travel_ticket_models.dart';
-import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
-import 'package:spliqo/presentation/screens/travel_ride_screen.dart';
-import 'package:spliqo/presentation/screens/travel_transit_screen.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
 import 'package:spliqo/presentation/widgets/participant_items_sheet.dart';
 import 'package:spliqo/presentation/widgets/resolve_unclaimed_sheet.dart';
 import 'package:spliqo/presentation/widgets/select_payout_method_sheet.dart';
+import 'package:spliqo/presentation/widgets/spliqo_dialog.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_tab_header.dart';
 import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 import 'package:spliqo/state/payout_profile_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
+import 'package:uuid/uuid.dart';
 
 /// Screen 3: Host Review & Finalisation Screen (STANDARDS.md §3.5 & §4.4).
 ///
@@ -40,10 +39,31 @@ class HostReviewScreen extends ConsumerStatefulWidget {
   ConsumerState<HostReviewScreen> createState() => _HostReviewScreenState();
 }
 
-class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
+class _HostReviewScreenState extends ConsumerState<HostReviewScreen>
+    with WidgetsBindingObserver {
+  static const Uuid _uuid = Uuid();
   bool _isReopening = false;
   bool _hasNavigatedToSettlement = false;
   String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(sessionRoomProvider(widget.sessionId).notifier).onAppResumed();
+    }
+  }
 
   Future<void> _confirmReopenRoom() async {
     final theme = Theme.of(context);
@@ -54,100 +74,41 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
         ?.category;
     final isTravel = sessionCat?.isTravel ?? false;
     final isRide = sessionCat?.isRide ?? false;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showSpliqoDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: colors.surface,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.roundedXl,
-          side: BorderSide(color: colors.border),
-        ),
-        titlePadding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.sm,
-        ),
-        contentPadding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          0,
-          AppSpacing.lg,
-          AppSpacing.lg,
-        ),
-        actionsPadding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          0,
-          AppSpacing.lg,
-          AppSpacing.lg,
-        ),
-        title: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: colors.infoSoftBg,
-                borderRadius: AppRadius.roundedSm,
-                border: Border.all(color: colors.infoBorder),
-              ),
-              child: Icon(
-                Icons.lock_open_rounded,
-                color: colors.infoFg,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm + 4),
-            Expanded(
-              child: Text(
-                'Reopen Room?',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: colors.textPrimary,
-                ),
-              ),
-            ),
-          ],
-        ),
+      builder: (ctx) => SpliqoDialog(
+        title: 'Reopen Room?',
+        icon: Icons.lock_open_rounded,
+        iconColor: colors.infoFg,
+        iconBgColor: colors.infoSoftBg,
+        iconBorderColor: colors.infoBorder,
         content: Text(
           isRide
-              ? 'Reopening the ride moves the session back to active selection and allows riders to modify their route selections (STANDARDS.md §3.3).'
+              ? 'Reopening the ride moves the session back to active selection and allows riders to modify their route selections.'
               : (isTravel
-                    ? 'Reopening the trip moves the session back to active selection and allows travellers to modify their ticket assignments (STANDARDS.md §3.3).'
-                    : 'Reopening the room moves the session back to active selection and allows participants to modify their item claims (STANDARDS.md §3.3).'),
+                    ? 'Reopening the trip moves the session back to active selection and allows travellers to modify their ticket assignments.'
+                    : 'Reopening the room moves the session back to active selection and allows participants to modify their item claims.'),
           style: theme.textTheme.bodyMedium?.copyWith(
             color: colors.textSecondary,
             height: 1.4,
           ),
         ),
         actions: [
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => Navigator.of(ctx).pop(false),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(46),
-                    foregroundColor: colors.textPrimary,
-                    side: BorderSide(color: colors.borderStrong),
-                  ),
-                  child: const Text('Cancel'),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm + 2),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () => Navigator.of(ctx).pop(true),
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(46),
-                    backgroundColor: colors.infoFg,
-                    foregroundColor: AppColors.white,
-                  ),
-                  icon: const Icon(Icons.lock_open_rounded, size: 18),
-                  label: const Text('Reopen Room'),
-                ),
-              ),
-            ],
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colors.textPrimary,
+              side: BorderSide(color: colors.borderStrong),
+            ),
+            child: const Text('Cancel', textAlign: TextAlign.center),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: colors.actionInfoBg,
+              foregroundColor: AppColors.white,
+            ),
+            child: const Text('Reopen Room', textAlign: TextAlign.center),
           ),
         ],
       ),
@@ -169,33 +130,16 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
           final refreshed = ref
               .read(sessionRoomProvider(widget.sessionId))
               .session;
-          if (refreshed?.category == SessionCategory.travelRide) {
-            final args = TravelRideRouteArgs(initialSession: refreshed);
-            replaceSessionRoute(
-              context,
-              goRoutePath: AppRoutes.travelRide,
-              extra: args,
-              fallbackBuilder: (_) => TravelRideScreen(args: args),
-            );
-          } else if (refreshed?.category == SessionCategory.travelTransit) {
-            final args = TravelTransitRouteArgs(
-              mode: TravelEntryMode.manual,
+          replaceWithSessionDestination(
+            context,
+            sessionDestinationRoute(
+              sessionId: widget.sessionId,
+              category: refreshed?.category ?? SessionCategory.food,
+              status: SessionStatus.active,
+              isHost: true,
               initialSession: refreshed,
-            );
-            replaceSessionRoute(
-              context,
-              goRoutePath: AppRoutes.travelTransit,
-              extra: args,
-              fallbackBuilder: (_) => TravelTransitScreen(args: args),
-            );
-          } else {
-            replaceSessionRoute(
-              context,
-              goRoutePath: AppRoutes.room(widget.sessionId),
-              fallbackBuilder: (_) =>
-                  ActiveRoomScreen(sessionId: widget.sessionId),
-            );
-          }
+            ),
+          );
         }
       } on Object catch (e) {
         if (mounted) {
@@ -279,6 +223,7 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
 
   Future<void> _finalizeBill() async {
     setState(() => _errorMessage = null);
+    final idempotencyKey = _uuid.v4();
     final finalized = await SelectPayoutMethodSheet.show(
       context,
       onConfirm: ({required type, required value}) async {
@@ -287,11 +232,17 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
           widget.sessionId,
           payoutMethodType: type,
           payoutMethodValue: value,
+          idempotencyKey: idempotencyKey,
         );
-        ref
-          ..invalidate(payoutProfileProvider)
-          ..invalidate(activeSessionsProvider)
-          ..invalidate(hostDraftSessionsProvider);
+        await ref
+            .read(sessionRoomProvider(widget.sessionId).notifier)
+            .refresh();
+        if (mounted) {
+          ref
+            ..invalidate(payoutProfileProvider)
+            ..invalidate(activeSessionsProvider)
+            ..invalidate(hostDraftSessionsProvider);
+        }
       },
     );
 
@@ -359,7 +310,7 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
     if (state.isLoading && state.session == null) {
       return Scaffold(
         backgroundColor: colors.canvas,
-        body: const SpliqoLoadingState(label: 'Loading bill review…'),
+        body: const SpliqoLoadingState(label: 'Loading final review…'),
       );
     }
 
@@ -382,11 +333,68 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
 
     final isTravel = session.category.isTravel;
     final isRide = session.category.isRide;
+    final terms = SessionTerminology(
+      session.category,
+      billMetadata: session.billMetadata,
+    );
+
+    if (!state.isHost ||
+        session.status == SessionStatus.finalized ||
+        session.status == SessionStatus.cancelled) {
+      return Scaffold(
+        backgroundColor: colors.canvas,
+        appBar: SpliqoTabHeader(title: 'Final Review', subtitle: session.title),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  session.status == SessionStatus.finalized
+                      ? Icons.verified_rounded
+                      : Icons.info_outline_rounded,
+                  size: 40,
+                  color: session.status == SessionStatus.finalized
+                      ? colors.successFg
+                      : colors.textMuted,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  session.status == SessionStatus.finalized
+                      ? 'This split has already been finalized.'
+                      : (session.status == SessionStatus.cancelled
+                            ? 'This split was cancelled by the host.'
+                            : 'Only the host can review and finalize this split.'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (session.status == SessionStatus.finalized) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  ElevatedButton(
+                    onPressed: () => replaceSessionRoute(
+                      context,
+                      goRoutePath: AppRoutes.settle(widget.sessionId),
+                      fallbackBuilder: (_) =>
+                          SettlementScreen(sessionId: widget.sessionId),
+                    ),
+                    child: const Text('View Settlement'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     // Partition claimed vs unclaimed items (integer paise only).
     final claimedItemIds = state.claims.map((c) => c.itemId).toSet();
     final unclaimedItems = session.items
-        .where((i) => !claimedItemIds.contains(i.id))
+        .where((i) => !i.isSharedFee && !claimedItemIds.contains(i.id))
         .toList();
     final hasUnclaimed = unclaimedItems.isNotEmpty;
     final unclaimedSubtotalPaise = unclaimedItems.fold<int>(
@@ -538,11 +546,7 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                isRide
-                                    ? 'Total Ride ${CurrencyFormatter.formatPaise(session.totalPaise)}'
-                                    : (isTravel
-                                          ? 'Total Trip ${CurrencyFormatter.formatPaise(session.totalPaise)}'
-                                          : 'Total Bill ${CurrencyFormatter.formatPaise(session.totalPaise)}'),
+                                '${terms.totalPrefixLabel} ${CurrencyFormatter.formatPaise(session.totalPaise)}',
                                 textAlign: TextAlign.end,
                                 style: theme.textTheme.labelMedium?.copyWith(
                                   fontWeight: FontWeight.w800,
@@ -562,11 +566,7 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              isRide
-                                  ? '$claimedCount/$itemCount ${itemCount == 1 ? "route" : "routes"} covered'
-                                  : (isTravel
-                                        ? '$claimedCount/$itemCount tickets assigned'
-                                        : '$claimedCount/$itemCount items allocated'),
+                              '$claimedCount/$itemCount ${itemCount == 1 ? terms.itemSingular : terms.itemPlural} ${terms.progressVerbPast}',
                               style: theme.textTheme.labelSmall?.copyWith(
                                 fontWeight: FontWeight.w700,
                                 color: hasUnclaimed
@@ -673,11 +673,7 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                             const SizedBox(width: AppSpacing.sm + 2),
                             Expanded(
                               child: Text(
-                                isRide
-                                    ? 'Unassigned Routes (${unclaimedItems.length})'
-                                    : (isTravel
-                                          ? 'Unassigned Tickets (${unclaimedItems.length})'
-                                          : 'Unresolved Items (${unclaimedItems.length})'),
+                                '${terms.unresolvedHeaderPrefix} (${unclaimedItems.length})',
                                 style: theme.textTheme.titleSmall?.copyWith(
                                   fontWeight: FontWeight.w800,
                                   color: colors.warningFg,
@@ -712,11 +708,7 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                             size: 19,
                           ),
                           label: Text(
-                            isRide
-                                ? 'Resolve Unassigned Routes'
-                                : (isTravel
-                                      ? 'Resolve Unassigned Tickets'
-                                      : 'Resolve Unclaimed Items'),
+                            terms.resolveUnclaimedCta,
                             style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
                           style: ElevatedButton.styleFrom(
@@ -737,13 +729,9 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                 // 3. Participant Allocation Preview
                 _SectionHeader(
                   icon: Icons.groups_rounded,
-                  title: isRide
-                      ? 'Rider Allocation Preview'
-                      : (isTravel
-                            ? 'Traveller Allocation Preview'
-                            : 'Participant Allocation Preview'),
+                  title: terms.allocationPreviewTitle,
                   trailing:
-                      '${state.participants.length} ${isRide ? "riders" : (isTravel ? "travellers" : "people")}',
+                      '${state.participants.length} ${terms.peoplePlural}',
                   iconBg: colors.primarySoftBg,
                   iconFg: colors.primaryFg,
                   iconBorder: colors.primaryBorder,
@@ -797,9 +785,7 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                   icon: isRide
                       ? Icons.route_rounded
                       : Icons.receipt_long_rounded,
-                  title: isRide
-                      ? 'Ride Summary'
-                      : (isTravel ? 'Trip Summary' : 'Bill Reconciliation'),
+                  title: terms.summarySectionTitle,
                   iconBg: colors.infoSoftBg,
                   iconFg: colors.infoFg,
                   iconBorder: colors.infoBorder,
@@ -818,7 +804,7 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                       _buildRow(context, 'Tax / GST', session.taxPaise),
                       _buildRow(
                         context,
-                        'Service Charge',
+                        terms.serviceChargeRowLabel,
                         session.serviceChargePaise,
                       ),
                       _buildRow(context, 'Discount', -session.discountPaise),
@@ -940,11 +926,7 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen> {
                       ),
                       icon: const Icon(Icons.verified_rounded, size: 20),
                       label: Text(
-                        isRide
-                            ? 'Finalise Ride & Generate Shares'
-                            : (isTravel
-                                  ? 'Finalise Trip & Generate Shares'
-                                  : 'Finalise Bill & Generate Shares'),
+                        terms.finalizeCtaLabel,
                         style: const TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 15,
@@ -1155,14 +1137,15 @@ class _ParticipantPreviewCard extends StatelessWidget {
     final colors = AppSemanticColors.of(context);
     final isHost = participant.role == ParticipantRole.host;
     final isReady = participant.isSelectionCompleted;
+    final terms = SessionTerminology.fromBooleans(
+      isTravel: isTravel,
+      isRide: isRide,
+    );
 
     return Semantics(
       button: true,
-      label: isRide
-          ? 'View routes assigned to ${participant.displayName}, $claimedCount routes'
-          : (isTravel
-                ? 'View tickets assigned to ${participant.displayName}, $claimedCount tickets'
-                : 'View items claimed by ${participant.displayName}, $claimedCount items'),
+      label:
+          'View ${terms.itemPlural} ${terms.claimVerbPast} ${terms.isTravel ? "to" : "by"} ${participant.displayName}, ${terms.itemCountLabel(claimedCount)}',
       child: Material(
         color: colors.surface,
         shape: RoundedRectangleBorder(
@@ -1233,11 +1216,7 @@ class _ParticipantPreviewCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        isRide
-                            ? '$claimedCount ${claimedCount == 1 ? "route" : "routes"} assigned · Est. ${CurrencyFormatter.formatPaise(estimatedSharePaise)}'
-                            : (isTravel
-                                  ? '$claimedCount ${claimedCount == 1 ? "ticket" : "tickets"} assigned · Est. ${CurrencyFormatter.formatPaise(estimatedSharePaise)}'
-                                  : '$claimedCount ${claimedCount == 1 ? "item" : "items"} claimed · Est. ${CurrencyFormatter.formatPaise(estimatedSharePaise)}'),
+                        '${terms.itemCountLabel(claimedCount)} ${terms.claimVerbPast} · Est. ${CurrencyFormatter.formatPaise(estimatedSharePaise)}',
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: colors.textSecondary,
                           fontFeatures: const [FontFeature.tabularFigures()],

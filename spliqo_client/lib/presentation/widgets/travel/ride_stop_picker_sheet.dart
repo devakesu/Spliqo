@@ -157,7 +157,7 @@ Future<int?> showRideStopPickerSheet(
                     return Material(
                       color: isSelected
                           ? accentSoftBg
-                          : sheetColors.surfaceVariant.withAlpha(80),
+                          : sheetColors.surfaceVariant,
                       borderRadius: AppRadius.roundedMd,
                       child: InkWell(
                         key: ValueKey('ride_stop_picker_option_$idx'),

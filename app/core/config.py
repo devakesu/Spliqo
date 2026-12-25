@@ -30,7 +30,7 @@ class Settings(BaseSettings):
         default="development",
         validation_alias=AliasChoices("ENVIRONMENT", "APP_ENV"),
     )
-    debug: bool = True
+    debug: bool = False
     backend_url: str | None = None
     host: str = "127.0.0.1"
     port: int = 8000
@@ -51,7 +51,7 @@ class Settings(BaseSettings):
         "http://localhost:3000,http://localhost:8080,http://127.0.0.1:8000"
     )
     proxy_headers: bool = True
-    forwarded_allow_ips: str = "*"
+    forwarded_allow_ips: str = "127.0.0.1"
 
     # --- Rate Limiting & Caching ---
     enable_rate_limiting: bool = True

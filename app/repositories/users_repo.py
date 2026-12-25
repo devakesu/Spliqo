@@ -31,6 +31,7 @@ async def get_user_by_phone_bidx(
         SELECT id, display_name
         FROM public.user_profiles
         WHERE phone_number_bidx = $1
+        ORDER BY created_at ASC
         LIMIT 1;
         """,
         phone_bidx,

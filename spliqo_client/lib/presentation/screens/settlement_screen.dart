@@ -10,16 +10,19 @@ import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/core/utils/payment_assist_service.dart';
+import 'package:spliqo/core/utils/session_terminology.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
 import 'package:spliqo/presentation/widgets/participant_items_sheet.dart';
 import 'package:spliqo/presentation/widgets/settlement_share_sheet.dart';
+import 'package:spliqo/presentation/widgets/spliqo_dialog.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_tab_header.dart';
 import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 import 'package:spliqo/presentation/widgets/upi_payment_sheet.dart';
 import 'package:spliqo/state/payout_profile_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
+import 'package:uuid/uuid.dart';
 
 /// Screen 4: Immutable Final Shares & Settlement (STANDARDS.md §3.6 & §11).
 ///
@@ -40,9 +43,19 @@ class SettlementScreen extends ConsumerStatefulWidget {
   ConsumerState<SettlementScreen> createState() => _SettlementScreenState();
 }
 
+enum _SettlementBusyAction {
+  payToHost,
+  payDirect,
+  payLater,
+  hostConfirm,
+  hostReject,
+}
+
 class _SettlementScreenState extends ConsumerState<SettlementScreen>
     with WidgetsBindingObserver {
-  bool _isLoading = false;
+  _SettlementBusyAction? _busyAction;
+  String? _busyParticipantId;
+  bool get _isBusy => _busyAction != null;
   bool _checkedHostPayout = false;
   bool _hasRedirectedHome = false;
   String? _errorMessage;
@@ -83,11 +96,12 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
 
   Future<void> _startPayToHost(SessionRoomState state) async {
     final currentSettlement = state.currentSettlement;
-    if (currentSettlement == null || _isLoading) {
+    if (currentSettlement == null || _isBusy) {
       return;
     }
+    unawaited(HapticFeedbackService.impact());
     setState(() {
-      _isLoading = true;
+      _busyAction = _SettlementBusyAction.payToHost;
       _errorMessage = null;
     });
 
@@ -107,7 +121,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
       if (!mounted) {
         return;
       }
-      setState(() => _isLoading = false);
+      setState(() => _busyAction = null);
       // Start pinned Live-Activity payment reminder as soon as user chooses Pay to Host.
       // SECURITY: Never include raw UPI ID or phone number in notification fields.
       if (intent.amountPaise > 0) {
@@ -141,7 +155,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     } on Object catch (e) {
       if (mounted) {
         setState(() {
-          _isLoading = false;
+          _busyAction = null;
           _errorMessage = 'Could not load host payment details: $e';
         });
       }
@@ -150,13 +164,18 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
 
   Future<void> _startPayRestaurant(SessionRoomState state) async {
     final currentSettlement = state.currentSettlement;
-    if (currentSettlement == null || _isLoading) {
+    if (currentSettlement == null || _isBusy) {
       return;
     }
-    final isTravel = state.session?.category.isTravel ?? false;
-    final isRide = state.session?.category.isRide ?? false;
+    final terms = SessionTerminology(
+      state.session?.category ?? SessionCategory.food,
+      billMetadata: state.session?.billMetadata ?? const <String, String>{},
+    );
+    final isTravel = terms.isTravel;
+    final isRide = terms.isRide;
+    unawaited(HapticFeedbackService.impact());
     setState(() {
-      _isLoading = true;
+      _busyAction = _SettlementBusyAction.payDirect;
       _errorMessage = null;
     });
 
@@ -175,7 +194,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
       if (!mounted) {
         return;
       }
-      setState(() => _isLoading = false);
+      setState(() => _busyAction = null);
       final amountPaise = currentSettlement.finalAmountPaise ?? 0;
       final referenceCode = buildPaymentReference(widget.sessionId);
       // Start pinned Live-Activity payment reminder as soon as user chooses direct pay.
@@ -192,11 +211,8 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                   isTravel: isTravel,
                 ),
                 formattedAmount: CurrencyFormatter.formatPaise(amountPaise),
-                subtitle: isRide
-                    ? 'Enter exact amount in your UPI app for ride provider'
-                    : (isTravel
-                          ? 'Enter exact amount in your UPI app for transit provider'
-                          : 'Enter exact amount in your UPI app at restaurant'),
+                subtitle:
+                    'Enter exact amount in your UPI app for ${terms.directPayeeDetailedLower}',
               ),
         );
       }
@@ -214,7 +230,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     } on Object catch (e) {
       if (mounted) {
         setState(() {
-          _isLoading = false;
+          _busyAction = null;
           _errorMessage = isTravel
               ? 'Could not select provider payment: $e'
               : 'Could not select restaurant payment: $e';
@@ -223,7 +239,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     }
   }
 
-  bool _areAllNonHostSettledOrPayLater(SessionRoomState state) {
+  bool _areAllNonHostPaid(SessionRoomState state) {
     final guests = state.participants
         .where((p) => p.role != ParticipantRole.host)
         .toList();
@@ -232,12 +248,29 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     }
     return guests.every((p) {
       final s = _settlementFor(state.settlements, p.id);
-      if (s == null) {
-        return false;
-      }
-      return s.payStatus == PayStatus.paid ||
-          s.payPreference == PayPreference.payLater;
+      return s?.payStatus == PayStatus.paid;
     });
+  }
+
+  int _hostParticipantSortRank(
+    ParticipantModel participant,
+    SettlementModel? settlement,
+  ) {
+    if (participant.role == ParticipantRole.host) {
+      return 4;
+    }
+    final status = settlement?.payStatus ?? PayStatus.unpaid;
+    final pref = settlement?.payPreference ?? PayPreference.undecided;
+    if (status == PayStatus.paid) {
+      return 3;
+    }
+    if (pref == PayPreference.payLater) {
+      return 0;
+    }
+    if (status == PayStatus.pending) {
+      return 1;
+    }
+    return 2;
   }
 
   void _redirectHome({String? message}) {
@@ -266,7 +299,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
   }
 
   Future<void> _confirmPayLater(String hostName) async {
-    if (_isLoading) {
+    if (_isBusy) {
       return;
     }
     final confirmed = await _showActionDialog(
@@ -278,14 +311,15 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
       message: 'We will save your final share as Pay Later so you can settle it anytime from your pending payments.',
       cancelLabel: 'Cancel',
       confirmLabel: 'Save for Later',
-      confirmColor: AppSemanticColors.of(context).tealFg,
+      confirmColor: AppSemanticColors.of(context).actionTealBg,
     );
     if (confirmed != true || !mounted) {
       return;
     }
 
+    unawaited(HapticFeedbackService.impact());
     setState(() {
-      _isLoading = true;
+      _busyAction = _SettlementBusyAction.payLater;
       _errorMessage = null;
     });
     try {
@@ -296,13 +330,13 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
       );
       await ref.read(sessionRoomProvider(widget.sessionId).notifier).refresh();
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() => _busyAction = null);
         _redirectHome(message: 'Saved as Pay Later.');
       }
     } on Object catch (e) {
       if (mounted) {
         setState(() {
-          _isLoading = false;
+          _busyAction = null;
           _errorMessage = 'Could not save pay later preference: $e';
         });
       }
@@ -312,14 +346,25 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
   Future<void> _markPaid() async {
     unawaited(HapticFeedbackService.impact());
     final repo = ref.read(paymentRepositoryProvider);
-    await repo.markPaymentPending(widget.sessionId);
+    await repo.markPaymentPending(
+      widget.sessionId,
+      idempotencyKey: const Uuid().v4(),
+    );
     await ref.read(sessionRoomProvider(widget.sessionId).notifier).refresh();
-    ref.invalidate(activeSessionsProvider);
+    if (mounted) {
+      ref.invalidate(activeSessionsProvider);
+    }
   }
 
   Future<void> _hostConfirm(String participantId, String action) async {
+    if (_isBusy) {
+      return;
+    }
     setState(() {
-      _isLoading = true;
+      _busyAction = action == 'reject_unpaid'
+          ? _SettlementBusyAction.hostReject
+          : _SettlementBusyAction.hostConfirm;
+      _busyParticipantId = participantId;
       _errorMessage = null;
     });
     unawaited(HapticFeedbackService.impact());
@@ -330,21 +375,33 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
         sessionId: widget.sessionId,
         targetParticipantId: participantId,
         action: action,
+        idempotencyKey: const Uuid().v4(),
       );
       await ref.read(sessionRoomProvider(widget.sessionId).notifier).refresh();
-      ref.invalidate(activeSessionsProvider);
       if (mounted) {
-        setState(() => _isLoading = false);
+        ref.invalidate(activeSessionsProvider);
+      }
+      if (mounted) {
+        setState(() {
+          _busyAction = null;
+          _busyParticipantId = null;
+        });
         final updatedState = ref.read(sessionRoomProvider(widget.sessionId));
-        if (action == 'confirm_paid' &&
-            _areAllNonHostSettledOrPayLater(updatedState)) {
-          _redirectHome(message: 'All payments settled!');
+        if (action == 'confirm_paid') {
+          if (_areAllNonHostPaid(updatedState)) {
+            SpliqoToast.success(context, 'All shares settled!');
+          } else {
+            SpliqoToast.success(context, 'Payment confirmed.');
+          }
+        } else {
+          SpliqoToast.info(context, 'Marked back as unpaid.');
         }
       }
     } on Object catch (e) {
       if (mounted) {
         setState(() {
-          _isLoading = false;
+          _busyAction = null;
+          _busyParticipantId = null;
           _errorMessage = 'Host action failed: $e';
         });
       }
@@ -355,6 +412,9 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     String participantId,
     String displayName,
   ) async {
+    if (_isBusy) {
+      return;
+    }
     final colors = AppSemanticColors.of(context);
     final confirmed = await _showActionDialog(
       icon: Icons.warning_amber_rounded,
@@ -366,8 +426,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
           'Mark $displayName back to Unpaid? Use this if funds did not arrive or could not be verified.',
       cancelLabel: 'Cancel',
       confirmLabel: 'Reject to Unpaid',
-      confirmIcon: Icons.close_rounded,
-      confirmColor: AppColors.errorRedDeep,
+      confirmColor: colors.actionErrorBg,
     );
     if (confirmed == true) {
       await _hostConfirm(participantId, 'reject_unpaid');
@@ -383,15 +442,14 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     bool isTravel = false,
     bool isRide = false,
   }) async {
+    if (_isBusy) {
+      return;
+    }
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final subtitle = isPendingConfirmation
         ? (payPreference == PayPreference.payRestaurant
-              ? (isRide
-                    ? 'Confirm they paid the ride provider directly.'
-                    : (isTravel
-                          ? 'Confirm they paid the transit provider directly.'
-                          : 'Confirm they paid the restaurant directly.'))
+              ? 'Confirm they paid the ${SessionTerminology.fromBooleans(isTravel: isTravel, isRide: isRide).directPayeeDetailedLower} directly.'
               : 'Confirm this amount arrived in your account.')
         : 'Confirm you received this via cash or offline transfer.';
     final confirmed = await _showActionDialog(
@@ -459,8 +517,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
       ),
       cancelLabel: 'Cancel',
       confirmLabel: 'Confirm Payment',
-      confirmIcon: Icons.check_circle_outline_rounded,
-      confirmColor: AppColors.brandPrimary,
+      confirmColor: colors.actionPrimaryBg,
     );
     if (confirmed == true) {
       await _hostConfirm(participantId, 'confirm_paid');
@@ -478,61 +535,17 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     required Color confirmColor,
     String? message,
     Widget? content,
-    IconData? confirmIcon,
   }) {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
-    return showDialog<bool>(
+    return showSpliqoDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: colors.surface,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.roundedXl,
-          side: BorderSide(color: colors.border),
-        ),
-        titlePadding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.sm + 2,
-        ),
-        contentPadding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          0,
-          AppSpacing.lg,
-          AppSpacing.md + 4,
-        ),
-        actionsPadding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          0,
-          AppSpacing.lg,
-          AppSpacing.lg,
-        ),
-        title: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: iconBg,
-                borderRadius: AppRadius.roundedSm,
-                border: Border.all(color: iconBorder),
-              ),
-              child: Icon(icon, color: iconColor, size: 20),
-            ),
-            const SizedBox(width: AppSpacing.sm + 4),
-            Expanded(
-              child: Text(
-                title,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: colors.textPrimary,
-                ),
-              ),
-            ),
-          ],
-        ),
+      builder: (ctx) => SpliqoDialog(
+        title: title,
+        icon: icon,
+        iconColor: iconColor,
+        iconBgColor: iconBg,
+        iconBorderColor: iconBorder,
         content:
             content ??
             Text(
@@ -543,46 +556,25 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
               ),
             ),
         actions: [
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ElevatedButton.icon(
-                onPressed: () => Navigator.of(ctx).pop(true),
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  backgroundColor: confirmColor,
-                  foregroundColor: AppColors.white,
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: AppRadius.roundedLg,
-                  ),
-                ),
-                icon: confirmIcon != null
-                    ? Icon(confirmIcon, size: 18)
-                    : const SizedBox.shrink(),
-                label: Text(
-                  confirmLabel,
-                  maxLines: 1,
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xs + 4),
-              OutlinedButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(46),
-                  foregroundColor: colors.textPrimary,
-                  side: BorderSide(color: colors.borderStrong),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: AppRadius.roundedLg,
-                  ),
-                ),
-                child: Text(
-                  cancelLabel,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colors.textPrimary,
+              side: BorderSide(color: colors.borderStrong),
+            ),
+            child: Text(cancelLabel, textAlign: TextAlign.center),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: confirmColor,
+              foregroundColor: AppColors.white,
+            ),
+            child: Text(
+              confirmLabel,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
           ),
         ],
       ),
@@ -610,33 +602,6 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
   Widget build(BuildContext context) {
     final state = ref.watch(sessionRoomProvider(widget.sessionId));
     final colors = AppSemanticColors.of(context);
-
-    // Redirect the host back to Home if the last remaining unsettled guest
-    // becomes settled (confirmed paid or pay later) via Realtime or host action.
-    ref.listen<SessionRoomState>(sessionRoomProvider(widget.sessionId), (
-      prev,
-      next,
-    ) {
-      if (_hasRedirectedHome ||
-          prev == null ||
-          prev.settlements.isEmpty ||
-          !next.isHost) {
-        return;
-      }
-      if (!_areAllNonHostSettledOrPayLater(prev) &&
-          _areAllNonHostSettledOrPayLater(next)) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || _hasRedirectedHome) {
-            return;
-          }
-          final route = ModalRoute.of(context);
-          if (route != null && !route.isActive) {
-            return;
-          }
-          _redirectHome(message: 'All payments settled!');
-        });
-      }
-    });
 
     if (state.isLoading && state.session == null) {
       return Scaffold(
@@ -685,8 +650,12 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final isTravel = session.category.isTravel;
-    final isRide = session.category.isRide;
+    final terms = SessionTerminology(
+      session.category,
+      billMetadata: session.billMetadata,
+    );
+    final isTravel = terms.isTravel;
+    final isRide = terms.isRide;
     final payoutState = ref.watch(payoutProfileProvider);
     final missingPayout =
         payoutState.profile != null &&
@@ -695,6 +664,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
 
     final totalParticipants = state.participants.length;
     var settledCount = 0;
+    var payLaterCount = 0;
     var collectedPaise = 0;
     for (final p in state.participants) {
       final s = _settlementFor(state.settlements, p.id);
@@ -702,8 +672,22 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
       if (p.role == ParticipantRole.host || s?.payStatus == PayStatus.paid) {
         settledCount++;
         collectedPaise += amount;
+      } else if (s?.payPreference == PayPreference.payLater) {
+        payLaterCount++;
       }
     }
+    final sortedParticipants = List<ParticipantModel>.from(state.participants)
+      ..sort((a, b) {
+        final rankA = _hostParticipantSortRank(
+          a,
+          _settlementFor(state.settlements, a.id),
+        );
+        final rankB = _hostParticipantSortRank(
+          b,
+          _settlementFor(state.settlements, b.id),
+        );
+        return rankA.compareTo(rankB);
+      });
     final remainingPaise = session.totalPaise - collectedPaise;
     final allSettled =
         settledCount == totalParticipants && totalParticipants > 0;
@@ -759,9 +743,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                         Text(
                           allSettled
                               ? 'All Shares Settled'
-                              : (isTravel
-                                    ? 'Split Finalised'
-                                    : 'Bill Finalised'),
+                              : terms.finalizedBannerTitle,
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w800,
                             color: allSettled
@@ -771,7 +753,9 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '$settledCount of $totalParticipants settled · Total ${CurrencyFormatter.formatPaise(session.totalPaise)}',
+                          payLaterCount > 0
+                              ? '$settledCount of $totalParticipants settled · $payLaterCount pay later · Total ${CurrencyFormatter.formatPaise(session.totalPaise)}'
+                              : '$settledCount of $totalParticipants settled · Total ${CurrencyFormatter.formatPaise(session.totalPaise)}',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colors.textSecondary,
                             fontFeatures: const [FontFeature.tabularFigures()],
@@ -908,11 +892,11 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
         ),
         const SizedBox(height: AppSpacing.sm),
 
-        for (var i = 0; i < state.participants.length; i++) ...[
+        for (var i = 0; i < sortedParticipants.length; i++) ...[
           if (i > 0) const SizedBox(height: AppSpacing.xs + 4),
           Builder(
             builder: (context) {
-              final participant = state.participants[i];
+              final participant = sortedParticipants[i];
               final settlement = _settlementFor(
                 state.settlements,
                 participant.id,
@@ -922,7 +906,10 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                 participant: participant,
                 settlement: settlement,
                 isSelf: isSelf,
-                isLoading: _isLoading,
+                isAnyBusy: _isBusy,
+                rowBusyAction: _busyParticipantId == participant.id
+                    ? _busyAction
+                    : null,
                 isTravel: isTravel,
                 onTap: () => unawaited(
                   ParticipantItemsSheet.show(
@@ -974,8 +961,12 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final isTravel = session.category.isTravel;
-    final isRide = session.category.isRide;
+    final terms = SessionTerminology(
+      session.category,
+      billMetadata: session.billMetadata,
+    );
+    final isTravel = terms.isTravel;
+    final isRide = terms.isRide;
     final currentParticipant = state.currentParticipant;
     final currentSettlement = state.currentSettlement;
     final myFinalAmountPaise = currentSettlement?.finalAmountPaise ?? 0;
@@ -1020,7 +1011,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      isTravel ? 'Split Finalised' : 'Bill Finalised',
+                      terms.finalizedBannerTitle,
                       style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w800,
                         color: colors.successFg,
@@ -1163,11 +1154,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                               const SizedBox(height: 3),
                               Text(
                                 payPref == PayPreference.payRestaurant
-                                    ? (isRide
-                                          ? 'You marked that you paid the ride provider directly. Any pinned reminder clears automatically once ${state.hostDisplayName} confirms.'
-                                          : (isTravel
-                                                ? 'You marked that you paid the transit provider directly. Any pinned reminder clears automatically once ${state.hostDisplayName} confirms.'
-                                                : 'You marked that you paid the restaurant directly. Any pinned reminder clears automatically once ${state.hostDisplayName} confirms.'))
+                                    ? 'You marked that you paid the ${terms.directPayeeDetailedLower} directly. Any pinned reminder clears automatically once ${state.hostDisplayName} confirms.'
                                     : 'You marked that you paid ${state.hostDisplayName}. Any pinned reminder clears automatically once confirmed.',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: colors.textPrimary,
@@ -1215,23 +1202,32 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
 
                   // Primary Option 1: Pay to Host
                   ElevatedButton.icon(
-                    onPressed: _isLoading ? null : () => _startPayToHost(state),
+                    onPressed: _isBusy ? null : () => _startPayToHost(state),
                     style: ElevatedButton.styleFrom(
                       minimumSize: const Size.fromHeight(52),
-                      backgroundColor: AppColors.brandPrimary,
+                      backgroundColor: colors.actionPrimaryBg,
                       foregroundColor: AppColors.white,
+                      disabledBackgroundColor: colors.actionDisabledBg,
+                      disabledForegroundColor: colors.actionDisabledFg,
                       shape: const RoundedRectangleBorder(
                         borderRadius: AppRadius.roundedLg,
                       ),
                     ),
-                    icon: const Icon(
-                      Icons.account_balance_wallet_rounded,
-                      size: 20,
-                    ),
+                    icon: _busyAction == _SettlementBusyAction.payToHost
+                        ? SpliqoProgressIndicator.compact(
+                            size: 18,
+                            color: colors.actionDisabledFg,
+                          )
+                        : const Icon(
+                            Icons.account_balance_wallet_rounded,
+                            size: 20,
+                          ),
                     label: Text(
-                      payPref == PayPreference.payLater
-                          ? 'Pay Host Now'
-                          : 'Pay to Host',
+                      _busyAction == _SettlementBusyAction.payToHost
+                          ? 'Opening payment…'
+                          : (payPref == PayPreference.payLater
+                                ? 'Pay Host Now'
+                                : 'Pay to Host'),
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 15,
@@ -1242,29 +1238,29 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
 
                   // Primary Option 2: Pay Directly to Provider (Travel) / Restaurant (Food)
                   ElevatedButton.icon(
-                    onPressed: _isLoading
+                    onPressed: _isBusy
                         ? null
                         : () => _startPayRestaurant(state),
                     style: ElevatedButton.styleFrom(
                       minimumSize: const Size.fromHeight(52),
-                      backgroundColor: colors.infoFg,
+                      backgroundColor: colors.actionInfoBg,
                       foregroundColor: AppColors.white,
+                      disabledBackgroundColor: colors.actionDisabledBg,
+                      disabledForegroundColor: colors.actionDisabledFg,
                       shape: const RoundedRectangleBorder(
                         borderRadius: AppRadius.roundedLg,
                       ),
                     ),
-                    icon: Icon(
-                      isRide
-                          ? Icons.local_taxi_rounded
-                          : (isTravel
-                                ? Icons.directions_transit_rounded
-                                : Icons.restaurant_rounded),
-                      size: 20,
-                    ),
+                    icon: _busyAction == _SettlementBusyAction.payDirect
+                        ? SpliqoProgressIndicator.compact(
+                            size: 18,
+                            color: colors.actionDisabledFg,
+                          )
+                        : Icon(terms.directPayeeIcon, size: 20),
                     label: Text(
-                      isTravel
-                          ? 'Pay Directly to Provider'
-                          : 'Pay Directly to Restaurant',
+                      _busyAction == _SettlementBusyAction.payDirect
+                          ? 'Preparing…'
+                          : terms.payDirectButtonLabel,
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 15,
@@ -1299,17 +1295,24 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     TextButton.icon(
-                      onPressed: _isLoading
+                      onPressed: _isBusy
                           ? null
                           : () => _confirmPayLater(state.hostDisplayName),
                       style: TextButton.styleFrom(
                         minimumSize: const Size.fromHeight(48),
                         foregroundColor: colors.textSecondary,
                       ),
-                      icon: const Icon(Icons.schedule_rounded, size: 18),
-                      label: const Text(
-                        'Pay to Host Later',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                      icon: _busyAction == _SettlementBusyAction.payLater
+                          ? SpliqoProgressIndicator.compact(
+                              size: 16,
+                              color: colors.textSecondary,
+                            )
+                          : const Icon(Icons.schedule_rounded, size: 18),
+                      label: Text(
+                        _busyAction == _SettlementBusyAction.payLater
+                            ? 'Saving…'
+                            : 'Pay to Host Later',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
                   ],
@@ -1330,10 +1333,8 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
         // or payment statuses; Host is explicitly badged Paid Restaurant.
         _SectionTitle(
           icon: Icons.groups_rounded,
-          title: isRide
-              ? 'Ride Riders'
-              : (isTravel ? 'Trip Travellers' : 'Table Participants'),
-          trailing: '${state.participants.length} people',
+          title: terms.peopleSectionTitle,
+          trailing: '${state.participants.length} ${terms.peoplePlural}',
         ),
         const SizedBox(height: AppSpacing.sm),
         for (var i = 0; i < state.participants.length; i++) ...[
@@ -1484,7 +1485,8 @@ class _HostParticipantCard extends StatelessWidget {
     required this.participant,
     required this.settlement,
     required this.isSelf,
-    required this.isLoading,
+    required this.isAnyBusy,
+    required this.rowBusyAction,
     required this.onTap,
     required this.onConfirmPaid,
     required this.onReject,
@@ -1495,7 +1497,8 @@ class _HostParticipantCard extends StatelessWidget {
   final ParticipantModel participant;
   final SettlementModel? settlement;
   final bool isSelf;
-  final bool isLoading;
+  final bool isAnyBusy;
+  final _SettlementBusyAction? rowBusyAction;
   final bool isTravel;
   final VoidCallback onTap;
   final VoidCallback onConfirmPaid;
@@ -1514,7 +1517,8 @@ class _HostParticipantCard extends StatelessWidget {
     final amountPaise = settlement?.finalAmountPaise ?? 0;
 
     final String methodLabel;
-    final directPaidLabel = isTravel ? 'Paid Provider' : 'Paid Restaurant';
+    final directPaidLabel = SessionTerminology.fromBooleans(isTravel: isTravel)
+        .paidDirectBadge;
     if (isHostRow) {
       methodLabel = directPaidLabel;
     } else {
@@ -1679,32 +1683,45 @@ class _HostParticipantCard extends StatelessWidget {
                         ),
                       ),
                       if (!isHostRow && !isPaid && !isPending) ...[
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 6),
                         FilledButton.tonalIcon(
-                          onPressed: isLoading ? null : onMarkOfflinePaid,
+                          onPressed: isAnyBusy ? null : onMarkOfflinePaid,
                           style: FilledButton.styleFrom(
                             backgroundColor: colors.primarySoftBg,
                             foregroundColor: colors.primaryFg,
-                            minimumSize: const Size(0, 30),
+                            disabledBackgroundColor: colors.actionDisabledBg,
+                            disabledForegroundColor: colors.actionDisabledFg,
+                            minimumSize: const Size(0, 40),
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
+                              horizontal: 10,
+                              vertical: 6,
                             ),
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            visualDensity: VisualDensity.compact,
                             shape: RoundedRectangleBorder(
                               borderRadius: AppRadius.roundedSm,
-                              side: BorderSide(color: colors.primaryBorder),
+                              side: BorderSide(
+                                color: isAnyBusy
+                                    ? colors.border
+                                    : colors.primaryBorder,
+                              ),
                             ),
                           ),
-                          icon: const Icon(
-                            Icons.check_circle_outline_rounded,
-                            size: 13,
-                          ),
-                          label: const Text(
-                            'Mark Paid',
-                            style: TextStyle(
-                              fontSize: 11,
+                          icon:
+                              rowBusyAction == _SettlementBusyAction.hostConfirm
+                              ? SpliqoProgressIndicator.compact(
+                                  size: 13,
+                                  color: colors.actionDisabledFg,
+                                )
+                              : const Icon(
+                                  Icons.check_circle_outline_rounded,
+                                  size: 14,
+                                ),
+                          label: Text(
+                            rowBusyAction == _SettlementBusyAction.hostConfirm
+                                ? 'Saving…'
+                                : 'Mark Paid',
+                            style: const TextStyle(
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -1752,27 +1769,47 @@ class _HostParticipantCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: isLoading ? null : onReject,
+                      onPressed: isAnyBusy ? null : onReject,
                       style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(38),
+                        minimumSize: const Size.fromHeight(44),
                         foregroundColor: colors.errorFg,
                         side: BorderSide(color: colors.errorBorder),
                       ),
-                      icon: const Icon(Icons.close_rounded, size: 16),
-                      label: const Text('Reject'),
+                      icon: rowBusyAction == _SettlementBusyAction.hostReject
+                          ? SpliqoProgressIndicator.compact(
+                              size: 16,
+                              color: colors.actionDisabledFg,
+                            )
+                          : const Icon(Icons.close_rounded, size: 16),
+                      label: Text(
+                        rowBusyAction == _SettlementBusyAction.hostReject
+                            ? 'Rejecting…'
+                            : 'Reject',
+                      ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: isLoading ? null : onConfirmPaid,
+                      onPressed: isAnyBusy ? null : onConfirmPaid,
                       style: ElevatedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(38),
-                        backgroundColor: AppColors.brandPrimary,
+                        minimumSize: const Size.fromHeight(44),
+                        backgroundColor: colors.actionPrimaryBg,
                         foregroundColor: AppColors.white,
+                        disabledBackgroundColor: colors.actionDisabledBg,
+                        disabledForegroundColor: colors.actionDisabledFg,
                       ),
-                      icon: const Icon(Icons.check_rounded, size: 16),
-                      label: const Text('Confirm Paid'),
+                      icon: rowBusyAction == _SettlementBusyAction.hostConfirm
+                          ? SpliqoProgressIndicator.compact(
+                              size: 16,
+                              color: colors.actionDisabledFg,
+                            )
+                          : const Icon(Icons.check_rounded, size: 16),
+                      label: Text(
+                        rowBusyAction == _SettlementBusyAction.hostConfirm
+                            ? 'Confirming…'
+                            : 'Confirm Paid',
+                      ),
                     ),
                   ),
                 ],
@@ -1807,10 +1844,14 @@ class _GuestParticipantRow extends StatelessWidget {
     final colors = AppSemanticColors.of(context);
     final isHostRow = participant.role == ParticipantRole.host;
 
+    final terms = SessionTerminology.fromBooleans(
+      isTravel: isTravel,
+      isRide: isRide,
+    );
     Widget? trailingBadge;
     if (isHostRow) {
       trailingBadge = _StatusBadge(
-        label: isTravel ? 'Paid Provider' : 'Paid Restaurant',
+        label: terms.paidDirectBadge,
         bgColor: colors.successSoftBg,
         fgColor: colors.successFg,
       );
@@ -1842,11 +1883,8 @@ class _GuestParticipantRow extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: isRide
-          ? 'View routes assigned to ${participant.displayName}'
-          : (isTravel
-                ? 'View tickets assigned to ${participant.displayName}'
-                : 'View items claimed by ${participant.displayName}'),
+      label:
+          'View ${terms.itemPlural} ${terms.claimVerbPast} ${terms.isTravel ? "to" : "by"} ${participant.displayName}',
       child: Material(
         color: colors.surface,
         shape: RoundedRectangleBorder(

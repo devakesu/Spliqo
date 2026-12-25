@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
+import 'package:spliqo/core/router/session_destination.dart';
 import 'package:spliqo/core/router/session_navigation.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
@@ -45,6 +46,7 @@ class _TravelRideParticipantScreenState
     with WidgetsBindingObserver {
   bool _hasNavigatedToSettlement = false;
   bool _hasShownDeletedDialog = false;
+  bool _hasRedirectedForFlow = false;
   bool _customStopsMode = false;
   int _boardIdx = 0;
   int _dropIdx = 1;
@@ -228,11 +230,25 @@ class _TravelRideParticipantScreenState
     required int boardIdx,
     required int dropIdx,
   }) async {
+    if (legs.isEmpty) {
+      return;
+    }
     final maxIdx = legs.length;
     final start = boardIdx.clamp(0, maxIdx - 1);
     final end = dropIdx.clamp(start + 1, maxIdx);
     final targets = <String>{for (var i = start; i < end; i++) legs[i].id};
+    final prevError = ref
+        .read(sessionRoomProvider(widget.sessionId))
+        .errorMessage;
     await notifier.applyRideLegSelection(targets);
+    if (!mounted) {
+      return;
+    }
+    final nextState = ref.read(sessionRoomProvider(widget.sessionId));
+    if (nextState.errorMessage != null && nextState.errorMessage != prevError) {
+      setState(() => _customStopsMode = false);
+      SpliqoToast.error(context, nextState.errorMessage!);
+    }
   }
 
   Future<void> _pickStop(
@@ -318,6 +334,46 @@ class _TravelRideParticipantScreenState
       _scheduleSplitDeletedDialog();
     }
 
+    final currentSession = state.session;
+    if (!_hasRedirectedForFlow &&
+        currentSession != null &&
+        currentSession.status != SessionStatus.finalized &&
+        (currentSession.category != SessionCategory.travelRide ||
+            (state.isHost &&
+                (currentSession.status == SessionStatus.active ||
+                    currentSession.status == SessionStatus.reviewing)))) {
+      _hasRedirectedForFlow = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          return;
+        }
+        final route = ModalRoute.of(context);
+        if (route != null && !route.isActive) {
+          return;
+        }
+        replaceWithSessionDestination(
+          context,
+          sessionDestinationRoute(
+            sessionId: widget.sessionId,
+            category: currentSession.category,
+            status: currentSession.status,
+            isHost: state.isHost,
+            initialSession: currentSession,
+          ),
+        );
+      });
+    }
+
+    if (!_hasNavigatedToSettlement &&
+        state.session?.status == SessionStatus.finalized) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) {
+          return;
+        }
+        _openSettlement();
+      });
+    }
+
     if (state.isLoading && state.session == null) {
       return Scaffold(
         backgroundColor: colors.canvas,
@@ -331,9 +387,27 @@ class _TravelRideParticipantScreenState
         backgroundColor: colors.canvas,
         appBar: const SpliqoTabHeader(title: AppStrings.rideSplitTitle),
         body: Center(
-          child: Text(
-            state.errorMessage ?? 'Could not load this ride.',
-            style: TextStyle(color: colors.textSecondary),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  state.errorMessage ?? 'Could not load this ride.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: colors.textSecondary),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                FilledButton(
+                  onPressed: _goToHome,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.brandPrimary,
+                    foregroundColor: AppColors.white,
+                  ),
+                  child: const Text(AppStrings.backToHomeCTA),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -424,12 +498,13 @@ class _TravelRideParticipantScreenState
         ? segments[state.currentParticipantId!]
         : null;
     final hasHostAssigned = mySeg?.hasHostAssignedClaim ?? false;
+    final useCustomStops = _customStopsMode && !hasHostAssigned;
     final isSelectionLocked = isLocked || hasHostAssigned;
-    final isFullSelected = !_customStopsMode && (mySeg?.isFullRide ?? false);
-    final displayBoard = _customStopsMode
+    final isFullSelected = !useCustomStops && (mySeg?.isFullRide ?? false);
+    final displayBoard = useCustomStops
         ? _boardIdx.clamp(0, (legs.length - 1).clamp(0, 14))
         : (mySeg?.boardStopIndex ?? 0);
-    final displayDrop = _customStopsMode
+    final displayDrop = useCustomStops
         ? _dropIdx.clamp(1, legs.length.clamp(1, 15))
         : (mySeg?.dropStopIndex ?? legs.length.clamp(1, 15));
 
@@ -467,11 +542,15 @@ class _TravelRideParticipantScreenState
                 status: state.connectionStatus,
                 liveLabel: 'Reviewing',
                 isWarningTone: true,
-              ),
+              )
+            else if (state.connectionStatus != RealtimeConnectionStatus.live)
+              ConnectionStatusPill(status: state.connectionStatus),
             if (session.status == SessionStatus.active && !state.isHost)
               TextButton.icon(
                 key: const ValueKey('ride_participant_leave_btn'),
-                onPressed: () => unawaited(_confirmLeave(notifier)),
+                onPressed: state.isMutatingRoom
+                    ? null
+                    : () => unawaited(_confirmLeave(notifier)),
                 style: TextButton.styleFrom(
                   foregroundColor: colors.errorFg,
                   minimumSize: const Size(48, 48),
@@ -489,45 +568,49 @@ class _TravelRideParticipantScreenState
       body: Column(
         children: [
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildDistanceChoiceCard(
-                    theme: theme,
-                    colors: colors,
-                    legs: legs,
-                    stops: stops,
-                    notifier: notifier,
-                    isLocked: isLocked,
-                    isSelectionLocked: isSelectionLocked,
-                    hasHostAssigned: hasHostAssigned,
-                    isFullSelected: isFullSelected,
-                    displayBoard: displayBoard,
-                    displayDrop: displayDrop,
-                    stopName: stopName,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  _buildLegBreakdownCard(
-                    theme: theme,
-                    colors: colors,
-                    state: state,
-                    legs: legs,
-                    stops: stops,
-                    distanceMode: rideDetails?.distanceMode,
-                  ),
-                  if (hasAnyCharge) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    _buildChargesSummaryCard(
+            child: RefreshIndicator(
+              onRefresh: notifier.refresh,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildDistanceChoiceCard(
                       theme: theme,
                       colors: colors,
-                      session: session,
-                      state: state,
-                      hasMyClaim: hasMyClaim,
+                      legs: legs,
+                      stops: stops,
+                      notifier: notifier,
+                      isLocked: isLocked,
+                      isSelectionLocked: isSelectionLocked,
+                      hasHostAssigned: hasHostAssigned,
+                      isFullSelected: isFullSelected,
+                      displayBoard: displayBoard,
+                      displayDrop: displayDrop,
+                      stopName: stopName,
                     ),
+                    const SizedBox(height: AppSpacing.md),
+                    _buildLegBreakdownCard(
+                      theme: theme,
+                      colors: colors,
+                      state: state,
+                      legs: legs,
+                      stops: stops,
+                      distanceMode: rideDetails?.distanceMode,
+                    ),
+                    if (hasAnyCharge) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _buildChargesSummaryCard(
+                        theme: theme,
+                        colors: colors,
+                        session: session,
+                        state: state,
+                        hasMyClaim: hasMyClaim,
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

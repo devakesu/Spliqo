@@ -7,6 +7,8 @@ import 'package:spliqo/data/repositories/session_repository.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
+import 'package:spliqo/presentation/widgets/spliqo_dialog.dart';
+import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/state/session_providers.dart';
 
 class TestHostControlsNotifier extends SessionRoomNotifier {
@@ -40,6 +42,9 @@ class TestHostControlsNotifier extends SessionRoomNotifier {
       session: state.session?.copyWith(status: SessionStatus.active),
     );
   }
+
+  @override
+  Future<void> refresh() async {}
 }
 
 class FakeHostSessionRepo implements SessionRepository {
@@ -405,7 +410,13 @@ void main() {
         await tester.pump();
 
         expect(find.text('Locking room...'), findsOneWidget);
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(SpliqoDialog),
+            matching: find.byType(SpliqoProgressIndicator),
+          ),
+          findsOneWidget,
+        );
         final cancelBtn = tester.widget<OutlinedButton>(
           find.widgetWithText(OutlinedButton, 'Cancel'),
         );

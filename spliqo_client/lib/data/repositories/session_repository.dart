@@ -340,6 +340,7 @@ class SessionRepository {
     String sessionId, {
     required PayoutMethodType payoutMethodType,
     required String payoutMethodValue,
+    String? idempotencyKey,
   }) async {
     return await _apiClient.post(
       '/sessions/$sessionId/finalize',
@@ -347,6 +348,7 @@ class SessionRepository {
         'payout_method_type': payoutMethodType.toApiString(),
         'payout_method_value': payoutMethodValue,
       },
+      idempotencyKey: idempotencyKey,
     );
   }
 

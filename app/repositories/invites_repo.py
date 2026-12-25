@@ -254,6 +254,7 @@ async def claim_placeholder_participant(
         UPDATE public.session_participants
         SET user_id = $3,
             display_name = $4,
+            phone_number_bidx = NULL,
             selection_completed_at = NULL,
             accepted_at = COALESCE(accepted_at, now())
         WHERE session_id = $1

@@ -1241,5 +1241,119 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'empty manual form pops immediately without discard dialog and hides delete button',
+      (tester) async {
+        var didPop = false;
+        final fakeRepo = FakeSessionRepository();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              secureStorageServiceProvider.overrideWithValue(
+                secureStorageService,
+              ),
+              sessionRepositoryProvider.overrideWithValue(fakeRepo),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: Builder(
+                builder: (ctx) => Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      key: const ValueKey('open_empty_food'),
+                      onPressed: () async {
+                        await Navigator.of(ctx).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const FoodBillFormScreen(
+                              args: FoodBillRouteArgs(
+                                mode: FoodBillEntryMode.manual,
+                              ),
+                            ),
+                          ),
+                        );
+                        didPop = true;
+                      },
+                      child: const Text('Open Empty'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byKey(const ValueKey('open_empty_food')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('food_bill_delete_btn')),
+          findsNothing,
+        );
+
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+
+        expect(find.text(AppStrings.foodBillDiscardTitle), findsNothing);
+        expect(didPop, isTrue);
+      },
+    );
+
+    testWidgets(
+      'dirty unsaved manual form asks discard confirmation with SpliqoDialog without button icons',
+      (tester) async {
+        final fakeRepo = FakeSessionRepository();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              secureStorageServiceProvider.overrideWithValue(
+                secureStorageService,
+              ),
+              sessionRepositoryProvider.overrideWithValue(fakeRepo),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: Builder(
+                builder: (ctx) => Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      key: const ValueKey('open_dirty_food'),
+                      onPressed: () => Navigator.of(ctx).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const FoodBillFormScreen(
+                            args: FoodBillRouteArgs(
+                              mode: FoodBillEntryMode.manual,
+                            ),
+                          ),
+                        ),
+                      ),
+                      child: const Text('Open Dirty'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byKey(const ValueKey('open_dirty_food')));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const ValueKey('food_bill_title_field')),
+          'Dinner Club',
+        );
+        await tester.pump();
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+
+        expect(find.text(AppStrings.foodBillDiscardTitle), findsOneWidget);
+        expect(find.text(AppStrings.foodBillDiscardCTA), findsOneWidget);
+        expect(find.text(AppStrings.foodBillKeepEditingCTA), findsOneWidget);
+      },
+    );
   });
 }

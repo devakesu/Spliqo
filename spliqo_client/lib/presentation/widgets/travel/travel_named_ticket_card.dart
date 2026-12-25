@@ -548,19 +548,22 @@ class _AssignTicketSheet extends StatelessWidget {
                                 horizontal: AppSpacing.sm,
                                 vertical: AppSpacing.xs,
                               ),
-                              backgroundColor: colors.primaryFg,
+                              backgroundColor: colors.actionPrimaryBg,
                               foregroundColor: AppColors.white,
                               shape: const RoundedRectangleBorder(
                                 borderRadius: AppRadius.roundedMd,
                               ),
                             ),
                             icon: const Icon(Icons.link_rounded, size: 18),
-                            label: const Text(
-                              'Share Invite',
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
+                            label: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'Share Invite',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
                           ),
@@ -587,12 +590,15 @@ class _AssignTicketSheet extends StatelessWidget {
                                 Icons.person_add_alt_1_rounded,
                                 size: 18,
                               ),
-                              label: const Text(
-                                'Add Contacts',
-                                maxLines: 1,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
+                              label: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Add Contacts',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ),

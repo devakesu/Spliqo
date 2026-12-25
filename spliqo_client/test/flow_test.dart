@@ -186,6 +186,7 @@ class FakeSessionRepository implements SessionRepository {
     String sessionId, {
     required PayoutMethodType payoutMethodType,
     required String payoutMethodValue,
+    String? idempotencyKey,
   }) async {
     finalized = true;
     session = session?.copyWith(status: SessionStatus.finalized);
@@ -496,7 +497,10 @@ class FakePaymentRepository implements PaymentRepository {
   }
 
   @override
-  Future<SettlementModel> markPaymentPending(String sessionId) async {
+  Future<SettlementModel> markPaymentPending(
+    String sessionId, {
+    String? idempotencyKey,
+  }) async {
     pendingMarked = true;
     return const SettlementModel(
       participantId: 'part-guest',
@@ -512,6 +516,7 @@ class FakePaymentRepository implements PaymentRepository {
     required String sessionId,
     required String targetParticipantId,
     required String action,
+    String? idempotencyKey,
   }) async {
     confirmedParticipantId = targetParticipantId;
     confirmedAction = action;

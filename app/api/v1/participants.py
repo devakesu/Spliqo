@@ -1,5 +1,6 @@
 """FastAPI router for session invites, joining, leaving, and participant removal."""
 
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, status
@@ -33,7 +34,7 @@ router = APIRouter(prefix="/sessions", tags=["Participants"])
 @limiter.limit(settings.rate_limit_invites)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def create_invite(
     request: Request,
-    session_id: str,
+    session_id: uuid.UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
     data: CreateInviteRequest | None = None,
 ) -> CreateInviteResponse:
@@ -42,7 +43,7 @@ async def create_invite(
     revoke_previous = data.revoke_previous if data is not None else False
     return await participants_service.create_invite(
         user_id=user_id,
-        session_id=session_id,
+        session_id=str(session_id),
         revoke_previous=revoke_previous,
         request_data=data,
     )
@@ -54,14 +55,14 @@ async def create_invite(
     status_code=status.HTTP_201_CREATED,
 )
 async def create_placeholder_participants(
-    session_id: str,
+    session_id: uuid.UUID,
     data: CreatePlaceholdersRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> CreatePlaceholdersResponse:
     """Host action to add named placeholder participants (display name only)."""
     return await participants_service.create_placeholders(
         user_id=user_id,
-        session_id=session_id,
+        session_id=str(session_id),
         items=data.participants,
     )
 
@@ -74,14 +75,14 @@ async def create_placeholder_participants(
 @limiter.limit(settings.rate_limit_invites)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def revoke_invites(
     request: Request,
-    session_id: str,
+    session_id: uuid.UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> RevokeInvitesResponse:
     """Host action to revoke all active invite tokens for a session."""
     _ = request
     return await participants_service.revoke_invites(
         user_id=user_id,
-        session_id=session_id,
+        session_id=str(session_id),
     )
 
 
@@ -129,13 +130,13 @@ async def join_session(
     status_code=status.HTTP_200_OK,
 )
 async def accept_invitation(
-    session_id: str,
+    session_id: uuid.UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> ParticipantResponse:
     """Participant action to accept a host-added split invitation."""
     return await participants_service.accept_invitation(
         user_id=user_id,
-        session_id=session_id,
+        session_id=str(session_id),
     )
 
 
@@ -145,13 +146,13 @@ async def accept_invitation(
     status_code=status.HTTP_200_OK,
 )
 async def leave_session(
-    session_id: str,
+    session_id: uuid.UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> LeaveSessionResponse:
     """Non-host participant action to leave an active session."""
     return await participants_service.leave_session(
         user_id=user_id,
-        session_id=session_id,
+        session_id=str(session_id),
     )
 
 
@@ -161,13 +162,13 @@ async def leave_session(
     status_code=status.HTTP_200_OK,
 )
 async def remove_participant(
-    session_id: str,
-    participant_id: str,
+    session_id: uuid.UUID,
+    participant_id: uuid.UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> RemoveParticipantResponse:
     """Host action to remove a non-host participant from an active session."""
     return await participants_service.remove_participant(
         user_id=user_id,
-        session_id=session_id,
-        target_participant_id=participant_id,
+        session_id=str(session_id),
+        target_participant_id=str(participant_id),
     )

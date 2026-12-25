@@ -8,20 +8,15 @@ import 'package:share_plus/share_plus.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
+import 'package:spliqo/core/router/session_destination.dart';
 import 'package:spliqo/core/router/session_navigation.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/domain/models/session.dart';
-import 'package:spliqo/domain/models/travel_ride_models.dart';
-import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
-import 'package:spliqo/presentation/screens/travel_participant_screen.dart';
-import 'package:spliqo/presentation/screens/travel_ride_participant_screen.dart';
-import 'package:spliqo/presentation/screens/travel_ride_screen.dart';
-import 'package:spliqo/presentation/screens/travel_transit_screen.dart';
 import 'package:spliqo/presentation/widgets/bill_item_tile.dart';
 import 'package:spliqo/presentation/widgets/connection_status_pill.dart';
 import 'package:spliqo/presentation/widgets/estimated_share_footer.dart';
@@ -327,40 +322,16 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
         if (route != null && !route.isActive) {
           return;
         }
-        if (loadedSession.category.isRide) {
-          if (state.isHost) {
-            final args = TravelRideRouteArgs(initialSession: loadedSession);
-            replaceSessionRoute(
-              context,
-              goRoutePath: AppRoutes.travelRide,
-              extra: args,
-              fallbackBuilder: (_) => TravelRideScreen(args: args),
-            );
-          } else {
-            replaceSessionRoute(
-              context,
-              goRoutePath: AppRoutes.travelRideSession(widget.sessionId),
-              fallbackBuilder: (_) =>
-                  TravelRideParticipantScreen(sessionId: widget.sessionId),
-            );
-          }
-        } else if (state.isHost) {
-          final args = TravelTransitRouteArgs(
-            mode: TravelEntryMode.manual,
-            initialSession: loadedSession,
-          );
-          replaceSessionRoute(
+        if (loadedSession.category != SessionCategory.food) {
+          replaceWithSessionDestination(
             context,
-            goRoutePath: AppRoutes.travelTransit,
-            extra: args,
-            fallbackBuilder: (_) => TravelTransitScreen(args: args),
-          );
-        } else {
-          replaceSessionRoute(
-            context,
-            goRoutePath: AppRoutes.travelSession(widget.sessionId),
-            fallbackBuilder: (_) =>
-                TravelParticipantScreen(sessionId: widget.sessionId),
+            sessionDestinationRoute(
+              sessionId: widget.sessionId,
+              category: loadedSession.category,
+              status: loadedSession.status,
+              isHost: state.isHost,
+              initialSession: loadedSession,
+            ),
           );
         }
       });
@@ -1134,15 +1105,12 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
                   ),
                   child: const Text('Cancel'),
                 ),
-                ElevatedButton.icon(
+                ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(46),
-                    backgroundColor: AppColors.amberWarm,
+                    backgroundColor: colors.actionWarningBg,
                     foregroundColor: AppColors.white,
-                    disabledBackgroundColor: AppColors.amberWarm.withValues(
-                      alpha: 0.72,
-                    ),
-                    disabledForegroundColor: AppColors.white,
+                    disabledBackgroundColor: colors.actionDisabledBg,
+                    disabledForegroundColor: colors.actionDisabledFg,
                   ),
                   onPressed: isLocking
                       ? null
@@ -1172,17 +1140,25 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
                             Navigator.of(ctx).pop();
                           }
                         },
-                  icon: isLocking
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppColors.white,
-                          ),
+                  child: isLocking
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            SpliqoProgressIndicator.compact(
+                              size: 16,
+                              color: colors.actionDisabledFg,
+                            ),
+                            const SizedBox(width: AppSpacing.xs + 4),
+                            const Flexible(
+                              child: Text(
+                                'Locking room...',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ],
                         )
-                      : const Icon(Icons.lock_rounded, size: 18),
-                  label: Text(isLocking ? 'Locking room...' : 'Lock Room'),
+                      : const Text('Lock Room', textAlign: TextAlign.center),
                 ),
               ],
             ),
@@ -1197,49 +1173,38 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
     SessionRoomNotifier notifier,
   ) async {
     final colors = AppSemanticColors.of(context);
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showSpliqoDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: colors.surface,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.roundedXl,
-          side: BorderSide(color: colors.border),
-        ),
-        title: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: colors.errorSoftBg,
-                borderRadius: AppRadius.roundedSm,
-                border: Border.all(color: colors.errorBorder),
-              ),
-              child: Icon(
-                Icons.logout_rounded,
-                color: colors.errorFg,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm + 2),
-            const Expanded(child: Text(AppStrings.leaveSplitTitle)),
-          ],
-        ),
+      builder: (ctx) => SpliqoDialog(
+        title: AppStrings.leaveSplitTitle,
+        icon: Icons.logout_rounded,
+        iconColor: colors.errorFg,
+        iconBgColor: colors.errorSoftBg,
+        iconBorderColor: colors.errorBorder,
         content: const Text(AppStrings.leaveSplitMessage),
         actions: [
-          TextButton(
+          OutlinedButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text(AppStrings.foodBillCancelCTA),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colors.textPrimary,
+              side: BorderSide(color: colors.borderStrong),
+            ),
+            child: const Text(
+              AppStrings.foodBillCancelCTA,
+              textAlign: TextAlign.center,
+            ),
           ),
           ElevatedButton(
             key: const ValueKey('confirm_leave_split_btn'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: colors.errorFg,
+              backgroundColor: colors.actionErrorBg,
               foregroundColor: AppColors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text(AppStrings.leaveSplitConfirmCTA),
+            child: const Text(
+              AppStrings.leaveSplitConfirmCTA,
+              textAlign: TextAlign.center,
+            ),
           ),
         ],
       ),
@@ -1313,16 +1278,13 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
                 ),
                 child: const Text(AppStrings.keepSplitCTA),
               ),
-              ElevatedButton.icon(
+              ElevatedButton(
                 key: const ValueKey('confirm_cancel_split_btn'),
                 style: ElevatedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(46),
-                  backgroundColor: colors.errorFg,
+                  backgroundColor: colors.actionErrorBg,
                   foregroundColor: AppColors.white,
-                  disabledBackgroundColor: colors.errorFg.withValues(
-                    alpha: 0.72,
-                  ),
-                  disabledForegroundColor: AppColors.white,
+                  disabledBackgroundColor: colors.actionDisabledBg,
+                  disabledForegroundColor: colors.actionDisabledFg,
                 ),
                 onPressed: isCancelling
                     ? null
@@ -1349,21 +1311,28 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
                         }
                         Navigator.of(ctx).pop(true);
                       },
-                icon: isCancelling
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppColors.white,
-                        ),
+                child: isCancelling
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          SpliqoProgressIndicator.compact(
+                            size: 16,
+                            color: colors.actionDisabledFg,
+                          ),
+                          const SizedBox(width: AppSpacing.xs + 4),
+                          const Flexible(
+                            child: Text(
+                              'Cancelling...',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ],
                       )
-                    : const Icon(Icons.cancel_outlined, size: 18),
-                label: Text(
-                  isCancelling
-                      ? 'Cancelling...'
-                      : AppStrings.cancelSplitConfirmCTA,
-                ),
+                    : const Text(
+                        AppStrings.cancelSplitConfirmCTA,
+                        textAlign: TextAlign.center,
+                      ),
               ),
             ],
           ),
@@ -1383,38 +1352,40 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
     ParticipantModel participant,
   ) async {
     final colors = AppSemanticColors.of(context);
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showSpliqoDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: colors.surface,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.roundedXl,
-          side: BorderSide(color: colors.border),
-        ),
-        title: Row(
-          children: [
-            Icon(Icons.person_remove_outlined, color: colors.errorFg),
-            const SizedBox(width: 8),
-            const Expanded(child: Text(AppStrings.removeParticipantTitle)),
-          ],
-        ),
+      builder: (ctx) => SpliqoDialog(
+        title: AppStrings.removeParticipantTitle,
+        icon: Icons.person_remove_outlined,
+        iconColor: colors.errorFg,
+        iconBgColor: colors.errorSoftBg,
+        iconBorderColor: colors.errorBorder,
         content: Text(
           'Remove ${participant.displayName} from this split and release their claimed items?',
         ),
         actions: [
-          TextButton(
+          OutlinedButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text(AppStrings.foodBillCancelCTA),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colors.textPrimary,
+              side: BorderSide(color: colors.borderStrong),
+            ),
+            child: const Text(
+              AppStrings.foodBillCancelCTA,
+              textAlign: TextAlign.center,
+            ),
           ),
           ElevatedButton(
             key: const ValueKey('confirm_remove_participant_btn'),
             style: ElevatedButton.styleFrom(
-              backgroundColor: colors.errorFg,
+              backgroundColor: colors.actionErrorBg,
               foregroundColor: AppColors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text(AppStrings.removeParticipantConfirmCTA),
+            child: const Text(
+              AppStrings.removeParticipantConfirmCTA,
+              textAlign: TextAlign.center,
+            ),
           ),
         ],
       ),

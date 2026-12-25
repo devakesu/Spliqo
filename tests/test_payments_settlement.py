@@ -307,13 +307,13 @@ async def test_update_payment_preference_accepts_all_three(pref: str) -> None:
     }
     with (
         patch("app.services.payments_service.get_db_connection", _fake_db_cm()),
-        patch("app.repositories.sessions_repo.get_session_by_id", AsyncMock(return_value=_session_row())),
+        patch("app.repositories.sessions_repo.lock_session_for_share", AsyncMock(return_value=_session_row())),
         patch(
             "app.repositories.sessions_repo.get_participant",
             AsyncMock(return_value={"id": _GUEST_PID, "role": "participant"}),
         ),
         patch(
-            "app.repositories.settlements_repo.get_settlement",
+            "app.repositories.settlements_repo.get_settlement_for_update",
             AsyncMock(
                 return_value={
                     "participant_id": _GUEST_PID,
@@ -338,13 +338,13 @@ async def test_update_payment_preference_blocked_once_pending_or_paid(status: st
     """Preference cannot be changed once payment is pending or paid."""
     with (
         patch("app.services.payments_service.get_db_connection", _fake_db_cm()),
-        patch("app.repositories.sessions_repo.get_session_by_id", AsyncMock(return_value=_session_row())),
+        patch("app.repositories.sessions_repo.lock_session_for_share", AsyncMock(return_value=_session_row())),
         patch(
             "app.repositories.sessions_repo.get_participant",
             AsyncMock(return_value={"id": _GUEST_PID, "role": "participant"}),
         ),
         patch(
-            "app.repositories.settlements_repo.get_settlement",
+            "app.repositories.settlements_repo.get_settlement_for_update",
             AsyncMock(
                 return_value={
                     "participant_id": _GUEST_PID,
@@ -373,13 +373,13 @@ async def test_mark_payment_pending_rules(pref: str, allowed: bool) -> None:
     }
     with (
         patch("app.services.payments_service.get_db_connection", _fake_db_cm()),
-        patch("app.repositories.sessions_repo.get_session_by_id", AsyncMock(return_value=_session_row())),
+        patch("app.repositories.sessions_repo.lock_session_for_share", AsyncMock(return_value=_session_row())),
         patch(
             "app.repositories.sessions_repo.get_participant",
             AsyncMock(return_value={"id": _GUEST_PID, "role": "participant"}),
         ),
         patch(
-            "app.repositories.settlements_repo.get_settlement",
+            "app.repositories.settlements_repo.get_settlement_for_update",
             AsyncMock(
                 return_value={
                     "participant_id": _GUEST_PID,
@@ -406,16 +406,16 @@ async def test_confirm_payment_idor_and_role_guards() -> None:
     """Non-hosts are forbidden and cross-session target_participant_id is rejected."""
     with (
         patch("app.services.payments_service.get_db_connection", _fake_db_cm()),
-        patch("app.repositories.sessions_repo.get_session_by_id", AsyncMock(return_value=_session_row())),
+        patch("app.repositories.sessions_repo.lock_session_for_share", AsyncMock(return_value=_session_row())),
     ):
         with pytest.raises(ForbiddenError):
             await payments_service.confirm_payment(_GUEST_USER_ID, _SESSION_ID, _GUEST_PID, "confirm_paid")
 
     with (
         patch("app.services.payments_service.get_db_connection", _fake_db_cm()),
-        patch("app.repositories.sessions_repo.get_session_by_id", AsyncMock(return_value=_session_row())),
+        patch("app.repositories.sessions_repo.lock_session_for_share", AsyncMock(return_value=_session_row())),
         patch(
-            "app.repositories.settlements_repo.get_settlement",
+            "app.repositories.settlements_repo.get_settlement_for_update",
             AsyncMock(
                 return_value={
                     "participant_id": _GUEST_PID,
@@ -447,9 +447,9 @@ async def test_confirm_payment_transitions(action: str, current: str, expected: 
     }
     with (
         patch("app.services.payments_service.get_db_connection", _fake_db_cm()),
-        patch("app.repositories.sessions_repo.get_session_by_id", AsyncMock(return_value=_session_row())),
+        patch("app.repositories.sessions_repo.lock_session_for_share", AsyncMock(return_value=_session_row())),
         patch(
-            "app.repositories.settlements_repo.get_settlement",
+            "app.repositories.settlements_repo.get_settlement_for_update",
             AsyncMock(
                 return_value={
                     "participant_id": _GUEST_PID,

@@ -8,6 +8,7 @@ import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
+import 'package:spliqo/core/utils/session_terminology.dart';
 import 'package:spliqo/domain/allocation/allocation.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
@@ -96,23 +97,15 @@ class _SettlementShareSheetState extends State<SettlementShareSheet> {
   }
 
   String _generateSummaryText() {
-    final isTravel = session.category.isTravel;
-    final isRide = session.category.isRide;
+    final terms = SessionTerminology(
+      session.category,
+      billMetadata: session.billMetadata,
+    );
     final buffer = StringBuffer()
-      ..writeln(
-        isRide
-            ? '🧾 *Spliqo Ride Settlement*'
-            : (isTravel
-                  ? '🧾 *Spliqo Trip Settlement*'
-                  : '🧾 *Spliqo Bill Settlement*'),
-      )
+      ..writeln('🧾 *Spliqo ${terms.splitNounTitle} Settlement*')
       ..writeln('📍 *${session.title}*')
       ..writeln(
-        isRide
-            ? '💵 Total Ride: ${CurrencyFormatter.formatPaise(session.totalPaise)}'
-            : (isTravel
-                  ? '💵 Total Trip: ${CurrencyFormatter.formatPaise(session.totalPaise)}'
-                  : '💵 Total Bill: ${CurrencyFormatter.formatPaise(session.totalPaise)}'),
+        '💵 ${terms.totalPrefixLabel}: ${CurrencyFormatter.formatPaise(session.totalPaise)}',
       );
 
     final hostParticipant = participants.cast<ParticipantModel?>().firstWhere(
@@ -154,8 +147,7 @@ class _SettlementShareSheetState extends State<SettlementShareSheet> {
         collectedPaise += amountPaise;
       }
 
-      final isTravel = session.category.isTravel;
-      final payeeLabel = isTravel ? 'Provider' : 'Restaurant';
+      final payeeLabel = terms.directPayeeLabel;
       final String statusTag;
       if (isHost) {
         statusTag = '[Host · Paid $payeeLabel]';

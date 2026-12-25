@@ -9,7 +9,9 @@ import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/core/utils/payment_assist_service.dart';
+import 'package:spliqo/core/utils/session_terminology.dart';
 import 'package:spliqo/domain/models/payment_intent.dart';
+import 'package:spliqo/presentation/widgets/spliqo_dialog.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 
@@ -84,8 +86,14 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
   List<InstalledUpiApp> _upiApps = const <InstalledUpiApp>[];
   bool _loadingApps = true;
   bool _isSubmitting = false;
+  bool _isLaunchingApp = false;
   String? _copiedKey;
   Timer? _copiedResetTimer;
+
+  SessionTerminology get _terms => SessionTerminology.fromBooleans(
+    isTravel: widget.isTravel,
+    isRide: widget.isRide,
+  );
 
   bool get _isPayToHost => widget.mode == UpiPaymentSheetMode.payToHost;
 
@@ -167,11 +175,7 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
     await _postPinnedNotification(
       subtitle: _isPayToHost
           ? 'Amount copied — open your UPI app to pay ${widget.payeeName}'
-          : (widget.isRide
-                ? 'Amount copied — enter exact amount for ride provider'
-                : (widget.isTravel
-                      ? 'Amount copied — enter exact amount for transit provider'
-                      : 'Amount copied — enter exact amount in your UPI app at restaurant')),
+          : 'Amount copied — enter exact amount for ${_terms.directPayeeDetailedLower}',
     );
     _showToast(
       'Amount copied · pinned reminder active',
@@ -207,42 +211,48 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
   }
 
   Future<void> _onTapUpiApp(InstalledUpiApp app) async {
-    unawaited(HapticFeedbackService.impact());
+    if (_isLaunchingApp || _isSubmitting) {
+      return;
+    }
+    _isLaunchingApp = true;
+    try {
+      unawaited(HapticFeedbackService.impact());
 
-    final String subtitle;
-    if (_isPayToHost) {
-      final intent = widget.intent;
-      if (intent != null && intent.hasHostPayoutDetails) {
-        final isPhone = intent.payoutMethodType == PayoutMethodType.upiPhone;
-        unawaited(
-          Clipboard.setData(ClipboardData(text: intent.payoutMethodValue!)),
-        );
-        subtitle = isPhone
-            ? 'UPI number copied — paste in ${app.name} & enter exact amount'
-            : 'UPI ID copied — paste in ${app.name} & enter exact amount';
+      final String subtitle;
+      if (_isPayToHost) {
+        final intent = widget.intent;
+        if (intent != null && intent.hasHostPayoutDetails) {
+          final isPhone = intent.payoutMethodType == PayoutMethodType.upiPhone;
+          unawaited(
+            Clipboard.setData(ClipboardData(text: intent.payoutMethodValue!)),
+          );
+          subtitle = isPhone
+              ? 'UPI number copied — paste in ${app.name} & enter exact amount'
+              : 'UPI ID copied — paste in ${app.name} & enter exact amount';
+        } else {
+          unawaited(
+            Clipboard.setData(ClipboardData(text: _plainAmountForClipboard)),
+          );
+          subtitle =
+              'Enter exact amount in ${app.name} for ${widget.payeeName}';
+        }
       } else {
         unawaited(
           Clipboard.setData(ClipboardData(text: _plainAmountForClipboard)),
         );
-        subtitle = 'Enter exact amount in ${app.name} for ${widget.payeeName}';
+        subtitle =
+            'Enter exact amount in ${app.name} for ${_terms.directPayeeDetailedLower}';
       }
-    } else {
-      unawaited(
-        Clipboard.setData(ClipboardData(text: _plainAmountForClipboard)),
-      );
-      subtitle = widget.isRide
-          ? 'Enter exact amount in ${app.name} for ride provider'
-          : (widget.isTravel
-                ? 'Enter exact amount in ${app.name} for transit provider'
-                : 'Enter exact amount in ${app.name} at restaurant');
-    }
 
-    await _postPinnedNotification(subtitle: subtitle);
-    final launched = await ref
-        .read(paymentAssistServiceProvider)
-        .launchUpiApp(app.id);
-    if (!launched && mounted) {
-      _showToast('Copied! Open ${app.name} manually to complete payment.');
+      await _postPinnedNotification(subtitle: subtitle);
+      final launched = await ref
+          .read(paymentAssistServiceProvider)
+          .launchUpiApp(app.id);
+      if (!launched && mounted) {
+        _showToast('Copied! Open ${app.name} manually to complete payment.');
+      }
+    } finally {
+      _isLaunchingApp = false;
     }
   }
 
@@ -254,70 +264,19 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
     final colors = AppSemanticColors.of(context);
     final title = _isPayToHost
         ? 'Notify host you paid?'
-        : (widget.isTravel
-              ? 'Confirm provider payment?'
-              : 'Confirm restaurant payment?');
+        : 'Confirm ${_terms.directPayeeLabel.toLowerCase()} payment?';
     final message = _isPayToHost
         ? 'Spliqo does not verify bank transfers. They will confirm once it arrives in their account.'
-        : (widget.isTravel
-              ? 'Spliqo does not verify bank transfers. They will confirm once they verify your provider payment.'
-              : 'Spliqo does not verify bank transfers. They will confirm once they verify your restaurant payment.');
+        : 'Spliqo does not verify bank transfers. They will confirm once they verify your ${_terms.directPayeeLabel.toLowerCase()} payment.';
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showSpliqoDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: colors.surface,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.roundedXl,
-          side: BorderSide(color: colors.border),
-        ),
-        titlePadding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.sm + 2,
-        ),
-        contentPadding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          0,
-          AppSpacing.lg,
-          AppSpacing.md + 4,
-        ),
-        actionsPadding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          0,
-          AppSpacing.lg,
-          AppSpacing.lg,
-        ),
-        title: Row(
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: colors.primarySoftBg,
-                borderRadius: AppRadius.roundedSm,
-                border: Border.all(color: colors.primaryBorder),
-              ),
-              child: Icon(
-                Icons.notifications_active_rounded,
-                color: colors.primaryFg,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm + 4),
-            Expanded(
-              child: Text(
-                title,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: colors.textPrimary,
-                ),
-              ),
-            ),
-          ],
-        ),
+      builder: (ctx) => SpliqoDialog(
+        title: title,
+        icon: Icons.notifications_active_rounded,
+        iconColor: colors.primaryFg,
+        iconBgColor: colors.primarySoftBg,
+        iconBorderColor: colors.primaryBorder,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -376,44 +335,23 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
           ],
         ),
         actions: [
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ElevatedButton.icon(
-                onPressed: () => Navigator.of(ctx).pop(true),
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  backgroundColor: AppColors.brandPrimary,
-                  foregroundColor: AppColors.white,
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: AppRadius.roundedLg,
-                  ),
-                ),
-                icon: const Icon(Icons.notifications_active_rounded, size: 18),
-                label: const Text(
-                  'Notify Host',
-                  maxLines: 1,
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xs + 4),
-              OutlinedButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(46),
-                  foregroundColor: colors.textPrimary,
-                  side: BorderSide(color: colors.borderStrong),
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: AppRadius.roundedLg,
-                  ),
-                ),
-                child: const Text(
-                  'Not Yet',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ],
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colors.textPrimary,
+              side: BorderSide(color: colors.borderStrong),
+            ),
+            child: const Text('Not Yet', textAlign: TextAlign.center),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _isPayToHost
+                  ? colors.actionPrimaryBg
+                  : colors.actionInfoBg,
+              foregroundColor: AppColors.white,
+            ),
+            child: const Text('Notify Host', textAlign: TextAlign.center),
           ),
         ],
       ),
@@ -505,11 +443,7 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                         child: Icon(
                           _isPayToHost
                               ? Icons.account_balance_wallet_rounded
-                              : (widget.isRide
-                                    ? Icons.local_taxi_rounded
-                                    : (widget.isTravel
-                                          ? Icons.directions_transit_rounded
-                                          : Icons.restaurant_rounded)),
+                              : _terms.directPayeeIcon,
                           color: accentColor,
                           size: 20,
                         ),
@@ -522,9 +456,7 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                             Text(
                               _isPayToHost
                                   ? 'Pay to ${widget.payeeName}'
-                                  : (widget.isTravel
-                                        ? 'Pay Provider Directly'
-                                        : 'Pay Restaurant Directly'),
+                                  : _terms.payDirectSheetTitle,
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w800,
                                 color: colors.textPrimary,
@@ -533,11 +465,9 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                             Text(
                               _isPayToHost
                                   ? 'Copy UPI details & open any UPI app'
-                                  : (widget.isRide
-                                        ? 'Pay exact share directly to the ride provider via UPI'
-                                        : (widget.isTravel
-                                              ? 'Pay exact share directly to the transit provider via UPI'
-                                              : 'Pay exact share at the counter via UPI')),
+                                  : (_terms.isTravel
+                                        ? 'Pay exact share directly to the ${_terms.directPayeeDetailedLower} via UPI'
+                                        : 'Pay exact share at the counter via UPI'),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colors.textSecondary,
                               ),
@@ -882,25 +812,27 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
                     style: ElevatedButton.styleFrom(
                       minimumSize: const Size.fromHeight(50),
                       backgroundColor: _isPayToHost
-                          ? AppColors.brandPrimary
-                          : colors.infoFg,
+                          ? colors.actionPrimaryBg
+                          : colors.actionInfoBg,
                       foregroundColor: AppColors.white,
+                      disabledBackgroundColor: colors.actionDisabledBg,
+                      disabledForegroundColor: colors.actionDisabledFg,
                       shape: const RoundedRectangleBorder(
                         borderRadius: AppRadius.roundedLg,
                       ),
                     ),
                     icon: _isSubmitting
-                        ? const SpliqoProgressIndicator.compact(
+                        ? SpliqoProgressIndicator.compact(
                             size: 18,
-                            color: AppColors.white,
+                            color: colors.actionDisabledFg,
                           )
                         : const Icon(Icons.check_circle_outline_rounded),
                     label: Text(
-                      _isPayToHost
-                          ? "I've Paid Host · Notify Host"
-                          : (widget.isTravel
-                                ? "I've Paid the Provider · Notify Host"
-                                : "I've Paid the Restaurant · Notify Host"),
+                      _isSubmitting
+                          ? 'Notifying host…'
+                          : (_isPayToHost
+                                ? "I've Paid Host · Notify Host"
+                                : _terms.paidDirectNotifyCta),
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                   ),
