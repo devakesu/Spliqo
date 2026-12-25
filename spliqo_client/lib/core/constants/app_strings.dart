@@ -445,4 +445,27 @@ abstract final class AppStrings {
   static const String travelInviteSheetTitle = 'Trip Split Invitation';
   static const String travelParticipantWaitingTitle = 'Waiting for host';
   static const String travelPayProviderCTA = 'Pay Directly to Provider';
+
+  // Amount Calculator Popup
+  static const String calculatorTapHint = 'Tap to calculate';
+  static const String calculatorExpressionHint = 'Enter amount or expression';
+  static const String calculatorPlaceholder = '0.00';
+  static const String calculatorApplyCTA = 'Apply';
+  static const String calculatorClearAmountCTA = 'Clear Amount';
+  static const String calculatorCloseTooltip = 'Close calculator';
+  static const String calculatorClearAllTooltip = 'Clear all';
+  static const String calculatorBackspaceTooltip = 'Backspace';
+  static const String calculatorPercentTooltip = 'Percent';
+  static const String calculatorDivideTooltip = 'Divide';
+  static const String calculatorMultiplyTooltip = 'Multiply';
+  static const String calculatorSubtractTooltip = 'Subtract';
+  static const String calculatorAddTooltip = 'Add';
+  static const String calculatorEqualsTooltip = 'Calculate result';
+  static const String calculatorDecimalTooltip = 'Decimal point';
+  static const String calculatorDoubleZeroTooltip = 'Double zero';
+  static const String calculatorDivisionByZeroError = 'Cannot divide by zero';
+  static const String calculatorNegativeError = 'Amount cannot be negative';
+  static const String calculatorZeroNotAllowedError =
+      'Enter an amount greater than ₹0.00';
+  static const String calculatorInvalidExpressionError = 'Enter a valid amount';
 }

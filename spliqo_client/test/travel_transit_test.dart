@@ -32,6 +32,7 @@ import 'package:spliqo/state/session_providers.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'flow_test.dart';
+import 'helpers/calculator_test_helper.dart';
 
 Widget _wrap(Widget child) => MaterialApp(
   theme: AppTheme.lightTheme,
@@ -722,7 +723,8 @@ void main() {
         expect(find.text('Passenger name'), findsNothing);
         expect(find.text('Qty'), findsOneWidget);
         expect(find.text('1'), findsOneWidget);
-        await tester.enterText(
+        await enterAmountViaCalculator(
+          tester,
           find.widgetWithText(TextField, 'Fare per ticket'),
           '120',
         );
@@ -786,7 +788,8 @@ void main() {
         await tester.pump();
         expect(find.text('Qty'), findsOneWidget);
 
-        await tester.enterText(
+        await enterAmountViaCalculator(
+          tester,
           find.widgetWithText(TextField, 'Fare per ticket'),
           '45',
         );
@@ -872,7 +875,8 @@ void main() {
           find.widgetWithText(TextField, 'Passenger name (optional)'),
           'Karthik',
         );
-        await tester.enterText(
+        await enterAmountViaCalculator(
+          tester,
           find.widgetWithText(TextField, 'Fare per ticket'),
           '120',
         );
@@ -891,7 +895,8 @@ void main() {
           find.widgetWithText(TextField, 'Passenger name (optional)'),
           'Karthik R',
         );
-        await tester.enterText(
+        await enterAmountViaCalculator(
+          tester,
           find.widgetWithText(TextField, 'Fare per ticket'),
           '150',
         );
@@ -1662,7 +1667,8 @@ void main() {
         await tester.tap(find.text(AppStrings.travelAddTicketCTA));
         await tester.pumpAndSettle();
 
-        await tester.enterText(
+        await enterAmountViaCalculator(
+          tester,
           find.widgetWithText(TextField, 'Fare per ticket'),
           '40',
         );
@@ -1980,7 +1986,8 @@ void main() {
         // Adding a ticket saves draft, reveals delete button, and switches status pill.
         await tester.tap(find.text(AppStrings.travelAddTicketCTA));
         await tester.pumpAndSettle();
-        await tester.enterText(
+        await enterAmountViaCalculator(
+          tester,
           find.widgetWithText(TextField, 'Fare per ticket'),
           '35',
         );

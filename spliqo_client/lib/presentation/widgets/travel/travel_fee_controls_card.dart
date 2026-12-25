@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
+import 'package:spliqo/presentation/widgets/amount_calculator_field.dart';
 
 /// Compact fees & adjustments card with **Smart | Equal | Proportional** toggle.
 class TravelFeeControlsCard extends StatelessWidget {
@@ -259,12 +259,11 @@ class _FeeInput extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppSemanticColors.of(context);
-    return TextField(
+    return AmountCalculatorField(
       controller: controller,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}$')),
-      ],
+      calculatorTitle: label,
+      calculatorIcon: icon,
+      calculatorIconColor: iconColor,
       onChanged: (_) => onChanged(),
       decoration: InputDecoration(
         labelText: label,

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
@@ -9,6 +8,7 @@ import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/core/utils/paise_parser.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
+import 'package:spliqo/presentation/widgets/amount_calculator_field.dart';
 
 /// Tactile, compact line-item editor card for the Food Bill form.
 ///
@@ -156,21 +156,15 @@ class FoodBillItemCard extends StatelessWidget {
                       children: [
                         const SizedBox(width: 28 + AppSpacing.sm + 2),
                         Expanded(
-                          child: TextFormField(
-                            key: ValueKey('dish_price_${item.localId}'),
+                          child: AmountCalculatorField(
+                            fieldKey: ValueKey('dish_price_${item.localId}'),
                             controller: priceController,
                             focusNode: priceFocusNode,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            textInputAction: TextInputAction.done,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.allow(
-                                RegExp(r'^\d{0,6}\.?\d{0,2}$'),
-                              ),
-                            ],
+                            calculatorTitle: AppStrings.foodBillUnitPriceLabel,
+                            allowZero: false,
+                            allowEmpty: false,
                             onChanged: onPriceChanged,
-                            onFieldSubmitted: (_) => onPriceSubmitted?.call(),
+                            onSubmitted: onPriceSubmitted,
                             decoration: const InputDecoration(
                               labelText: AppStrings.foodBillUnitPriceLabel,
                               hintText: AppStrings.foodBillUnitPriceHint,

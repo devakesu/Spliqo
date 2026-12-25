@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
@@ -24,6 +23,7 @@ import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/domain/travel/fuzzy_matcher.dart';
 import 'package:spliqo/domain/travel/travel_fee_calculator.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
+import 'package:spliqo/presentation/widgets/amount_calculator_field.dart';
 import 'package:spliqo/presentation/widgets/animated_paise_counter.dart';
 import 'package:spliqo/presentation/widgets/contact_picker_sheet.dart';
 import 'package:spliqo/presentation/widgets/invite_share_sheet.dart';
@@ -2992,14 +2992,13 @@ class _AddManualTicketSheetState extends State<_AddManualTicketSheet> {
                 ],
               ),
               const SizedBox(height: AppSpacing.sm + 4),
-              TextField(
+              AmountCalculatorField(
                 controller: _fareCtrl,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}$')),
-                ],
+                calculatorTitle: 'Fare per ticket',
+                calculatorIcon: Icons.currency_rupee_rounded,
+                calculatorIconColor: colors.primaryFg,
+                allowZero: false,
+                allowEmpty: false,
                 decoration: InputDecoration(
                   labelText: 'Fare per ticket',
                   prefixIcon: Icon(

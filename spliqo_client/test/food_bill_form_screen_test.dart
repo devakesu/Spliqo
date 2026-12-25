@@ -15,6 +15,7 @@ import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
 import 'package:spliqo/state/session_providers.dart';
 
 import 'flow_test.dart';
+import 'helpers/calculator_test_helper.dart';
 import 'secure_storage_test.dart';
 
 void main() {
@@ -120,7 +121,8 @@ void main() {
           find.byKey(const ValueKey('dish_name_item_0')),
           'Masala Dosa',
         );
-        await tester.enterText(
+        await enterAmountViaCalculator(
+          tester,
           find.byKey(const ValueKey('dish_price_item_0')),
           '200.00',
         );
@@ -138,16 +140,19 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('toggle_round_off')));
         await tester.pumpAndSettle();
 
-        await tester.enterText(
+        await enterAmountViaCalculator(
+          tester,
           find.byKey(const ValueKey('service_charge_field')),
           '20.00',
         );
-        await tester.enterText(
+        await enterAmountViaCalculator(
+          tester,
           find.byKey(const ValueKey('discount_field')),
           '10.00',
         );
         await tester.tap(find.byKey(const ValueKey('round_off_sign_toggle')));
-        await tester.enterText(
+        await enterAmountViaCalculator(
+          tester,
           find.byKey(const ValueKey('round_off_field')),
           '0.50',
         );
@@ -159,20 +164,20 @@ void main() {
         await tester.tap(find.text(AppStrings.foodBillSummaryHeader));
         await tester.pumpAndSettle();
 
-        // Auto-create ran on first valid blur/change; subsequent edits flowed via PATCH.
+        // Auto-create ran on calculator Apply; subsequent edits flowed via PATCH.
         expect(fakeRepo.createdDraftPayloads.length, equals(1));
         final created = fakeRepo.createdDraftPayloads.single;
         expect(created['title'], equals('MTR Indiranagar'));
-        expect(created['subtotal_paise'], equals(40000));
-        final items = created['items'] as List<Map<String, Object>>;
-        expect(items.length, equals(2));
-        expect(items[0]['name'], equals('Masala Dosa #1'));
-        expect(items[1]['name'], equals('Masala Dosa #2'));
 
         // Latest persisted state (initial POST merged with partial PATCHes) matches exact integer totals.
         expect(fakeRepo.patchedDraftPayloads, isNotEmpty);
         final persisted = <String, dynamic>{...created};
         fakeRepo.patchedDraftPayloads.forEach(persisted.addAll);
+        expect(persisted['subtotal_paise'], equals(40000));
+        final items = persisted['items'] as List<Map<String, Object>>;
+        expect(items.length, equals(2));
+        expect(items[0]['name'], equals('Masala Dosa #1'));
+        expect(items[1]['name'], equals('Masala Dosa #2'));
         expect(persisted['tax_paise'], equals(4800));
         expect(persisted['service_charge_paise'], equals(2000));
         expect(persisted['discount_paise'], equals(1000));
@@ -485,7 +490,8 @@ void main() {
         find.byKey(const ValueKey('dish_name_item_0')),
         'Cold Coffee',
       );
-      await tester.enterText(
+      await enterAmountViaCalculator(
+        tester,
         find.byKey(const ValueKey('dish_price_item_0')),
         '150.00',
       );
@@ -553,7 +559,8 @@ void main() {
           find.byKey(const ValueKey('dish_name_item_0')),
           'Pasta',
         );
-        await tester.enterText(
+        await enterAmountViaCalculator(
+          tester,
           find.byKey(const ValueKey('dish_price_item_0')),
           '1000.00',
         );
@@ -1000,7 +1007,8 @@ void main() {
           find.byKey(const ValueKey('dish_name_item_0')),
           'Idli Vada',
         );
-        await tester.enterText(
+        await enterAmountViaCalculator(
+          tester,
           find.byKey(const ValueKey('dish_price_item_0')),
           '120.00',
         );
@@ -1011,6 +1019,8 @@ void main() {
         expect(fakeRepo.patchedDraftPayloads, isEmpty);
 
         // Subsequent edit uses PATCH, never duplicate POST
+        await tester.drag(find.byType(ListView), const Offset(0, 600));
+        await tester.pumpAndSettle();
         await tester.enterText(
           find.byKey(const ValueKey('food_bill_title_field')),
           'Saravana Bhavan Anna Nagar',
@@ -1190,7 +1200,8 @@ void main() {
           find.byKey(const ValueKey('dish_name_item_0')),
           'Biryani',
         );
-        await tester.enterText(
+        await enterAmountViaCalculator(
+          tester,
           find.byKey(const ValueKey('dish_price_item_0')),
           '200.00',
         );
@@ -1207,18 +1218,23 @@ void main() {
         expect(find.text('Enter service charge amount'), findsOneWidget);
         expect(find.text('Enter discount amount'), findsOneWidget);
         expect(find.text('Enter round off amount'), findsOneWidget);
-        expect(fakeRepo.createdDraftPayloads, isEmpty);
+        // Draft was already auto-created when valid unit price was applied via
+        // calculator; invalid extras must NOT trigger a PATCH.
+        expect(fakeRepo.patchedDraftPayloads, isEmpty);
 
         // Typing valid values clears the errors immediately
-        await tester.enterText(
+        await enterAmountViaCalculator(
+          tester,
           find.byKey(const ValueKey('service_charge_field')),
           '20.00',
         );
-        await tester.enterText(
+        await enterAmountViaCalculator(
+          tester,
           find.byKey(const ValueKey('discount_field')),
           '250.00',
         );
-        await tester.enterText(
+        await enterAmountViaCalculator(
+          tester,
           find.byKey(const ValueKey('round_off_field')),
           '0.50',
         );

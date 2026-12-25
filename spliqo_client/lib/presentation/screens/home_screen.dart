@@ -547,6 +547,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final activeSplits =
         activeAsync.asData?.value ?? const <ActiveSessionSummary>[];
 
+    final latestDraftTime = _latestSessionTime(drafts);
+    final latestActiveTime = _latestSessionTime(
+      activeSplits.map((s) => s.session),
+    );
+    final showActiveFirst =
+        drafts.isNotEmpty &&
+        activeSplits.isNotEmpty &&
+        latestActiveTime != null &&
+        (latestDraftTime == null || latestActiveTime.isAfter(latestDraftTime));
+
+    final draftSection = _buildDraftSplitsSection(
+      context: context,
+      theme: theme,
+      colors: colors,
+      drafts: drafts,
+      visibleDrafts: visibleDrafts,
+      remainingDraftsCount: remainingDraftsCount,
+    );
+    final activeSection = _buildActiveSplitsSection(
+      theme: theme,
+      colors: colors,
+      activeAsync: activeAsync,
+      activeSplits: activeSplits,
+    );
+
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -622,94 +647,125 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   onTap: () => unawaited(_openJoinSheet()),
                 ),
 
-                // Draft Splits Section (visible only when host has >= 1 draft)
-                if (drafts.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.xl),
-                  _buildSectionHeader(
-                    theme: theme,
-                    colors: colors,
-                    icon: Icons.edit_note_rounded,
-                    iconBgColor: colors.warningSoftBg,
-                    iconFgColor: colors.warningFg,
-                    title: AppStrings.draftSplitsTitle,
-                    trailingText: '${drafts.length} saved',
-                  ),
-                  const SizedBox(height: AppSpacing.sm + 2),
-                  for (var i = 0; i < visibleDrafts.length; i++) ...[
-                    if (i > 0) const SizedBox(height: AppSpacing.sm),
-                    _DraftSplitCard(
-                      key: ValueKey('draft_split_card_${visibleDrafts[i].id}'),
-                      draft: visibleDrafts[i],
-                      isLoading: _resumingDraftId == visibleDrafts[i].id,
-                      colors: colors,
-                      onTap: () =>
-                          unawaited(_handleResumeDraft(visibleDrafts[i])),
-                    ),
-                  ],
-                  if (remainingDraftsCount > 0) ...[
-                    const SizedBox(height: AppSpacing.sm),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton.icon(
-                        key: const ValueKey('draft_splits_view_more_btn'),
-                        onPressed: () =>
-                            unawaited(_showAllDraftsSheet(context, drafts)),
-                        style: TextButton.styleFrom(
-                          foregroundColor: colors.primaryFg,
-                          minimumSize: const Size(48, 48),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm + 4,
-                          ),
-                        ),
-                        icon: const Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          size: 18,
-                        ),
-                        label: Text(
-                          '${AppStrings.draftSplitsViewMore} ($remainingDraftsCount)',
-                        ),
-                      ),
-                    ),
-                  ],
+                if (showActiveFirst) ...[
+                  ...activeSection,
+                  ...draftSection,
+                ] else ...[
+                  ...draftSection,
+                  ...activeSection,
                 ],
-
-                const SizedBox(height: AppSpacing.xl),
-
-                // Active Sessions Section Header
-                _buildSectionHeader(
-                  theme: theme,
-                  colors: colors,
-                  icon: Icons.bolt_rounded,
-                  iconBgColor: colors.primarySoftBg,
-                  iconFgColor: colors.primaryFg,
-                  title: AppStrings.activeSessionsTitle,
-                  trailingText: '${activeSplits.length} live',
-                ),
-                const SizedBox(height: AppSpacing.sm + 2),
-
-                if (activeSplits.isEmpty && activeAsync.hasError)
-                  _buildActiveErrorCard(theme, colors)
-                else if (activeSplits.isEmpty)
-                  _buildEmptyStateCard(theme, colors)
-                else
-                  for (var i = 0; i < activeSplits.length; i++) ...[
-                    if (i > 0) const SizedBox(height: AppSpacing.sm),
-                    _ActiveSplitCard(
-                      key: ValueKey(
-                        'active_split_card_${activeSplits[i].session.id}',
-                      ),
-                      summary: activeSplits[i],
-                      colors: colors,
-                      onTap: () =>
-                          unawaited(_handleActiveSplitTap(activeSplits[i])),
-                    ),
-                  ],
               ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  DateTime? _latestSessionTime(Iterable<SessionModel> sessions) {
+    DateTime? latest;
+    for (final session in sessions) {
+      final candidate = session.updatedAt ?? session.createdAt;
+      if (candidate == null) {
+        continue;
+      }
+      if (latest == null || candidate.isAfter(latest)) {
+        latest = candidate;
+      }
+    }
+    return latest;
+  }
+
+  List<Widget> _buildDraftSplitsSection({
+    required BuildContext context,
+    required ThemeData theme,
+    required AppSemanticColors colors,
+    required List<SessionModel> drafts,
+    required List<SessionModel> visibleDrafts,
+    required int remainingDraftsCount,
+  }) {
+    if (drafts.isEmpty) {
+      return const [];
+    }
+    return [
+      const SizedBox(height: AppSpacing.xl),
+      _buildSectionHeader(
+        theme: theme,
+        colors: colors,
+        icon: Icons.edit_note_rounded,
+        iconBgColor: colors.warningSoftBg,
+        iconFgColor: colors.warningFg,
+        title: AppStrings.draftSplitsTitle,
+        trailingText: '${drafts.length} saved',
+      ),
+      const SizedBox(height: AppSpacing.sm + 2),
+      for (var i = 0; i < visibleDrafts.length; i++) ...[
+        if (i > 0) const SizedBox(height: AppSpacing.sm),
+        _DraftSplitCard(
+          key: ValueKey('draft_split_card_${visibleDrafts[i].id}'),
+          draft: visibleDrafts[i],
+          isLoading: _resumingDraftId == visibleDrafts[i].id,
+          colors: colors,
+          onTap: () => unawaited(_handleResumeDraft(visibleDrafts[i])),
+        ),
+      ],
+      if (remainingDraftsCount > 0) ...[
+        const SizedBox(height: AppSpacing.sm),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            key: const ValueKey('draft_splits_view_more_btn'),
+            onPressed: () => unawaited(_showAllDraftsSheet(context, drafts)),
+            style: TextButton.styleFrom(
+              foregroundColor: colors.primaryFg,
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm + 4,
+              ),
+            ),
+            icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+            label: Text(
+              '${AppStrings.draftSplitsViewMore} ($remainingDraftsCount)',
+            ),
+          ),
+        ),
+      ],
+    ];
+  }
+
+  List<Widget> _buildActiveSplitsSection({
+    required ThemeData theme,
+    required AppSemanticColors colors,
+    required AsyncValue<List<ActiveSessionSummary>> activeAsync,
+    required List<ActiveSessionSummary> activeSplits,
+  }) {
+    return [
+      const SizedBox(height: AppSpacing.xl),
+      _buildSectionHeader(
+        theme: theme,
+        colors: colors,
+        icon: Icons.bolt_rounded,
+        iconBgColor: colors.primarySoftBg,
+        iconFgColor: colors.primaryFg,
+        title: AppStrings.activeSessionsTitle,
+        trailingText: '${activeSplits.length} live',
+      ),
+      const SizedBox(height: AppSpacing.sm + 2),
+      if (activeSplits.isEmpty && activeAsync.hasError)
+        _buildActiveErrorCard(theme, colors)
+      else if (activeSplits.isEmpty)
+        _buildEmptyStateCard(theme, colors)
+      else
+        for (var i = 0; i < activeSplits.length; i++) ...[
+          if (i > 0) const SizedBox(height: AppSpacing.sm),
+          _ActiveSplitCard(
+            key: ValueKey('active_split_card_${activeSplits[i].session.id}'),
+            summary: activeSplits[i],
+            colors: colors,
+            onTap: () => unawaited(_handleActiveSplitTap(activeSplits[i])),
+          ),
+        ],
+    ];
   }
 
   Widget _buildSectionHeader({

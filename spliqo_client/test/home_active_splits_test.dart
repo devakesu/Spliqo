@@ -260,4 +260,147 @@ void main() {
       expect(find.text('Accept & Continue'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Shows Active Splits above Draft Splits when an active split is newer',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final now = DateTime(2026, 12, 25, 20, 0);
+      final olderDraft = SessionModel(
+        id: 'draft-old',
+        hostId: 'u-host',
+        title: 'Older Draft',
+        currency: 'INR',
+        subtotalPaise: 20000,
+        taxPaise: 0,
+        serviceChargePaise: 0,
+        discountPaise: 0,
+        roundOffPaise: 0,
+        totalPaise: 20000,
+        status: SessionStatus.draft,
+        revision: 1,
+        updatedAt: now.subtract(const Duration(hours: 2)),
+      );
+      final newerActive = SessionModel(
+        id: 'live-new',
+        hostId: 'u-host',
+        title: 'Newer Active',
+        currency: 'INR',
+        subtotalPaise: 50000,
+        taxPaise: 0,
+        serviceChargePaise: 0,
+        discountPaise: 0,
+        roundOffPaise: 0,
+        totalPaise: 50000,
+        status: SessionStatus.active,
+        revision: 1,
+        updatedAt: now,
+      );
+
+      final fakeRepo = FakeSessionRepository()
+        ..draftSessions = [olderDraft]
+        ..activeSessionSummaries = [
+          ActiveSessionSummary(
+            session: newerActive,
+            myRole: ParticipantRole.host,
+            participantCount: 2,
+            completedCount: 0,
+            mySelectionCompleted: false,
+          ),
+        ];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sessionRepositoryProvider.overrideWithValue(fakeRepo)],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const HomeScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final draftY = tester
+          .getTopLeft(find.text(AppStrings.draftSplitsTitle))
+          .dy;
+      final activeY = tester
+          .getTopLeft(find.text(AppStrings.activeSessionsTitle))
+          .dy;
+      expect(activeY, lessThan(draftY));
+    },
+  );
+
+  testWidgets('Shows Draft Splits above Active Splits when a draft is newer', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final now = DateTime(2026, 12, 25, 20, 0);
+    final newerDraft = SessionModel(
+      id: 'draft-new',
+      hostId: 'u-host',
+      title: 'Newer Draft',
+      currency: 'INR',
+      subtotalPaise: 20000,
+      taxPaise: 0,
+      serviceChargePaise: 0,
+      discountPaise: 0,
+      roundOffPaise: 0,
+      totalPaise: 20000,
+      status: SessionStatus.draft,
+      revision: 1,
+      updatedAt: now,
+    );
+    final olderActive = SessionModel(
+      id: 'live-old',
+      hostId: 'u-host',
+      title: 'Older Active',
+      currency: 'INR',
+      subtotalPaise: 50000,
+      taxPaise: 0,
+      serviceChargePaise: 0,
+      discountPaise: 0,
+      roundOffPaise: 0,
+      totalPaise: 50000,
+      status: SessionStatus.active,
+      revision: 1,
+      createdAt: now.subtract(const Duration(hours: 3)),
+    );
+
+    final fakeRepo = FakeSessionRepository()
+      ..draftSessions = [newerDraft]
+      ..activeSessionSummaries = [
+        ActiveSessionSummary(
+          session: olderActive,
+          myRole: ParticipantRole.host,
+          participantCount: 2,
+          completedCount: 0,
+          mySelectionCompleted: false,
+        ),
+      ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sessionRepositoryProvider.overrideWithValue(fakeRepo)],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const HomeScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final draftY = tester.getTopLeft(find.text(AppStrings.draftSplitsTitle)).dy;
+    final activeY = tester
+        .getTopLeft(find.text(AppStrings.activeSessionsTitle))
+        .dy;
+    expect(draftY, lessThan(activeY));
+  });
 }

@@ -18,6 +18,7 @@ import 'package:spliqo/domain/allocation/allocation.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
+import 'package:spliqo/presentation/widgets/amount_calculator_field.dart';
 import 'package:spliqo/presentation/widgets/animated_paise_counter.dart';
 import 'package:spliqo/presentation/widgets/food_bill_item_card.dart';
 import 'package:spliqo/presentation/widgets/receipt_preview_dialog.dart';
@@ -2597,21 +2598,20 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
     if (_gstMode == _GstInputMode.exactAmount) {
       return Padding(
         padding: const EdgeInsets.only(top: AppSpacing.sm + 4),
-        child: TextFormField(
-          key: const ValueKey('gst_exact_amount_field'),
+        child: AmountCalculatorField(
+          fieldKey: const ValueKey('gst_exact_amount_field'),
           controller: _exactGstAmountController,
           focusNode: _exactGstFocusNode,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'^\d{0,6}\.?\d{0,2}$')),
-          ],
+          calculatorTitle: AppStrings.foodBillGstAmountLabel,
+          calculatorIcon: Icons.percent_rounded,
+          calculatorIconColor: colors.infoFg,
           onChanged: (val) => setState(() {
             _exactGstPaise =
                 PaiseParser.parseRupeesToPaise(val, allowZero: true) ?? 0;
             _hasUnsavedChanges = true;
             _formError = null;
           }),
-          onFieldSubmitted: (_) => _onTextFieldBlur(),
+          onSubmitted: _onTextFieldBlur,
           decoration: InputDecoration(
             labelText: AppStrings.foodBillGstAmountLabel,
             hintText: AppStrings.foodBillGstAmountHint,
@@ -2735,18 +2735,15 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                       _scheduleAutoSave(immediate: false);
                     },
                     expandedChild: _showServiceCharge
-                        ? TextFormField(
-                            key: const ValueKey('service_charge_field'),
+                        ? AmountCalculatorField(
+                            fieldKey: const ValueKey('service_charge_field'),
                             controller: _serviceChargeController,
                             focusNode: _serviceChargeFocusNode,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            inputFormatters: [
-                              FilteringTextInputFormatter.allow(
-                                RegExp(r'^\d{0,6}\.?\d{0,2}$'),
-                              ),
-                            ],
+                            calculatorTitle: AppStrings.foodBillServiceCharge,
+                            calculatorIcon: Icons.room_service_rounded,
+                            calculatorIconColor: colors.secondaryFg,
+                            allowZero: false,
+                            allowEmpty: true,
                             validator: (val) {
                               if (val == null || val.trim().isEmpty) {
                                 return 'Enter service charge amount';
@@ -2773,7 +2770,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                               _hasUnsavedChanges = true;
                               _formError = null;
                             }),
-                            onFieldSubmitted: (_) => _onTextFieldBlur(),
+                            onSubmitted: _onTextFieldBlur,
                             decoration: InputDecoration(
                               labelText:
                                   '${AppStrings.foodBillServiceCharge} (₹)',
@@ -2818,18 +2815,15 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                       _scheduleAutoSave(immediate: false);
                     },
                     expandedChild: _showDiscount
-                        ? TextFormField(
-                            key: const ValueKey('discount_field'),
+                        ? AmountCalculatorField(
+                            fieldKey: const ValueKey('discount_field'),
                             controller: _discountController,
                             focusNode: _discountFocusNode,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            inputFormatters: [
-                              FilteringTextInputFormatter.allow(
-                                RegExp(r'^\d{0,6}\.?\d{0,2}$'),
-                              ),
-                            ],
+                            calculatorTitle: AppStrings.foodBillDiscount,
+                            calculatorIcon: Icons.local_offer_rounded,
+                            calculatorIconColor: colors.successFg,
+                            allowZero: false,
+                            allowEmpty: true,
                             validator: (val) {
                               if (val == null || val.trim().isEmpty) {
                                 return 'Enter discount amount';
@@ -2863,7 +2857,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                               _hasUnsavedChanges = true;
                               _formError = null;
                             }),
-                            onFieldSubmitted: (_) => _onTextFieldBlur(),
+                            onSubmitted: _onTextFieldBlur,
                             decoration: InputDecoration(
                               labelText: '${AppStrings.foodBillDiscount} (₹)',
                               prefixIcon: Icon(
@@ -2937,19 +2931,16 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                               ),
                               const SizedBox(width: AppSpacing.sm + 2),
                               Expanded(
-                                child: TextFormField(
-                                  key: const ValueKey('round_off_field'),
+                                child: AmountCalculatorField(
+                                  fieldKey: const ValueKey('round_off_field'),
                                   controller: _roundOffController,
                                   focusNode: _roundOffFocusNode,
-                                  keyboardType:
-                                      const TextInputType.numberWithOptions(
-                                        decimal: true,
-                                      ),
-                                  inputFormatters: [
-                                    FilteringTextInputFormatter.allow(
-                                      RegExp(r'^\d{0,4}\.?\d{0,2}$'),
-                                    ),
-                                  ],
+                                  calculatorTitle: AppStrings.foodBillRoundOff,
+                                  calculatorIcon: Icons.exposure_rounded,
+                                  calculatorIconColor: colors.infoFg,
+                                  maxPaise: 999999,
+                                  allowZero: false,
+                                  allowEmpty: true,
                                   validator: (val) {
                                     if (val == null || val.trim().isEmpty) {
                                       return 'Enter round off amount';
@@ -2977,7 +2968,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                                     _hasUnsavedChanges = true;
                                     _formError = null;
                                   }),
-                                  onFieldSubmitted: (_) => _onTextFieldBlur(),
+                                  onSubmitted: _onTextFieldBlur,
                                   decoration: InputDecoration(
                                     labelText:
                                         '${AppStrings.foodBillRoundOff} (₹)',

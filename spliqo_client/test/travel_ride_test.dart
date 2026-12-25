@@ -17,6 +17,7 @@ import 'package:spliqo/state/session_providers.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'flow_test.dart';
+import 'helpers/calculator_test_helper.dart';
 
 class _StubGoTrueClient implements GoTrueClient {
   @override
@@ -484,7 +485,8 @@ void main() {
         await tester.ensureVisible(
           find.byKey(const ValueKey('ride_base_fare_input')),
         );
-        await tester.enterText(
+        await enterAmountViaCalculator(
+          tester,
           find.byKey(const ValueKey('ride_base_fare_input')),
           '200',
         );

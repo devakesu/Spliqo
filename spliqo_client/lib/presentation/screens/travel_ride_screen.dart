@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
@@ -21,6 +20,7 @@ import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/domain/models/travel_ride_models.dart';
 import 'package:spliqo/domain/travel/ride_segment_calculator.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
+import 'package:spliqo/presentation/widgets/amount_calculator_field.dart';
 import 'package:spliqo/presentation/widgets/animated_paise_counter.dart';
 import 'package:spliqo/presentation/widgets/contact_picker_sheet.dart';
 import 'package:spliqo/presentation/widgets/invite_share_sheet.dart';
@@ -2101,12 +2101,11 @@ class _MoneyField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppSemanticColors.of(context);
-    return TextField(
+    return AmountCalculatorField(
       controller: controller,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}$')),
-      ],
+      calculatorTitle: label,
+      calculatorIcon: icon,
+      calculatorIconColor: iconColor,
       onChanged: (_) => onChanged(),
       decoration: InputDecoration(
         labelText: label,
