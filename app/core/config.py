@@ -61,6 +61,7 @@ class Settings(BaseSettings):
     rate_limit_join: str = "20/minute"
     rate_limit_invites: str = "20/minute"
     rate_limit_routing: str = "60/minute"
+    rate_limit_subscriptions: str = "30/minute"
     redis_url: str | None = None
 
     # --- External Routing Services (Photon autocomplete & OSRM road distances) ---
@@ -95,6 +96,7 @@ class Settings(BaseSettings):
 
     # --- Security & Cryptographic Keys (Blind Index & Signing) ---
     admin_api_key: str | None = None
+    cron_shared_secret: str | None = None
     hmac_signing_key: str | None = None
     fle_blind_index_key_hex: str
 

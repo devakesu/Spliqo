@@ -27,13 +27,29 @@ class _SavedPayoutOption {
 /// New custom values are automatically saved to the host's profile by the
 /// backend during finalisation.
 class SelectPayoutMethodSheet extends ConsumerStatefulWidget {
-  const new({required this.onConfirm, super.key});
+  const new({
+    required this.onConfirm,
+    this.title = 'Where do you want to receive Payments?',
+    this.subtitle =
+        'Participants will only see this one method for this split.',
+    this.confirmLabel = 'Finalise Bill & Generate Shares',
+    this.submittingLabel = 'Finalising…',
+    this.confirmIcon = Icons.verified_rounded,
+    this.autoSelectOnTap = false,
+    super.key,
+  });
 
   final Future<void> Function({
     required PayoutMethodType type,
     required String value,
   })
   onConfirm;
+  final String title;
+  final String subtitle;
+  final String confirmLabel;
+  final String submittingLabel;
+  final IconData confirmIcon;
+  final bool autoSelectOnTap;
 
   static Future<bool?> show(
     BuildContext context, {
@@ -42,12 +58,27 @@ class SelectPayoutMethodSheet extends ConsumerStatefulWidget {
       required String value,
     })
     onConfirm,
+    String title = 'Where do you want to receive Payments?',
+    String subtitle =
+        'Participants will only see this one method for this split.',
+    String confirmLabel = 'Finalise Bill & Generate Shares',
+    String submittingLabel = 'Finalising…',
+    IconData confirmIcon = Icons.verified_rounded,
+    bool autoSelectOnTap = false,
   }) {
     return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => SelectPayoutMethodSheet(onConfirm: onConfirm),
+      builder: (_) => SelectPayoutMethodSheet(
+        onConfirm: onConfirm,
+        title: title,
+        subtitle: subtitle,
+        confirmLabel: confirmLabel,
+        submittingLabel: submittingLabel,
+        confirmIcon: confirmIcon,
+        autoSelectOnTap: autoSelectOnTap,
+      ),
     );
   }
 
@@ -280,14 +311,14 @@ class _SelectPayoutMethodSheetState
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Where do you want to receive Payments?',
+                              widget.title,
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w800,
                                 color: colors.textPrimary,
                               ),
                             ),
                             Text(
-                              'Participants will only see this one method for this split.',
+                              widget.subtitle,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colors.textSecondary,
                               ),
@@ -380,6 +411,9 @@ class _SelectPayoutMethodSheetState
                                             _selectedSavedIndex = i;
                                             _errorMessage = null;
                                           });
+                                          if (widget.autoSelectOnTap) {
+                                            unawaited(_submit(savedOptions));
+                                          }
                                         },
                                 ),
                               ],
@@ -671,38 +705,39 @@ class _SelectPayoutMethodSheetState
                     ),
                   ),
 
-                  ElevatedButton.icon(
-                    key: const ValueKey('confirm_finalize_with_payout_btn'),
-                    onPressed:
-                        (_isSubmitting ||
-                            (payoutState.isLoading &&
-                                payoutState.profile == null))
-                        ? null
-                        : () => _submit(savedOptions),
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(50),
-                      backgroundColor: AppColors.brandPrimary,
-                      foregroundColor: AppColors.white,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: AppRadius.roundedLg,
+                  if (!widget.autoSelectOnTap || showingCustom)
+                    ElevatedButton.icon(
+                      key: const ValueKey('confirm_finalize_with_payout_btn'),
+                      onPressed:
+                          (_isSubmitting ||
+                              (payoutState.isLoading &&
+                                  payoutState.profile == null))
+                          ? null
+                          : () => _submit(savedOptions),
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(50),
+                        backgroundColor: AppColors.brandPrimary,
+                        foregroundColor: AppColors.white,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppRadius.roundedLg,
+                        ),
+                      ),
+                      icon: _isSubmitting
+                          ? const SpliqoProgressIndicator.compact(
+                              size: 18,
+                              color: AppColors.white,
+                            )
+                          : Icon(widget.confirmIcon, size: 19),
+                      label: Text(
+                        _isSubmitting
+                            ? widget.submittingLabel
+                            : widget.confirmLabel,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14.5,
+                        ),
                       ),
                     ),
-                    icon: _isSubmitting
-                        ? const SpliqoProgressIndicator.compact(
-                            size: 18,
-                            color: AppColors.white,
-                          )
-                        : const Icon(Icons.verified_rounded, size: 19),
-                    label: Text(
-                      _isSubmitting
-                          ? 'Finalising…'
-                          : 'Finalise Bill & Generate Shares',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14.5,
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),

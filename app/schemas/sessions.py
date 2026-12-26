@@ -18,8 +18,19 @@ from pydantic import (
 from app.schemas.payments import normalize_upi_id, normalize_upi_mobile
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
-SessionCategory = Literal["food", "travel_transit", "travel_ride"]
-BillItemKind = Literal["standard", "ticket", "shared_fee", "leg"]
+SessionCategory = Literal[
+    "food",
+    "travel_transit",
+    "travel_ride",
+    "subscription",
+]
+BillItemKind = Literal[
+    "standard",
+    "ticket",
+    "shared_fee",
+    "leg",
+    "subscription_cycle",
+]
 RideVehicleType = Literal["auto", "taxi", "self_drive"]
 RideDistanceMode = Literal["auto_route", "manual", "equal_legs"]
 RideDistanceSource = Literal["osrm", "manual", "equal"]
@@ -274,7 +285,9 @@ class PatchDraftSessionRequest(BaseModel):
     total_paise: StrictInt | None = Field(None, ge=1, le=MAX_RECEIPT_TOTAL_PAISE)
     bill_metadata: dict[str, str] | None = None
     items: list[CreateDraftItemSchema] | None = Field(
-        None, min_length=1, max_length=200,
+        None,
+        min_length=1,
+        max_length=200,
     )
     ride_details: RideDetailsRequest | None = None
 
@@ -322,6 +335,8 @@ class SessionResponse(BaseModel):
     host_id: str
     title: str
     category: str = "food"
+    template_id: str | None = None
+    cycle_key: str | None = None
     currency: str
     subtotal_paise: int
     tax_paise: int
@@ -339,6 +354,11 @@ class SessionResponse(BaseModel):
     @classmethod
     def stringify_uuid(cls, v: Any) -> str:
         return str(v)
+
+    @field_validator("template_id", mode="before")
+    @classmethod
+    def stringify_opt_uuid(cls, v: Any) -> str | None:
+        return None if v is None else str(v)
 
 
 class ResolveUnclaimedRequest(BaseModel):

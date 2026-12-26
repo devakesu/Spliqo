@@ -93,7 +93,9 @@ Statuses: `draft`, `active`, `reviewing`, `finalized`, `cancelled`. Transitions 
 | `reviewing`                    | `finalized` | Host finalises; zero unclaimed items; all participants completed | Backend                                               |
 | `finalized`                    | `reviewing` | Host reopens, **only if** no settlement row has left `unpaid`    | Backend                                               |
 | `draft`, `active`, `reviewing` | `cancelled` | Host cancels, or `expires_at` passes                             | Backend / scheduled job                               |
+| `draft`                        | `finalized` | **`subscription` only**: Variable cycle total entered & confirmed | Backend                                               |
 
+- `subscription` Fixed Recurring cycles may be spawned directly in `finalized` by the Backend cron or host run-now action (with `template_id` and `cycle_key` uniqueness preventing duplicate billing).
 - `finalized` and `cancelled` sessions are immutable except for settlement progress on `finalized`.
 - **Forced completion on host lock.** When the host locks the room, any participant not yet complete is marked complete with the claims they currently hold. The action is audited with `forced = true`.
 - **Late joiners** may join only while the session is `active`. After `reviewing`, joining is rejected.
@@ -820,7 +822,7 @@ Smoke test on every supported platform for sign-in, join via link, claiming, Don
 2. Do not build, scaffold or design features listed below under this document. Do not add speculative abstractions "for later".
 3. A stub may still be a risk today (exposed routes, permissive grants, placeholder secrets). Report and fix real risks.
 4. When built code depends on an unbuilt feature's future shape, choose the simplest secure behaviour now and record the assumption.
-5. **Out of scope until explicitly adopted:** payment gateway or in-app payments, multi-currency, recurring or group-wide running balances, post-finalisation adjustments, chat, itemised tip handling, push notification content, web client.
+5. **Out of scope until explicitly adopted:** payment gateway or in-app payments (including UPI AutoPay e-mandates / P2M debits), multi-currency, non-recurring group-wide running balances, post-finalisation adjustments, chat, itemised tip handling, push notification content, web client. _(Adopted in Phase 3: Fixed & Variable recurring Subscriptions via the template → spawned `sessions` pattern with combined overdue settlement bundles.)_
 6. _(When built)_ Notifications: pointer-only content (11.7), per-user opt-out, rate limits. Post-finalisation corrections: an append-only adjustment record, never an edit of `final_amount_paise`.
 
 ---
@@ -1050,6 +1052,10 @@ Derivation: item split `10000 / 3` leaves 1 paisa, tie broken to `a` (3334, 3333
 | Cannot finalise with unclaimed | `finalize` service check; `409 unresolved_items`                       | pytest            |
 | Participant cap 30             | Join service check under session lock                                  | pytest            |
 | Total equals the sum of parts  | `sessions_total_reconciles_chk`; activation check                      | pgTAP + pytest    |
+| Subscription mode vs amount    | `recurring_templates_amount_mode_chk`; Pydantic validator              | pgTAP + pytest    |
+| Recurring member integer rule  | `recurring_members` `share_value` CHECK; Pydantic `StrictInt`          | pgTAP + pytest    |
+| Duplicate cycle prevention     | `uq_sessions_template_cycle` UNIQUE `(template_id, cycle_key)`         | pgTAP + pytest    |
+| Variable cycle amount > 0      | `trg_guard_session_status_transition` (`P0014`); service check         | pgTAP + pytest    |
 
 ---
 
@@ -1061,4 +1067,8 @@ Derivation: item split `10000 / 3` leaves 1 paisa, tie broken to `a` (3334, 3333
 | Host UPI ID             | Backend-only table        | Confidential | Backend                     | Eligible participants via intent only | Until changed or account deleted | App-level, key outside DB |
 | Claims                  | `item_claims`             | Internal     | Direct                      | Session members                       | With the session                 | Database-level            |
 | Final amount, pay state | `participant_settlements` | Confidential | Backend writes, Direct read | Owner and host                        | Per 12.2                         | Database-level            |
-| Parse raw output        | Backend-only table        | Internal     | Backend                     | Backend role only                     | 7 days                           | Database-level            |
+| Parse raw output        | Backend-only table                  | Internal     | Backend                     | Backend role only                     | 7 days                           | Database-level            |
+| Recurring templates     | `recurring_templates`               | Internal     | Backend writes, Direct read | Template host & active members        | With account / while active      | Database-level            |
+| Recurring members       | `recurring_members`                 | Confidential | Backend writes, Direct read | Members (excl. `phone_number_bidx`)   | Soft-deactivated (`is_active`)   | Database-level            |
+| Template payout method  | `recurring_template_payout_methods` | Confidential | Backend                     | Backend only (re-copied on spawn)     | Until changed or deleted         | App-level, key outside DB |
+| Subscription nudges     | `subscription_nudges`               | Internal     | Backend writes, Direct read | Recipient & session host              | With the session                 | Database-level            |

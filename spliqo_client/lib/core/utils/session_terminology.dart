@@ -42,6 +42,8 @@ class SessionTerminology {
         return Icons.local_taxi_rounded;
       case SessionCategory.travelTransit:
         return Icons.directions_transit_rounded;
+      case SessionCategory.subscription:
+        return Icons.autorenew_rounded;
       case SessionCategory.food:
         return Icons.receipt_long_rounded;
     }
@@ -53,6 +55,8 @@ class SessionTerminology {
         return Icons.route_rounded;
       case SessionCategory.travelTransit:
         return Icons.confirmation_number_rounded;
+      case SessionCategory.subscription:
+        return Icons.event_repeat_rounded;
       case SessionCategory.food:
         return Icons.restaurant_menu_rounded;
     }
@@ -64,6 +68,8 @@ class SessionTerminology {
         return Icons.route_rounded;
       case SessionCategory.travelTransit:
         return Icons.confirmation_number_outlined;
+      case SessionCategory.subscription:
+        return Icons.event_repeat_rounded;
       case SessionCategory.food:
         return Icons.restaurant_menu_rounded;
     }
@@ -75,6 +81,8 @@ class SessionTerminology {
         return Icons.local_taxi_rounded;
       case SessionCategory.travelTransit:
         return Icons.directions_transit_rounded;
+      case SessionCategory.subscription:
+        return Icons.autorenew_rounded;
       case SessionCategory.food:
         return Icons.restaurant_rounded;
     }
@@ -90,6 +98,8 @@ class SessionTerminology {
         return 'ride';
       case SessionCategory.travelTransit:
         return 'trip';
+      case SessionCategory.subscription:
+        return 'subscription';
       case SessionCategory.food:
         return 'bill';
     }
@@ -101,6 +111,8 @@ class SessionTerminology {
         return 'Ride';
       case SessionCategory.travelTransit:
         return 'Trip';
+      case SessionCategory.subscription:
+        return 'Subscription';
       case SessionCategory.food:
         return 'Bill';
     }
@@ -112,6 +124,8 @@ class SessionTerminology {
         return 'route';
       case SessionCategory.travelTransit:
         return 'ticket';
+      case SessionCategory.subscription:
+        return 'cycle';
       case SessionCategory.food:
         return 'item';
     }
@@ -123,6 +137,8 @@ class SessionTerminology {
         return 'routes';
       case SessionCategory.travelTransit:
         return 'tickets';
+      case SessionCategory.subscription:
+        return 'cycles';
       case SessionCategory.food:
         return 'items';
     }
@@ -136,6 +152,8 @@ class SessionTerminology {
         return 'rider';
       case SessionCategory.travelTransit:
         return 'traveller';
+      case SessionCategory.subscription:
+        return 'member';
       case SessionCategory.food:
         return 'participant';
     }
@@ -147,6 +165,8 @@ class SessionTerminology {
         return 'Rider';
       case SessionCategory.travelTransit:
         return 'Traveller';
+      case SessionCategory.subscription:
+        return 'Member';
       case SessionCategory.food:
         return 'Participant';
     }
@@ -158,6 +178,8 @@ class SessionTerminology {
         return 'riders';
       case SessionCategory.travelTransit:
         return 'travellers';
+      case SessionCategory.subscription:
+        return 'members';
       case SessionCategory.food:
         return 'people';
     }
@@ -169,6 +191,8 @@ class SessionTerminology {
         return 'Ride Riders';
       case SessionCategory.travelTransit:
         return 'Trip Travellers';
+      case SessionCategory.subscription:
+        return 'Cycle Members';
       case SessionCategory.food:
         return 'Table Participants';
     }
@@ -180,6 +204,8 @@ class SessionTerminology {
         return 'Rider Allocation Preview';
       case SessionCategory.travelTransit:
         return 'Traveller Allocation Preview';
+      case SessionCategory.subscription:
+        return 'Member Allocation Preview';
       case SessionCategory.food:
         return 'Participant Allocation Preview';
     }
@@ -191,6 +217,8 @@ class SessionTerminology {
         return 'Ride Summary';
       case SessionCategory.travelTransit:
         return 'Trip Summary';
+      case SessionCategory.subscription:
+        return 'Cycle Summary';
       case SessionCategory.food:
         return 'Bill Reconciliation';
     }
@@ -202,6 +230,8 @@ class SessionTerminology {
         return 'Tolls & Other Charges';
       case SessionCategory.travelTransit:
         return 'PG / Convenience Fee';
+      case SessionCategory.subscription:
+        return 'Extra Charges';
       case SessionCategory.food:
         return 'Service Charge';
     }
@@ -213,6 +243,8 @@ class SessionTerminology {
         return 'Routes Subtotal';
       case SessionCategory.travelTransit:
         return 'Tickets & Fees Subtotal';
+      case SessionCategory.subscription:
+        return 'Cycle Subtotal';
       case SessionCategory.food:
         return 'Items Subtotal';
     }
@@ -224,13 +256,22 @@ class SessionTerminology {
         return 'Total Ride';
       case SessionCategory.travelTransit:
         return 'Total Trip';
+      case SessionCategory.subscription:
+        return 'Total Cycle';
       case SessionCategory.food:
         return 'Total Bill';
     }
   }
 
-  String get finalizedBannerTitle =>
-      isTravel ? 'Split Finalised' : 'Bill Finalised';
+  String get finalizedBannerTitle {
+    if (isTravel) {
+      return 'Split Finalised';
+    }
+    if (category.isSubscription) {
+      return 'Cycle Finalised';
+    }
+    return 'Bill Finalised';
+  }
 
   String get finalizeCtaLabel {
     switch (category) {
@@ -238,6 +279,8 @@ class SessionTerminology {
         return 'Finalise Ride & Generate Shares';
       case SessionCategory.travelTransit:
         return 'Finalise Trip & Generate Shares';
+      case SessionCategory.subscription:
+        return 'Finalise Cycle & Generate Shares';
       case SessionCategory.food:
         return 'Finalise Bill & Generate Shares';
     }
@@ -249,12 +292,24 @@ class SessionTerminology {
         return 'Loading ride review…';
       case SessionCategory.travelTransit:
         return 'Loading trip review…';
+      case SessionCategory.subscription:
+        return 'Loading cycle review…';
       case SessionCategory.food:
         return 'Loading bill review…';
     }
   }
 
-  String get claimVerbPast => isTravel ? 'assigned' : 'claimed';
+  String get claimVerbPast {
+    switch (category) {
+      case SessionCategory.travelRide:
+      case SessionCategory.travelTransit:
+        return 'assigned';
+      case SessionCategory.subscription:
+        return 'allocated';
+      case SessionCategory.food:
+        return 'claimed';
+    }
+  }
 
   String get progressVerbPast {
     switch (category) {
@@ -262,12 +317,14 @@ class SessionTerminology {
         return 'covered';
       case SessionCategory.travelTransit:
         return 'assigned';
+      case SessionCategory.subscription:
+        return 'allocated';
       case SessionCategory.food:
         return 'allocated';
     }
   }
 
-  String get unclaimedAdjTitle => isTravel ? 'Unassigned' : 'Unclaimed';
+  String get unclaimedAdjTitle => isFood ? 'Unclaimed' : 'Unassigned';
 
   String get unresolvedHeaderPrefix {
     switch (category) {
@@ -275,6 +332,8 @@ class SessionTerminology {
         return 'Unassigned Routes';
       case SessionCategory.travelTransit:
         return 'Unassigned Tickets';
+      case SessionCategory.subscription:
+        return 'Unresolved Cycles';
       case SessionCategory.food:
         return 'Unresolved Items';
     }
@@ -286,6 +345,8 @@ class SessionTerminology {
         return 'Resolve Unassigned Routes';
       case SessionCategory.travelTransit:
         return 'Resolve Unassigned Tickets';
+      case SessionCategory.subscription:
+        return 'Resolve Unresolved Cycles';
       case SessionCategory.food:
         return 'Resolve Unclaimed Items';
     }
@@ -297,19 +358,21 @@ class SessionTerminology {
         return 'Split Among All Riders';
       case SessionCategory.travelTransit:
         return 'Split Among All Travellers';
+      case SessionCategory.subscription:
+        return 'Split Among All Members';
       case SessionCategory.food:
         return 'Split Among All Participants';
     }
   }
 
   String get hostAbsorbsTitle =>
-      isTravel ? 'Host Absorbs Unassigned' : 'Host Absorbs Unclaimed';
+      isFood ? 'Host Absorbs Unclaimed' : 'Host Absorbs Unassigned';
 
   // ---------------------------------------------------------------------------
   // Direct Payee / Settlement Copy
   // ---------------------------------------------------------------------------
 
-  String get directPayeeLabel => isTravel ? 'Provider' : 'Restaurant';
+  String get directPayeeLabel => isFood ? 'Restaurant' : 'Provider';
 
   String get directPayeeDetailedLower {
     switch (category) {
@@ -317,22 +380,24 @@ class SessionTerminology {
         return 'ride provider';
       case SessionCategory.travelTransit:
         return 'transit provider';
+      case SessionCategory.subscription:
+        return 'provider';
       case SessionCategory.food:
         return 'restaurant';
     }
   }
 
-  String get paidDirectBadge => isTravel ? 'Paid Provider' : 'Paid Restaurant';
+  String get paidDirectBadge => isFood ? 'Paid Restaurant' : 'Paid Provider';
 
   String get payDirectButtonLabel =>
-      isTravel ? 'Pay Directly to Provider' : 'Pay Directly to Restaurant';
+      isFood ? 'Pay Directly to Restaurant' : 'Pay Directly to Provider';
 
   String get payDirectSheetTitle =>
-      isTravel ? 'Pay Provider Directly' : 'Pay Restaurant Directly';
+      isFood ? 'Pay Restaurant Directly' : 'Pay Provider Directly';
 
-  String get paidDirectNotifyCta => isTravel
-      ? "I've Paid the Provider · Notify Host"
-      : "I've Paid the Restaurant · Notify Host";
+  String get paidDirectNotifyCta => isFood
+      ? "I've Paid the Restaurant · Notify Host"
+      : "I've Paid the Provider · Notify Host";
 
   // ---------------------------------------------------------------------------
   // Invites & Sub-mode Labels
@@ -353,6 +418,9 @@ class SessionTerminology {
         _ => AppStrings.travelCategoryBadge,
       };
     }
+    if (category.isSubscription) {
+      return 'Subscription';
+    }
     return 'Food';
   }
 
@@ -362,6 +430,8 @@ class SessionTerminology {
         return 'Join the ride to select your stops and see your share live — no math needed.';
       case SessionCategory.travelTransit:
         return 'Join the trip to pick your ticket and see your share live — no math needed.';
+      case SessionCategory.subscription:
+        return 'Track your recurring subscription cycle share on Spliqo.';
       case SessionCategory.food:
         return 'Pick what you had and see your share live — no math needed.';
     }
@@ -373,6 +443,8 @@ class SessionTerminology {
         return 'Friends can scan this QR code with Spliqo to join the ride and pick where they boarded and dropped off.';
       case SessionCategory.travelTransit:
         return 'Friends can scan this QR code with Spliqo to join the trip, pick their ticket, or wait while you assign.';
+      case SessionCategory.subscription:
+        return 'Members can view their exact share for this cycle and mark payment sent.';
       case SessionCategory.food:
         return AppStrings.inviteSheetSubtitle;
     }
@@ -384,6 +456,8 @@ class SessionTerminology {
         return 'Back to Ride';
       case SessionCategory.travelTransit:
         return 'Back to Trip';
+      case SessionCategory.subscription:
+        return 'Back to Subscription';
       case SessionCategory.food:
         return AppStrings.inviteBackToSplitCTA;
     }

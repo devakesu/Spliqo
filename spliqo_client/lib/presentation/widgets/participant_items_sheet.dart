@@ -21,6 +21,7 @@ class ParticipantItemsSheet extends StatefulWidget {
     this.showSummary = true,
     this.isTravel = false,
     this.isRide = false,
+    this.category,
     super.key,
   });
 
@@ -33,6 +34,7 @@ class ParticipantItemsSheet extends StatefulWidget {
   final bool showSummary;
   final bool isTravel;
   final bool isRide;
+  final SessionCategory? category;
 
   /// Computes itemized integer-paise shares using `splitExact` and presents the sheet.
   static Future<void> show(
@@ -59,12 +61,24 @@ class ParticipantItemsSheet extends StatefulWidget {
       final shares = splitExact(item.pricePaise, {
         for (final id in claimantIds) id: 1,
       });
+      final equalShare = shares[participant.id] ?? 0;
+      final isSubSingleItem =
+          session.category.isSubscription && session.items.length == 1;
+      final useAuthoritativeShare =
+          isSubSingleItem && showSummary && summaryTotalPaise != null;
+      final effectiveShare = useAuthoritativeShare
+          ? summaryTotalPaise
+          : equalShare;
+      final isWeighted =
+          useAuthoritativeShare && summaryTotalPaise != equalShare;
       breakdown.add(
         ClaimedItemBreakdown(
           item: item,
-          sharePaise: shares[participant.id] ?? 0,
+          sharePaise: effectiveShare,
           sharedCount: claimantIds.length,
           isHostAssigned: ownClaim.source == ClaimSource.hostAssigned,
+          isWeightedShare: isWeighted,
+          hideGuessedAmount: isSubSingleItem && !showSummary,
         ),
       );
     }
@@ -90,6 +104,7 @@ class ParticipantItemsSheet extends StatefulWidget {
         showSummary: showSummary,
         isTravel: isTravel,
         isRide: isRide,
+        category: session.category,
       ),
     );
   }
@@ -142,10 +157,12 @@ class _ParticipantItemsSheetState extends State<ParticipantItemsSheet> {
     final isHost = participant.role == ParticipantRole.host;
     final totalPaise = widget.summaryTotalPaise ?? itemsSubtotalPaise;
     final adjustmentsPaise = totalPaise - itemsSubtotalPaise;
-    final terms = SessionTerminology.fromBooleans(
-      isTravel: widget.isTravel,
-      isRide: widget.isRide,
-    );
+    final terms = widget.category != null
+        ? SessionTerminology(widget.category!)
+        : SessionTerminology.fromBooleans(
+            isTravel: widget.isTravel,
+            isRide: widget.isRide,
+          );
     final countableCount = terms.isTravel
         ? items.where((e) => !e.item.isSharedFee).length
         : items.length;
@@ -409,9 +426,11 @@ class _ParticipantItemsSheetState extends State<ParticipantItemsSheet> {
                                                     AppRadius.roundedFull,
                                               ),
                                               child: Text(
-                                                isShared
-                                                    ? 'Shared by ${entry.sharedCount}'
-                                                    : 'Solo',
+                                                entry.isWeightedShare
+                                                    ? 'Weighted split'
+                                                    : (isShared
+                                                          ? 'Shared by ${entry.sharedCount}'
+                                                          : 'Solo'),
                                                 style: TextStyle(
                                                   fontSize: 10.5,
                                                   fontWeight: FontWeight.w700,
@@ -451,19 +470,29 @@ class _ParticipantItemsSheetState extends State<ParticipantItemsSheet> {
                                   Column(
                                     crossAxisAlignment: CrossAxisAlignment.end,
                                     children: [
-                                      Text(
-                                        CurrencyFormatter.formatPaise(
-                                          entry.sharePaise,
+                                      if (!entry.hideGuessedAmount)
+                                        Text(
+                                          CurrencyFormatter.formatPaise(
+                                            entry.sharePaise,
+                                          ),
+                                          style: theme.textTheme.titleSmall
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w800,
+                                                color: colors.textPrimary,
+                                                fontFeatures: const [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
+                                        )
+                                      else
+                                        Text(
+                                          'Private share',
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                color: colors.textMuted,
+                                                fontWeight: FontWeight.w700,
+                                              ),
                                         ),
-                                        style: theme.textTheme.titleSmall
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w800,
-                                              color: colors.textPrimary,
-                                              fontFeatures: const [
-                                                FontFeature.tabularFigures(),
-                                              ],
-                                            ),
-                                      ),
                                       if (isShared)
                                         Text(
                                           'of ${CurrencyFormatter.formatPaise(entry.item.pricePaise)}',
@@ -504,13 +533,16 @@ class _ParticipantItemsSheetState extends State<ParticipantItemsSheet> {
                           label: terms.subtotalSummaryLabel,
                           amountPaise: itemsSubtotalPaise,
                         ),
-                        const SizedBox(height: 6),
-                        _SummaryLine(
-                          label: isFinalized
-                              ? 'Tax, Adj. & Rounding'
-                              : 'Est. Tax & Adj.',
-                          amountPaise: adjustmentsPaise,
-                        ),
+                        if (!terms.category.isSubscription ||
+                            adjustmentsPaise != 0) ...[
+                          const SizedBox(height: 6),
+                          _SummaryLine(
+                            label: isFinalized
+                                ? 'Tax, Adj. & Rounding'
+                                : 'Est. Tax & Adj.',
+                            amountPaise: adjustmentsPaise,
+                          ),
+                        ],
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             vertical: AppSpacing.sm,
@@ -563,12 +595,16 @@ class ClaimedItemBreakdown {
     required this.sharePaise,
     required this.sharedCount,
     required this.isHostAssigned,
+    this.isWeightedShare = false,
+    this.hideGuessedAmount = false,
   });
 
   final BillItemModel item;
   final int sharePaise;
   final int sharedCount;
   final bool isHostAssigned;
+  final bool isWeightedShare;
+  final bool hideGuessedAmount;
 }
 
 class _SummaryLine extends StatelessWidget {

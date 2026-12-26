@@ -20,6 +20,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.api.v1 import api_v1_router
 from app.api.v1.health import probe_router
+from app.api.v1.subscriptions import internal_cron_router
 from app.core.config import settings
 from app.core.database import close_db_pool, init_db_pool
 from app.core.errors import (
@@ -139,6 +140,7 @@ _DB_TRIGGER_STATUS: dict[str, tuple[int, str, str]] = {
     "P0011": (422, "invalid_item_kind", "Item kind is not allowed for this session."),
     "P0012": (422, "invalid_category_operation", "Ride details are only valid for ride sessions."),
     "P0013": (409, "invalid_settlement_state", "Settlement cannot be updated in the current session state."),
+    "P0014": (422, "invalid_subscription_amount", "Subscription cycle amount must be entered before finalising."),
 }
 
 
@@ -214,6 +216,7 @@ app.add_exception_handler(Exception, unhandled_exception_handler)
 
 # Mount API Routers and root health probes (STANDARDS.md §17.3 & §20.3)
 app.include_router(probe_router)
+app.include_router(internal_cron_router)
 app.include_router(api_v1_router, prefix="/v1")
 app.include_router(api_v1_router, prefix="/api/v1")
 

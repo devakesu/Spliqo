@@ -6,7 +6,8 @@ import 'package:spliqo/domain/models/travel_ride_models.dart';
 enum SessionCategory {
   food,
   travelTransit,
-  travelRide;
+  travelRide,
+  subscription;
 
   static SessionCategory fromString(String value) {
     switch (value.toLowerCase()) {
@@ -14,6 +15,8 @@ enum SessionCategory {
         return SessionCategory.travelTransit;
       case 'travel_ride':
         return SessionCategory.travelRide;
+      case 'subscription':
+        return SessionCategory.subscription;
       default:
         return SessionCategory.food;
     }
@@ -25,6 +28,8 @@ enum SessionCategory {
         return 'travel_transit';
       case SessionCategory.travelRide:
         return 'travel_ride';
+      case SessionCategory.subscription:
+        return 'subscription';
       case SessionCategory.food:
         return 'food';
     }
@@ -32,6 +37,7 @@ enum SessionCategory {
 
   bool get isTransit => this == SessionCategory.travelTransit;
   bool get isRide => this == SessionCategory.travelRide;
+  bool get isSubscription => this == SessionCategory.subscription;
   bool get isTravel =>
       this == SessionCategory.travelTransit ||
       this == SessionCategory.travelRide;
@@ -41,7 +47,8 @@ enum BillItemKind {
   standard,
   ticket,
   sharedFee,
-  leg;
+  leg,
+  subscriptionCycle;
 
   static BillItemKind fromString(String value) {
     switch (value.toLowerCase()) {
@@ -51,6 +58,8 @@ enum BillItemKind {
         return BillItemKind.sharedFee;
       case 'leg':
         return BillItemKind.leg;
+      case 'subscription_cycle':
+        return BillItemKind.subscriptionCycle;
       default:
         return BillItemKind.standard;
     }
@@ -64,6 +73,8 @@ enum BillItemKind {
         return 'shared_fee';
       case BillItemKind.leg:
         return 'leg';
+      case BillItemKind.subscriptionCycle:
+        return 'subscription_cycle';
       case BillItemKind.standard:
         return 'standard';
     }
@@ -170,6 +181,8 @@ class SessionModel {
     required this.status,
     required this.revision,
     this.category = SessionCategory.food,
+    this.templateId,
+    this.cycleKey,
     this.billMetadata = const <String, String>{},
     this.items = const <BillItemModel>[],
     this.rideDetails,
@@ -218,6 +231,8 @@ class SessionModel {
       category: SessionCategory.fromString(
         json['category'] as String? ?? 'food',
       ),
+      templateId: json['template_id'] as String?,
+      cycleKey: json['cycle_key'] as String?,
       billMetadata: parsedMeta,
       items: itemsList,
       rideDetails: parsedRide,
@@ -243,6 +258,8 @@ class SessionModel {
   final SessionStatus status;
   final int revision;
   final SessionCategory category;
+  final String? templateId;
+  final String? cycleKey;
   final Map<String, String> billMetadata;
   final List<BillItemModel> items;
   final RideDetailsModel? rideDetails;
@@ -263,6 +280,8 @@ class SessionModel {
     SessionStatus? status,
     int? revision,
     SessionCategory? category,
+    String? templateId,
+    String? cycleKey,
     Map<String, String>? billMetadata,
     List<BillItemModel>? items,
     RideDetailsModel? rideDetails,
@@ -283,6 +302,8 @@ class SessionModel {
       status: status ?? this.status,
       revision: revision ?? this.revision,
       category: category ?? this.category,
+      templateId: templateId ?? this.templateId,
+      cycleKey: cycleKey ?? this.cycleKey,
       billMetadata: billMetadata ?? this.billMetadata,
       items: items ?? this.items,
       rideDetails: rideDetails ?? this.rideDetails,

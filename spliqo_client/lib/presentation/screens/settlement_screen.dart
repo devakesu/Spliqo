@@ -22,6 +22,7 @@ import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 import 'package:spliqo/presentation/widgets/upi_payment_sheet.dart';
 import 'package:spliqo/state/payout_profile_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
+import 'package:spliqo/state/subscription_providers.dart';
 import 'package:uuid/uuid.dart';
 
 /// Screen 4: Immutable Final Shares & Settlement (STANDARDS.md §3.6 & §11).
@@ -31,8 +32,8 @@ import 'package:uuid/uuid.dart';
 ///   and Pay to Host Later (saved & indexed for future pending-payments view).
 /// - Installed UPI app launcher (home screen only) + private pinned amount
 ///   reminder notification that auto-clears once host confirms `paid`.
-/// - Privacy-safe Table Participants view for non-hosts (host explicitly badged
-///   `Paid Restaurant`, never leaking other guests' settlement amounts/statuses).
+/// - Privacy-safe participants view for non-hosts (host explicitly badged
+///   `Paid Restaurant` / `Paid Provider`, never leaking other guests' settlement amounts/statuses).
 /// - Host settlement progress hero, payout reminder, and confirm/reject actions.
 class SettlementScreen extends ConsumerStatefulWidget {
   const new({required this.sessionId, super.key});
@@ -231,9 +232,8 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
       if (mounted) {
         setState(() {
           _busyAction = null;
-          _errorMessage = isTravel
-              ? 'Could not select provider payment: $e'
-              : 'Could not select restaurant payment: $e';
+          _errorMessage =
+              'Could not select ${terms.directPayeeDetailedLower} payment: $e';
         });
       }
     }
@@ -439,8 +439,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     int amountPaise, {
     PayPreference? payPreference,
     bool isPendingConfirmation = false,
-    bool isTravel = false,
-    bool isRide = false,
+    SessionCategory category = SessionCategory.food,
   }) async {
     if (_isBusy) {
       return;
@@ -449,7 +448,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     final colors = AppSemanticColors.of(context);
     final subtitle = isPendingConfirmation
         ? (payPreference == PayPreference.payRestaurant
-              ? 'Confirm they paid the ${SessionTerminology.fromBooleans(isTravel: isTravel, isRide: isRide).directPayeeDetailedLower} directly.'
+              ? 'Confirm they paid the ${SessionTerminology(category).directPayeeDetailedLower} directly.'
               : 'Confirm this amount arrived in your account.')
         : 'Confirm you received this via cash or offline transfer.';
     final confirmed = await _showActionDialog(
@@ -630,16 +629,109 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     final isHost = state.isHost;
     _maybeCheckHostPayout(isHost);
 
+    final canOverridePayer =
+        isHost &&
+        session.category.isSubscription &&
+        !state.settlements.any((s) {
+          final p = state.participants.cast<ParticipantModel?>().firstWhere(
+            (item) => item?.id == s.participantId,
+            orElse: () => null,
+          );
+          return p != null &&
+              p.role != ParticipantRole.host &&
+              (s.finalAmountPaise ?? 0) > 0 &&
+              s.payStatus != PayStatus.unpaid;
+        });
+
     return Scaffold(
       backgroundColor: colors.canvas,
       appBar: SpliqoTabHeader(
         title: 'Final Settlement',
-        subtitle: session.title,
+        subtitle: session.cycleKey != null
+            ? '${session.title} · ${session.cycleKey}'
+            : session.title,
+        trailing: canOverridePayer
+            ? IconButton(
+                tooltip: 'Override Payer',
+                onPressed: () =>
+                    unawaited(_showOverridePayerDialog(state, session)),
+                style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+                icon: const Icon(Icons.swap_horiz_rounded),
+              )
+            : null,
       ),
       body: isHost
           ? _buildHostView(context, state, session)
           : _buildParticipantView(context, state, session),
     );
+  }
+
+  Future<void> _showOverridePayerDialog(
+    SessionRoomState state,
+    SessionModel session,
+  ) async {
+    final eligible = state.participants
+        .where((p) => p.role != ParticipantRole.host && p.userId != null)
+        .toList();
+    if (eligible.isEmpty) {
+      SpliqoToast.info(
+        context,
+        'No other Spliqo members available in this cycle.',
+      );
+      return;
+    }
+    final picked = await showModalBottomSheet<ParticipantModel>(
+      context: context,
+      builder: (sheetCtx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(AppSpacing.md),
+              child: Text(
+                'Override Payer for This Cycle',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+            ),
+            for (final p in eligible)
+              ListTile(
+                leading: const Icon(Icons.person_outline_rounded),
+                title: Text(p.displayName),
+                onTap: () => Navigator.of(sheetCtx).pop(p),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !mounted) {
+      return;
+    }
+    try {
+      await ref
+          .read(subscriptionRepositoryProvider)
+          .overrideCyclePayer(
+            sessionId: session.id,
+            newPayerParticipantId: picked.id,
+          );
+      if (!mounted) {
+        return;
+      }
+      ref
+        ..invalidate(sessionRoomProvider(widget.sessionId))
+        ..invalidate(subscriptionsHubProvider);
+      SpliqoToast.success(
+        context,
+        '${picked.displayName} is now the payer for this cycle.',
+      );
+    } on Object {
+      if (mounted) {
+        SpliqoToast.error(
+          context,
+          'Could not override payer. Make sure no payments have started.',
+        );
+      }
+    }
   }
 
   Widget _buildHostView(
@@ -654,8 +746,6 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
       session.category,
       billMetadata: session.billMetadata,
     );
-    final isTravel = terms.isTravel;
-    final isRide = terms.isRide;
     final payoutState = ref.watch(payoutProfileProvider);
     final missingPayout =
         payoutState.profile != null &&
@@ -887,8 +977,8 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
         const SizedBox(height: AppSpacing.lg),
         _SectionTitle(
           icon: Icons.groups_rounded,
-          title: 'Participant Settlements & Actions',
-          trailing: '$totalParticipants people',
+          title: '${terms.personSingularTitle} Settlements & Actions',
+          trailing: '$totalParticipants ${terms.peoplePlural}',
         ),
         const SizedBox(height: AppSpacing.sm),
 
@@ -910,7 +1000,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                 rowBusyAction: _busyParticipantId == participant.id
                     ? _busyAction
                     : null,
-                isTravel: isTravel,
+                category: session.category,
                 onTap: () => unawaited(
                   ParticipantItemsSheet.show(
                     context,
@@ -928,8 +1018,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                   settlement?.finalAmountPaise ?? 0,
                   payPreference: settlement?.payPreference,
                   isPendingConfirmation: true,
-                  isTravel: isTravel,
-                  isRide: isRide,
+                  category: session.category,
                 ),
                 onReject: () =>
                     _showRejectDialog(participant.id, participant.displayName),
@@ -937,8 +1026,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                   participant.id,
                   participant.displayName,
                   settlement?.finalAmountPaise ?? 0,
-                  isTravel: isTravel,
-                  isRide: isRide,
+                  category: session.category,
                 ),
               );
             },
@@ -965,8 +1053,6 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
       session.category,
       billMetadata: session.billMetadata,
     );
-    final isTravel = terms.isTravel;
-    final isRide = terms.isRide;
     final currentParticipant = state.currentParticipant;
     final currentSettlement = state.currentSettlement;
     final myFinalAmountPaise = currentSettlement?.finalAmountPaise ?? 0;
@@ -1234,9 +1320,8 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                       ),
                     ),
                   ),
+                  // Primary Option 2: Pay Directly to Provider (Travel/Subscriptions) / Restaurant (Food)
                   const SizedBox(height: AppSpacing.sm + 2),
-
-                  // Primary Option 2: Pay Directly to Provider (Travel) / Restaurant (Food)
                   ElevatedButton.icon(
                     onPressed: _isBusy
                         ? null
@@ -1328,9 +1413,9 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
           const SizedBox(height: AppSpacing.md),
         ],
 
-        // Privacy-safe Table Participants Section (fixes host-unpaid bug!)
+        // Privacy-safe Participants Section
         // SECURITY (STANDARDS.md §3.4): Guests never see other guests' amounts
-        // or payment statuses; Host is explicitly badged Paid Restaurant.
+        // or payment statuses; Host is explicitly badged Paid Restaurant/Provider.
         _SectionTitle(
           icon: Icons.groups_rounded,
           title: terms.peopleSectionTitle,
@@ -1346,8 +1431,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
               return _GuestParticipantRow(
                 participant: participant,
                 isSelf: isSelf,
-                isTravel: isTravel,
-                isRide: isRide,
+                category: session.category,
                 ownSettlement: isSelf ? currentSettlement : null,
                 onTap: () => unawaited(
                   ParticipantItemsSheet.show(
@@ -1491,7 +1575,7 @@ class _HostParticipantCard extends StatelessWidget {
     required this.onConfirmPaid,
     required this.onReject,
     required this.onMarkOfflinePaid,
-    this.isTravel = false,
+    this.category = SessionCategory.food,
   });
 
   final ParticipantModel participant;
@@ -1499,7 +1583,7 @@ class _HostParticipantCard extends StatelessWidget {
   final bool isSelf;
   final bool isAnyBusy;
   final _SettlementBusyAction? rowBusyAction;
-  final bool isTravel;
+  final SessionCategory category;
   final VoidCallback onTap;
   final VoidCallback onConfirmPaid;
   final VoidCallback onReject;
@@ -1516,9 +1600,9 @@ class _HostParticipantCard extends StatelessWidget {
     final isPaid = isHostRow || payStatus == PayStatus.paid;
     final amountPaise = settlement?.finalAmountPaise ?? 0;
 
+    final terms = SessionTerminology(category);
+    final directPaidLabel = terms.paidDirectBadge;
     final String methodLabel;
-    final directPaidLabel = SessionTerminology.fromBooleans(isTravel: isTravel)
-        .paidDirectBadge;
     if (isHostRow) {
       methodLabel = directPaidLabel;
     } else {
@@ -1748,9 +1832,7 @@ class _HostParticipantCard extends StatelessWidget {
                 AppSpacing.xs + 2,
               ),
               child: Text(
-                isTravel
-                    ? 'Claimed direct provider payment'
-                    : 'Claimed direct restaurant payment',
+                'Claimed direct ${terms.directPayeeDetailedLower} payment',
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: colors.infoFg,
                   fontWeight: FontWeight.w700,
@@ -1827,16 +1909,14 @@ class _GuestParticipantRow extends StatelessWidget {
     required this.isSelf,
     required this.onTap,
     this.ownSettlement,
-    this.isTravel = false,
-    this.isRide = false,
+    this.category = SessionCategory.food,
   });
 
   final ParticipantModel participant;
   final bool isSelf;
   final VoidCallback onTap;
   final SettlementModel? ownSettlement;
-  final bool isTravel;
-  final bool isRide;
+  final SessionCategory category;
 
   @override
   Widget build(BuildContext context) {
@@ -1844,10 +1924,7 @@ class _GuestParticipantRow extends StatelessWidget {
     final colors = AppSemanticColors.of(context);
     final isHostRow = participant.role == ParticipantRole.host;
 
-    final terms = SessionTerminology.fromBooleans(
-      isTravel: isTravel,
-      isRide: isRide,
-    );
+    final terms = SessionTerminology(category);
     Widget? trailingBadge;
     if (isHostRow) {
       trailingBadge = _StatusBadge(
@@ -1884,7 +1961,7 @@ class _GuestParticipantRow extends StatelessWidget {
     return Semantics(
       button: true,
       label:
-          'View ${terms.itemPlural} ${terms.claimVerbPast} ${terms.isTravel ? "to" : "by"} ${participant.displayName}',
+          'View ${terms.itemPlural} ${terms.claimVerbPast} ${terms.isFood ? "by" : "to"} ${participant.displayName}',
       child: Material(
         color: colors.surface,
         shape: RoundedRectangleBorder(
@@ -1923,7 +2000,7 @@ class _GuestParticipantRow extends StatelessWidget {
                       ),
                       const SizedBox(height: 1),
                       Text(
-                        isHostRow ? 'Host' : 'Participant',
+                        isHostRow ? 'Host' : terms.personSingularTitle,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: colors.textMuted,
                           fontWeight: FontWeight.w600,

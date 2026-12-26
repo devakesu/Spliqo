@@ -122,6 +122,11 @@ void main() {
               } else if (category == SessionCategory.travelTransit) {
                 expect(target.goRoutePath, AppRoutes.travelTransit);
                 expect(target.extra, isA<TravelTransitRouteArgs>());
+              } else if (category == SessionCategory.subscription) {
+                expect(
+                  target.goRoutePath,
+                  AppRoutes.subscriptionVariableCyclePath(sid),
+                );
               } else {
                 expect(target.goRoutePath, AppRoutes.foodBill);
                 expect(target.extra, isA<FoodBillRouteArgs>());
@@ -140,6 +145,8 @@ void main() {
               } else {
                 expect(target.goRoutePath, AppRoutes.travelSession(sid));
               }
+            } else if (category == SessionCategory.subscription) {
+              expect(target.goRoutePath, AppRoutes.settle(sid));
             } else {
               expect(target.goRoutePath, AppRoutes.room(sid));
             }

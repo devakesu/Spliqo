@@ -171,4 +171,88 @@ abstract final class SpliqoInviteLink {
     }
     return extracted;
   }
+
+  static const String subscriptionJoinHost = 'sub-join';
+  static final RegExp _embeddedSubLinkPattern = RegExp(
+    'devakesu-spliqo://sub-join/[A-Za-z0-9_-]{4,128}',
+    caseSensitive: false,
+  );
+
+  /// Extracts a validated subscription token from a full share message or URL.
+  static String? extractSubscriptionTokenFromText(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    final direct = extractSubscriptionToken(trimmed);
+    if (direct != null && trimmed.contains('://')) {
+      return direct;
+    }
+    final match = _embeddedSubLinkPattern.firstMatch(trimmed);
+    if (match != null) {
+      return extractSubscriptionToken(match.group(0)!);
+    }
+    return null;
+  }
+
+  /// Builds the canonical `devakesu-spliqo://sub-join/<code>` deep link.
+  static String buildSubscriptionDeepLink(String token) {
+    final normalized = token.trim();
+    if (!_validCodePattern.hasMatch(normalized)) {
+      throw ArgumentError.value(token, 'token', 'Invalid subscription token.');
+    }
+    return Uri(
+      scheme: scheme,
+      host: subscriptionJoinHost,
+      pathSegments: [normalized],
+    ).toString();
+  }
+
+  /// Builds the shareable WhatsApp/Messages invite text for a recurring subscription.
+  static String buildSubscriptionShareMessage({
+    required String hostName,
+    required String title,
+    required String inviteUrl,
+  }) {
+    final cleanHost = hostName.trim().isEmpty ? 'Host' : hostName.trim();
+    final cleanTitle = title.trim().isEmpty ? 'Subscription' : title.trim();
+    return '$cleanHost invited you to join "$cleanTitle" on Spliqo!\n'
+        'Track recurring cycles and pay exact shares with zero math.\n\n'
+        'Join here: $inviteUrl';
+  }
+
+  /// Returns true when [uri] targets Spliqo's recurring subscription join route.
+  static bool isSubscriptionJoinDeepLink(Uri uri) {
+    return uri.scheme.toLowerCase() == scheme &&
+        uri.host.toLowerCase() == subscriptionJoinHost &&
+        uri.pathSegments.length <= 1;
+  }
+
+  /// Extracts a validated subscription invite token from a deep link URI.
+  static String? extractSubscriptionTokenFromUri(Uri uri) {
+    if (!isSubscriptionJoinDeepLink(uri)) {
+      return null;
+    }
+    final candidate = uri.pathSegments.length == 1
+        ? uri.pathSegments.first
+        : (uri.queryParameters['token'] ?? uri.queryParameters['code']);
+    if (candidate == null) {
+      return null;
+    }
+    final trimmed = candidate.trim();
+    return _validCodePattern.hasMatch(trimmed) ? trimmed : null;
+  }
+
+  /// Extracts a validated subscription invite token from QR data, link, or raw input.
+  static String? extractSubscriptionToken(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    final uri = Uri.tryParse(trimmed);
+    if (uri != null && uri.hasScheme) {
+      return extractSubscriptionTokenFromUri(uri);
+    }
+    return _validCodePattern.hasMatch(trimmed) ? trimmed : null;
+  }
 }

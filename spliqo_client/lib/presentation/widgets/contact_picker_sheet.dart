@@ -18,6 +18,10 @@ class ContactPickerSheet extends StatefulWidget {
     required this.maxAddCount,
     this.contactService = const DeviceContactPickerService(),
     this.autoLoadContacts = true,
+    this.title = 'Add Travellers',
+    this.subtitle = 'Matches Spliqo users or creates an invite link.',
+    this.emptyActionLabel = 'Select Travellers',
+    this.manualSubmitLabel = 'Add Traveller',
     super.key,
   });
 
@@ -25,6 +29,10 @@ class ContactPickerSheet extends StatefulWidget {
   final int maxAddCount;
   final ContactPickerService contactService;
   final bool autoLoadContacts;
+  final String title;
+  final String subtitle;
+  final String emptyActionLabel;
+  final String manualSubmitLabel;
 
   static Future<List<ContactPerson>?> show(
     BuildContext context, {
@@ -32,6 +40,10 @@ class ContactPickerSheet extends StatefulWidget {
     required int maxAddCount,
     ContactPickerService contactService = const DeviceContactPickerService(),
     bool autoLoadContacts = true,
+    String title = 'Add Travellers',
+    String subtitle = 'Matches Spliqo users or creates an invite link.',
+    String emptyActionLabel = 'Select Travellers',
+    String manualSubmitLabel = 'Add Traveller',
   }) {
     final colors = AppSemanticColors.of(context);
     return showModalBottomSheet<List<ContactPerson>>(
@@ -46,6 +58,10 @@ class ContactPickerSheet extends StatefulWidget {
         maxAddCount: maxAddCount,
         contactService: contactService,
         autoLoadContacts: autoLoadContacts,
+        title: title,
+        subtitle: subtitle,
+        emptyActionLabel: emptyActionLabel,
+        manualSubmitLabel: manualSubmitLabel,
       ),
     );
   }
@@ -247,14 +263,14 @@ class _ContactPickerSheetState extends State<ContactPickerSheet> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Add Travellers',
+                              widget.title,
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w800,
                                 color: colors.textPrimary,
                               ),
                             ),
                             Text(
-                              'Matches Spliqo users or creates an invite link.',
+                              widget.subtitle,
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: colors.textSecondary,
                               ),
@@ -337,7 +353,7 @@ class _ContactPickerSheetState extends State<ContactPickerSheet> {
                     ),
                     child: Text(
                       _selected.isEmpty
-                          ? 'Select Travellers'
+                          ? widget.emptyActionLabel
                           : 'Add ${_selected.length} ${_selected.length == 1 ? 'Person' : 'People'}',
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
@@ -468,9 +484,9 @@ class _ContactPickerSheetState extends State<ContactPickerSheet> {
               ),
             ),
             icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-            label: const Text(
-              'Add Traveller',
-              style: TextStyle(fontWeight: FontWeight.w800),
+            label: Text(
+              widget.manualSubmitLabel,
+              style: const TextStyle(fontWeight: FontWeight.w800),
             ),
           ),
         ],

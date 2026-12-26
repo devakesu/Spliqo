@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/errors/failures.dart';
+import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/router/session_destination.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
@@ -14,6 +16,7 @@ import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/state/auth_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
+import 'package:spliqo/state/subscription_providers.dart';
 
 /// Screen allowing guests to enter a 6-character room code or join via token.
 class JoinScreen extends ConsumerStatefulWidget {
@@ -57,15 +60,18 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
       return;
     }
     final raw = _codeController.text;
-    final extracted = raw.contains('://')
-        ? SpliqoInviteLink.extractCodeFromText(raw)
-        : raw;
+    final subToken = SpliqoInviteLink.extractSubscriptionTokenFromText(raw);
+    final extracted = subToken == null
+        ? (raw.contains('://')
+              ? SpliqoInviteLink.extractCodeFromText(raw)
+              : raw)
+        : null;
     final code = extracted != null
         ? SpliqoInviteLink.normalizeForSubmit(extracted)
         : null;
     final name = _nameController.text.trim();
 
-    if (code == null) {
+    if (subToken == null && code == null) {
       setState(() => _errorMessage = 'Please enter a valid invite link.');
       return;
     }
@@ -83,10 +89,26 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
       // 1. Persist user's table display name strictly to KeyStore
       await ref.read(authNotifierProvider.notifier).updateDisplayName(name);
 
+      if (subToken != null) {
+        final joined = await ref
+            .read(subscriptionRepositoryProvider)
+            .joinTemplate(inviteToken: subToken, displayName: name);
+        if (mounted) {
+          ref.invalidate(subscriptionsHubProvider);
+          final router = GoRouter.maybeOf(context);
+          if (router != null) {
+            unawaited(
+              router.push(AppRoutes.subscriptionDetailPath(joined.templateId)),
+            );
+          }
+        }
+        return;
+      }
+
       // 2. Call backend participant join API
       final participant = await ref
           .read(sessionRepositoryProvider)
-          .joinSession(inviteToken: code, displayName: name);
+          .joinSession(inviteToken: code!, displayName: name);
 
       final sessionId = participant.sessionId;
       final target = sessionDestinationRoute(

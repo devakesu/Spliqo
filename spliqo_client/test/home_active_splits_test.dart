@@ -247,7 +247,7 @@ void main() {
           of: find.byKey(const ValueKey('active_split_card_travel-1')),
           matching: find.text(AppStrings.travelCategoryBadge),
         ),
-        findsOneWidget,
+        findsNothing,
       );
       expect(find.text(AppStrings.activeSplitNotAcceptedPill), findsOneWidget);
       expect(find.text('ALLP → EKLM'), findsOneWidget);
@@ -403,4 +403,67 @@ void main() {
         .dy;
     expect(draftY, lessThan(activeY));
   });
+
+  testWidgets(
+    'Home draft cards show BILL NEEDED badge only for variable subscription drafts',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final now = DateTime(2026, 12, 26, 13, 55);
+      final varDraft = SessionModel(
+        id: 'sub-draft-1',
+        hostId: 'u-host',
+        title: 'Electricity (2027-03)',
+        category: SessionCategory.subscription,
+        templateId: 'tpl-elec',
+        currency: 'INR',
+        subtotalPaise: 0,
+        taxPaise: 0,
+        serviceChargePaise: 0,
+        discountPaise: 0,
+        roundOffPaise: 0,
+        totalPaise: 0,
+        status: SessionStatus.draft,
+        revision: 1,
+        updatedAt: now,
+      );
+      final foodDraft = SessionModel(
+        id: 'food-draft-1',
+        hostId: 'u-host',
+        title: 'Lunch Draft',
+        category: SessionCategory.food,
+        currency: 'INR',
+        subtotalPaise: 0,
+        taxPaise: 0,
+        serviceChargePaise: 0,
+        discountPaise: 0,
+        roundOffPaise: 0,
+        totalPaise: 0,
+        status: SessionStatus.draft,
+        revision: 1,
+        updatedAt: now.subtract(const Duration(minutes: 5)),
+      );
+
+      final fakeRepo = FakeSessionRepository()
+        ..draftSessions = [varDraft, foodDraft];
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sessionRepositoryProvider.overrideWithValue(fakeRepo)],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const HomeScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Electricity (2027-03)'), findsOneWidget);
+      expect(find.text('Lunch Draft'), findsOneWidget);
+      expect(find.text('BILL NEEDED'), findsOneWidget);
+    },
+  );
 }

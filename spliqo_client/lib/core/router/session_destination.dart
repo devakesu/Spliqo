@@ -10,6 +10,7 @@ import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
+import 'package:spliqo/presentation/screens/subscription_variable_cycle_screen.dart';
 import 'package:spliqo/presentation/screens/travel_participant_screen.dart';
 import 'package:spliqo/presentation/screens/travel_ride_participant_screen.dart';
 import 'package:spliqo/presentation/screens/travel_ride_screen.dart';
@@ -71,6 +72,12 @@ SessionRouteTarget sessionDestinationRoute({
           extra: args,
           fallbackBuilder: (_) => TravelTransitScreen(args: args),
         );
+      case SessionCategory.subscription:
+        return SessionRouteTarget(
+          goRoutePath: AppRoutes.subscriptionVariableCyclePath(sessionId),
+          fallbackBuilder: (_) =>
+              SubscriptionVariableCycleScreen(sessionId: sessionId),
+        );
       case SessionCategory.food:
         final args = FoodBillRouteArgs(
           mode: FoodBillEntryMode.manual,
@@ -115,6 +122,11 @@ SessionRouteTarget sessionDestinationRoute({
       return SessionRouteTarget(
         goRoutePath: AppRoutes.travelSession(sessionId),
         fallbackBuilder: (_) => TravelParticipantScreen(sessionId: sessionId),
+      );
+    case SessionCategory.subscription:
+      return SessionRouteTarget(
+        goRoutePath: AppRoutes.settle(sessionId),
+        fallbackBuilder: (_) => SettlementScreen(sessionId: sessionId),
       );
     case SessionCategory.food:
       return SessionRouteTarget(

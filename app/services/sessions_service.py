@@ -129,6 +129,16 @@ def _build_session_response(
         host_id=str(session_row["host_id"]),
         title=session_row["title"],
         category=str(session_row.get("category") or "food"),
+        template_id=(
+            str(session_row["template_id"])
+            if session_row.get("template_id") is not None
+            else None
+        ),
+        cycle_key=(
+            str(session_row["cycle_key"])
+            if session_row.get("cycle_key") is not None
+            else None
+        ),
         currency=session_row["currency"],
         subtotal_paise=session_row["subtotal_paise"],
         tax_paise=session_row["tax_paise"],

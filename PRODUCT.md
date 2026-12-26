@@ -23,13 +23,14 @@ Fair restaurant bill coordination without the math. Spliqo turns a receipt photo
 
 ## Operating Context
 
-- **Setting**: Group dining and restaurant bill splitting in India (INR only, up to ₹1,00,000 / `10,000,000` paise per receipt).
+- **Setting**: Group dining, travel, and recurring household/subscription bill splitting in India (INR only, up to ₹1,00,000 / `10,000,000` paise per bill or cycle).
 - **Workflow**:
   1. **Draft**: Host uploads a receipt photo (parsed via Gemini Vision), reconciles line items and adjustments (tax, service charge, discount, round-off), and activates the room.
   2. **Active**: Participants join via 6-character room code or deep link, claim items, see live **Estimated** shares, and tap *Done Selecting*.
   3. **Reviewing**: Triggered automatically when all participants complete or manually when the host locks the room; host resolves any unclaimed items (assign to participant, split equally, or host absorbs).
   4. **Finalised**: Server computes immutable final shares in one transaction.
   5. **Settlement**: Participants choose *Pay to Host* (`pay_to_host`), *Pay directly to Restaurant* (`pay_restaurant`), or *Pay to Host Later* (`pay_later`); host confirms or rejects each share.
+  6. **Subscriptions (Recurring)**: Templates spawn standard `sessions` rows per cycle—**Fixed** (Netflix, Spotify, WiFi, Rent) auto-spawns `finalized` with exact shares; **Variable** (Electricity, Gas, Water) spawns `draft` and alerts only the host to scan/enter the bill and confirm split weights before flipping to `finalized`. Supports combined multi-month **Pay All Overdue** bundles and per-cycle payer overrides without mutating past cycles or template ownership.
 - **Tenancy**: Session-isolated—there is no organization tenant, and hosting is per-session.
 
 ## Capabilities and Constraints
@@ -37,7 +38,7 @@ Fair restaurant bill coordination without the math. Spliqo turns a receipt photo
 - **Currency & Precision**: INR (`INR`) only; all amounts are integer paise (no floats anywhere in the money path), capped at ₹1,00,000 (`10,000,000` paise).
 - **Capacity & Auth**: Maximum 30 participants per session. Every participant must currently be an authenticated user.
 - **Security & Privacy**: Zero-trust boundaries across Flutter, FastAPI, and Supabase. Host payout UPI IDs are encrypted (Infisical KMS envelope encryption + hardware-backed secure storage) and exposed only to eligible participants via server-assembled payment intents. Receipt images and UPI IDs are never logged.
-- **Out of Scope**: In-app payment gateway, multi-currency, recurring or group-wide running balances, post-finalisation amount edits (reopening is allowed only while no settlement row has left `unpaid`), chat, itemised tip handling, push notification content, and web client.
+- **Out of Scope**: In-app payment gateway (including UPI AutoPay e-mandates / P2M debits), multi-currency, non-recurring group-wide running balances, post-finalisation amount edits (reopening is allowed only while no settlement row has left `unpaid`), chat, itemised tip handling, push notification content, and web client.
 - **Open Decisions (Undecided)**:
   - Guest participants without an account (default: authenticated users only).
   - Shared rate-limit store across backend instances (default: single backend instance).

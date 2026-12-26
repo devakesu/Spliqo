@@ -16,9 +16,11 @@ import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/session_terminology.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/domain/models/subscription_models.dart';
 import 'package:spliqo/domain/models/travel_ride_models.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
+import 'package:spliqo/presentation/screens/subscriptions_hub_screen.dart';
 import 'package:spliqo/presentation/screens/travel_ride_screen.dart';
 import 'package:spliqo/presentation/screens/travel_transit_screen.dart';
 import 'package:spliqo/presentation/widgets/food_bill_entry_dialog.dart';
@@ -136,15 +138,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       initialToken: initialToken,
     );
     if (result != null && mounted) {
-      await pushSessionDestination(
-        context,
-        sessionDestinationRoute(
-          sessionId: result.sessionId,
-          category: result.category,
-          status: SessionStatus.active,
-          isHost: false,
-        ),
-      );
+      if (result.category.isSubscription) {
+        final router = GoRouter.maybeOf(context);
+        if (router != null) {
+          await router.push(AppRoutes.subscriptionDetailPath(result.sessionId));
+        }
+      } else {
+        await pushSessionDestination(
+          context,
+          sessionDestinationRoute(
+            sessionId: result.sessionId,
+            category: result.category,
+            status: SessionStatus.active,
+            isHost: false,
+          ),
+        );
+      }
       _refreshHomeLists();
     }
   }
@@ -327,6 +336,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     await _pushTravelTransit(
       TravelTransitRouteArgs(mode: selectedMode, transitType: transitType),
     );
+  }
+
+  Future<void> _handleSubscriptionsTap() async {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      await router.push(AppRoutes.subscriptions);
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const SubscriptionsHubScreen()),
+      );
+    }
+    _refreshHomeLists();
   }
 
   Future<void> _handleFoodTap() async {
@@ -637,6 +658,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 SplitCategoryGrid(
                   onFoodTap: () => unawaited(_handleFoodTap()),
                   onTravelTap: () => unawaited(_handleTravelTap()),
+                  onSubscriptionsTap: () =>
+                      unawaited(_handleSubscriptionsTap()),
                 ),
                 const SizedBox(height: AppSpacing.md),
 
@@ -1062,7 +1085,8 @@ class _ActiveSplitCard extends StatelessWidget {
     final session = summary.session;
     final terms = SessionTerminology(session.category);
     final isTravel = terms.isTravel;
-    final travelIcon = terms.categoryIcon;
+    final isSubscription = session.category.isSubscription;
+    final leadingIcon = _resolveHomeSessionIcon(session);
     final isUnacceptedInvite = !summary.isHost && !summary.myAccepted;
     final isReviewing = session.status == SessionStatus.reviewing;
     final isFinalized = summary.isFinalized;
@@ -1078,7 +1102,6 @@ class _ActiveSplitCard extends StatelessWidget {
     final Color statusFg;
     final Color iconBg;
     final Color borderColor;
-    final IconData leadingIcon;
     final String statusLabel;
     final String progressCopy;
 
@@ -1087,7 +1110,6 @@ class _ActiveSplitCard extends StatelessWidget {
       statusFg = colors.warningFg;
       iconBg = colors.warningSoftBg;
       borderColor = colors.warningBorder;
-      leadingIcon = Icons.mark_email_unread_rounded;
       statusLabel = AppStrings.activeSplitNotAcceptedPill;
       progressCopy = summary.myAssignedItemNames.isNotEmpty
           ? summary.myAssignedItemNames.join(', ')
@@ -1099,7 +1121,6 @@ class _ActiveSplitCard extends StatelessWidget {
           statusFg = colors.warningFg;
           iconBg = colors.warningSoftBg;
           borderColor = colors.warningBorder;
-          leadingIcon = Icons.mark_chat_unread_outlined;
           statusLabel = AppStrings.activeSplitConfirmPill;
           progressCopy =
               '${summary.pendingConfirmationCount} awaiting confirmation';
@@ -1108,7 +1129,6 @@ class _ActiveSplitCard extends StatelessWidget {
           statusFg = colors.infoFg;
           iconBg = colors.infoSoftBg;
           borderColor = colors.infoBorder;
-          leadingIcon = isTravel ? travelIcon : Icons.payments_outlined;
           statusLabel = AppStrings.activeSplitSettlingPill;
           progressCopy = '${summary.unsettledCount} remaining to settle';
         }
@@ -1117,15 +1137,13 @@ class _ActiveSplitCard extends StatelessWidget {
         statusFg = colors.warningFg;
         iconBg = colors.warningSoftBg;
         borderColor = colors.warningBorder;
-        leadingIcon = Icons.hourglass_top_rounded;
         statusLabel = AppStrings.activeSplitPendingPill;
         progressCopy = 'Waiting for host to confirm';
       } else {
-        statusBg = colors.infoSoftBg;
-        statusFg = colors.infoFg;
-        iconBg = colors.infoSoftBg;
-        borderColor = colors.infoBorder;
-        leadingIcon = isTravel ? travelIcon : Icons.payments_outlined;
+        statusBg = isSubscription ? colors.primarySoftBg : colors.infoSoftBg;
+        statusFg = isSubscription ? colors.primaryFg : colors.infoFg;
+        iconBg = isSubscription ? colors.primarySoftBg : colors.infoSoftBg;
+        borderColor = isSubscription ? colors.primaryBorder : colors.infoBorder;
         statusLabel = AppStrings.activeSplitSettlingPill;
         progressCopy = 'Payment pending';
       }
@@ -1134,7 +1152,6 @@ class _ActiveSplitCard extends StatelessWidget {
       statusFg = colors.warningFg;
       iconBg = colors.warningSoftBg;
       borderColor = colors.warningBorder;
-      leadingIcon = Icons.rate_review_outlined;
       statusLabel = AppStrings.activeSplitReviewingPill;
       progressCopy =
           '${summary.participantCount} joined · '
@@ -1146,7 +1163,6 @@ class _ActiveSplitCard extends StatelessWidget {
       borderColor = needsAttention
           ? colors.warningBorder
           : (isTravel ? colors.infoBorder : colors.primaryBorder);
-      leadingIcon = isTravel ? travelIcon : Icons.bolt_rounded;
       statusLabel = AppStrings.activeSplitLivePill;
       progressCopy =
           '${summary.participantCount} joined · '
@@ -1221,43 +1237,25 @@ class _ActiveSplitCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (isTravel)
+                          if (!isSubscription || summary.isHost)
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: AppSpacing.xs + 2,
                                 vertical: 1,
                               ),
                               decoration: BoxDecoration(
-                                color: colors.infoSoftBg,
+                                color: colors.surfaceVariant,
                                 borderRadius: AppRadius.roundedFull,
                               ),
                               child: Text(
-                                AppStrings.travelCategoryBadge,
+                                roleLabel,
                                 style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colors.infoFg,
-                                  fontWeight: FontWeight.w800,
+                                  color: colors.textSecondary,
+                                  fontWeight: FontWeight.w700,
                                   fontSize: 10,
                                 ),
                               ),
                             ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.xs + 2,
-                              vertical: 1,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.surfaceVariant,
-                              borderRadius: AppRadius.roundedFull,
-                            ),
-                            child: Text(
-                              roleLabel,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.textSecondary,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 10,
-                              ),
-                            ),
-                          ),
                           Text(
                             progressCopy,
                             style: theme.textTheme.labelSmall?.copyWith(
@@ -1296,6 +1294,74 @@ class _ActiveSplitCard extends StatelessWidget {
   }
 }
 
+/// Resolves the distinct category/sub-category icon for Home split cards.
+IconData _resolveHomeSessionIcon(SessionModel session) {
+  switch (session.category) {
+    case SessionCategory.food:
+      return Icons.restaurant_rounded;
+    case SessionCategory.travelTransit:
+      return switch (session.billMetadata['transit_type']) {
+        'train' => Icons.train_rounded,
+        'bus_metro' => Icons.directions_bus_rounded,
+        _ => Icons.directions_transit_rounded,
+      };
+    case SessionCategory.travelRide:
+      return switch (session.billMetadata['vehicle_type']) {
+        'self_drive' => Icons.directions_car_rounded,
+        _ => Icons.local_taxi_rounded,
+      };
+    case SessionCategory.subscription:
+      final explicitKey = session.billMetadata['icon_key']?.trim();
+      if (explicitKey != null && explicitKey.isNotEmpty) {
+        return subscriptionIconForKey(explicitKey);
+      }
+      final lower = session.title.toLowerCase();
+      if (lower.contains('gas')) {
+        return subscriptionIconForKey('gas');
+      }
+      if (lower.contains('electric') ||
+          lower.contains('kseb') ||
+          lower.contains('bescom') ||
+          lower.contains('power')) {
+        return subscriptionIconForKey('electricity');
+      }
+      if (lower.contains('water')) {
+        return subscriptionIconForKey('water');
+      }
+      if (lower.contains('wifi') ||
+          lower.contains('broadband') ||
+          lower.contains('internet')) {
+        return subscriptionIconForKey('wifi');
+      }
+      if (lower.contains('netflix') ||
+          lower.contains('prime') ||
+          lower.contains('hotstar') ||
+          lower.contains('youtube') ||
+          lower.contains('stream')) {
+        return subscriptionIconForKey('streaming');
+      }
+      if (lower.contains('spotify') ||
+          lower.contains('music') ||
+          lower.contains('apple')) {
+        return subscriptionIconForKey('music');
+      }
+      if (lower.contains('rent') ||
+          lower.contains('flat') ||
+          lower.contains('house')) {
+        return subscriptionIconForKey('rent');
+      }
+      if (lower.contains('cloud') ||
+          lower.contains('icloud') ||
+          lower.contains('drive')) {
+        return subscriptionIconForKey('cloud');
+      }
+      if (lower.contains('gym') || lower.contains('fit')) {
+        return subscriptionIconForKey('gym');
+      }
+      return subscriptionIconForKey('subscription');
+  }
+}
+
 class _DraftSplitCard extends StatelessWidget {
   const new({
     required this.draft,
@@ -1315,6 +1381,9 @@ class _DraftSplitCard extends StatelessWidget {
     final theme = Theme.of(context);
     final terms = SessionTerminology(draft.category);
     final isTravel = terms.isTravel;
+    final isSubscription = draft.category.isSubscription;
+    final needsBill =
+        isSubscription && draft.templateId != null && draft.totalPaise == 0;
     final updatedLabel = _formatRelativeUpdated(
       draft.updatedAt ?? draft.createdAt,
     );
@@ -1341,13 +1410,19 @@ class _DraftSplitCard extends StatelessWidget {
                   width: 38,
                   height: 38,
                   decoration: BoxDecoration(
-                    color: isTravel ? colors.infoSoftBg : colors.warningSoftBg,
+                    color: isSubscription
+                        ? colors.primarySoftBg
+                        : (isTravel
+                              ? colors.infoSoftBg
+                              : colors.secondarySoftBg),
                     borderRadius: AppRadius.roundedSm,
                   ),
                   child: Icon(
-                    terms.categoryIcon,
+                    _resolveHomeSessionIcon(draft),
                     size: 20,
-                    color: isTravel ? colors.infoFg : colors.warningFg,
+                    color: isSubscription
+                        ? colors.primaryFg
+                        : (isTravel ? colors.infoFg : colors.secondaryFg),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm + 4),
@@ -1388,7 +1463,7 @@ class _DraftSplitCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (isTravel)
+                          if (needsBill)
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: AppSpacing.xs + 2,
@@ -1397,14 +1472,27 @@ class _DraftSplitCard extends StatelessWidget {
                               decoration: BoxDecoration(
                                 color: colors.infoSoftBg,
                                 borderRadius: AppRadius.roundedFull,
+                                border: Border.all(color: colors.infoBorder),
                               ),
-                              child: Text(
-                                AppStrings.travelCategoryBadge,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colors.infoFg,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 10,
-                                ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.document_scanner_rounded,
+                                    size: 10,
+                                    color: colors.infoFg,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    'BILL NEEDED',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: colors.infoFg,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 10,
+                                      letterSpacing: 0.4,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           if (updatedLabel != null)

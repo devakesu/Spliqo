@@ -23,5 +23,9 @@
   "max_payout_upi_ids": 5,
   "max_bill_metadata_entries": 30,
   "max_bill_metadata_key_length": 60,
-  "max_bill_metadata_value_length": 200
+  "max_bill_metadata_value_length": 200,
+  "max_recurring_members": 30,
+  "max_subscription_weight": 100000,
+  "max_combined_overdue_cycles": 24,
+  "max_recurring_templates_per_host": 50
 }

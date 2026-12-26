@@ -468,4 +468,35 @@ abstract final class AppStrings {
   static const String calculatorZeroNotAllowedError =
       'Enter an amount greater than ₹0.00';
   static const String calculatorInvalidExpressionError = 'Enter a valid amount';
+
+  // Phase 3: Subscriptions (Fixed & Variable Recurring)
+  static const String subscriptionsTitle = 'Subscriptions';
+  static const String subscriptionsSubtitle =
+      'Auto-split recurring bills & utilities';
+  static const String subscriptionsNewCTA = 'New Subscription';
+  static const String subscriptionsEmptyTitle = 'No recurring splits yet';
+  static const String subscriptionsEmptySubtitle =
+      'Set up Fixed plans (Netflix, WiFi, Rent) for auto-finalised cycles, or Variable bills (Electricity, Gas, Water) that alert you to scan each month.';
+  static const String subscriptionsPayAllOverdueTitle = 'Overdue Subscriptions';
+  static const String subscriptionsActionNeededTitle = 'Bills Ready to Enter';
+  static const String subscriptionsHostPendingTitle = 'Pending Confirmations';
+  static const String subscriptionsYourPlansTitle = 'Your Subscriptions';
+  static const String subscriptionsModeFixed = 'Fixed';
+  static const String subscriptionsModeVariable = 'Variable';
+  static const String subscriptionsModeFixedHint =
+      'Auto-finalises each cycle and notifies members.';
+  static const String subscriptionsModeVariableHint =
+      'Creates a draft cycle and alerts only you to scan or enter the bill.';
+  static const String subscriptionsPausedBadge = 'Paused';
+  static const String subscriptionsActiveBadge = 'Active';
+  static const String subscriptionsRunNowCTA = 'Run Cycle Now';
+  static const String subscriptionsEnterBillTitle = 'Enter Variable Bill';
+  static const String subscriptionsScanBillCTA = 'Scan or Import Bill';
+  static const String subscriptionsFinalizeCycleCTA =
+      'Finalise Cycle & Generate Shares';
+  static const String subscriptionsOverridePayerCTA = 'Override Payer';
+  static const String subscriptionsMonthEndNote =
+      'Dates 29-31 clamp automatically to the last day of shorter months.';
+  static const String subscriptionsSoftChurnNote =
+      'Removed members are paused so past cycle history stays intact.';
 }

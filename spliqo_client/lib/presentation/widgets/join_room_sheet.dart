@@ -16,9 +16,12 @@ import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/session_terminology.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/domain/models/subscription_models.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
+import 'package:spliqo/presentation/widgets/subscription_ui_kit.dart';
 import 'package:spliqo/state/auth_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
+import 'package:spliqo/state/subscription_providers.dart';
 
 /// Builder override used in tests to simulate QR scans without a camera plugin.
 typedef JoinQrScannerBuilder = Widget Function(
@@ -81,6 +84,8 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
   String _lastInputText = '';
   String? _lastValidatedToken;
   InvitePreviewModel? _preview;
+  SubscriptionInvitePreviewModel? _subPreview;
+  String? _subToken;
   String? _errorMessage;
   String? _storedDisplayName;
 
@@ -91,7 +96,12 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
 
     final initial = widget.initialToken;
     if (initial != null && initial.trim().isNotEmpty) {
-      final parsed = SpliqoInviteLink.extractCode(initial) ?? initial.trim();
+      final subToken = SpliqoInviteLink.extractSubscriptionTokenFromText(
+        initial,
+      );
+      final parsed = subToken != null
+          ? SpliqoInviteLink.buildSubscriptionDeepLink(subToken)
+          : (SpliqoInviteLink.extractCode(initial) ?? initial.trim());
       _codeController.text = parsed;
       _lastInputText = parsed;
       _hasScannedCode = true;
@@ -236,19 +246,27 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
     _isValidatingPreview = false;
     _lastValidatedToken = null;
     _preview = null;
+    _subPreview = null;
+    _subToken = null;
   }
 
   void _schedulePreviewValidation(String rawInput) {
     _previewDebounceTimer?.cancel();
-    final candidate = _normalizeCandidateToken(rawInput);
+    final subToken = SpliqoInviteLink.extractSubscriptionTokenFromText(
+      rawInput,
+    );
+    final candidate = subToken ?? _normalizeCandidateToken(rawInput);
     if (candidate == null) {
       _previewRequestSeq++;
       _isValidatingPreview = false;
       _lastValidatedToken = null;
       _preview = null;
+      _subPreview = null;
+      _subToken = null;
       return;
     }
-    if (candidate == _lastValidatedToken && _preview != null) {
+    if (candidate == _lastValidatedToken &&
+        (_preview != null || _subPreview != null)) {
       return;
     }
 
@@ -256,6 +274,8 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
     _isValidatingPreview = false;
     _lastValidatedToken = null;
     _preview = null;
+    _subPreview = null;
+    _subToken = null;
     _previewDebounceTimer = Timer(widget.previewDebounceDuration, () {
       if (mounted) {
         unawaited(_validateInviteCode(rawInput));
@@ -265,14 +285,18 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
 
   Future<void> _validateInviteCode(String rawInput) async {
     _previewDebounceTimer?.cancel();
-    final normalized = _normalizeCandidateToken(rawInput);
+    final explicitSubToken = SpliqoInviteLink.extractSubscriptionTokenFromText(
+      rawInput,
+    );
+    final normalized = explicitSubToken ?? _normalizeCandidateToken(rawInput);
     if (normalized == null) {
       if (mounted) {
         setState(_resetPreviewState);
       }
       return;
     }
-    if (normalized == _lastValidatedToken && _preview != null) {
+    if (normalized == _lastValidatedToken &&
+        (_preview != null || _subPreview != null)) {
       return;
     }
 
@@ -280,7 +304,14 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
     setState(() {
       _isValidatingPreview = true;
       _preview = null;
+      _subPreview = null;
+      _subToken = null;
     });
+
+    if (explicitSubToken != null) {
+      await _tryPreviewSubscription(explicitSubToken, seq);
+      return;
+    }
 
     try {
       final preview = await ref
@@ -294,15 +325,39 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
         _lastValidatedToken = normalized;
         _preview = preview;
       });
-    } on Failure {
-      // Auto-validation fails silently; errors surface only on Join Split tap.
+    } on Object {
+      // Fallback: a bare pasted token (no URL scheme) may belong to a
+      // recurring subscription template rather than a Food/Travel room.
       if (!mounted || seq != _previewRequestSeq) {
+        return;
+      }
+      if (!rawInput.contains('://') && normalized.length >= 24) {
+        await _tryPreviewSubscription(normalized, seq);
         return;
       }
       setState(() {
         _isValidatingPreview = false;
         _lastValidatedToken = null;
         _preview = null;
+        _subPreview = null;
+        _subToken = null;
+      });
+    }
+  }
+
+  Future<void> _tryPreviewSubscription(String token, int seq) async {
+    try {
+      final subPreview = await ref
+          .read(subscriptionRepositoryProvider)
+          .previewTemplateInvite(inviteToken: token);
+      if (!mounted || seq != _previewRequestSeq) {
+        return;
+      }
+      setState(() {
+        _isValidatingPreview = false;
+        _lastValidatedToken = token;
+        _subPreview = subPreview;
+        _subToken = token;
       });
     } on Object {
       if (!mounted || seq != _previewRequestSeq) {
@@ -312,21 +367,36 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
         _isValidatingPreview = false;
         _lastValidatedToken = null;
         _preview = null;
+        _subPreview = null;
+        _subToken = null;
       });
     }
   }
 
   void _onCodeChanged() {
     final text = _codeController.text;
-    // Allow pasting a full share message or devakesu-spliqo://join/<token> link.
+    // Allow pasting a full share message or devakesu-spliqo://sub-join/<token>
+    // or devakesu-spliqo://join/<token> link.
     if (text.contains('://')) {
-      final extracted = SpliqoInviteLink.extractCodeFromText(text);
-      if (extracted != null && extracted != text) {
-        _codeController.value = TextEditingValue(
-          text: extracted,
-          selection: TextSelection.collapsed(offset: extracted.length),
-        );
-        return;
+      final subToken = SpliqoInviteLink.extractSubscriptionTokenFromText(text);
+      if (subToken != null) {
+        final canonical = SpliqoInviteLink.buildSubscriptionDeepLink(subToken);
+        if (canonical != text) {
+          _codeController.value = TextEditingValue(
+            text: canonical,
+            selection: TextSelection.collapsed(offset: canonical.length),
+          );
+          return;
+        }
+      } else {
+        final extracted = SpliqoInviteLink.extractCodeFromText(text);
+        if (extracted != null && extracted != text) {
+          _codeController.value = TextEditingValue(
+            text: extracted,
+            selection: TextSelection.collapsed(offset: extracted.length),
+          );
+          return;
+        }
       }
     }
     if (text == _lastInputText) {
@@ -346,7 +416,12 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
       return;
     }
 
-    final code = SpliqoInviteLink.extractCodeFromQr(rawValue);
+    final subToken = SpliqoInviteLink.extractSubscriptionTokenFromText(
+      rawValue,
+    );
+    final code = subToken != null
+        ? SpliqoInviteLink.buildSubscriptionDeepLink(subToken)
+        : SpliqoInviteLink.extractCodeFromQr(rawValue);
     if (code == null) {
       _triggerInvalidQrHint();
       return;
@@ -420,13 +495,18 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
     }
 
     final rawInput = _codeController.text;
-    final extracted = rawInput.contains('://')
-        ? SpliqoInviteLink.extractCodeFromText(rawInput)
-        : rawInput;
+    final subToken =
+        _subToken ??
+        SpliqoInviteLink.extractSubscriptionTokenFromText(rawInput);
+    final extracted = subToken == null
+        ? (rawInput.contains('://')
+              ? SpliqoInviteLink.extractCodeFromText(rawInput)
+              : rawInput)
+        : null;
     final normalizedCode = extracted != null
         ? SpliqoInviteLink.normalizeForSubmit(extracted)
         : null;
-    if (normalizedCode == null) {
+    if (subToken == null && normalizedCode == null) {
       setState(
         () => _errorMessage =
             'Scan a Spliqo QR code or paste a valid invite link.',
@@ -443,7 +523,8 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
       return;
     }
 
-    if (normalizedCode.length < SpliqoInviteLink.minTokenLength) {
+    if (subToken == null &&
+        normalizedCode!.length < SpliqoInviteLink.minTokenLength) {
       setState(
         () => _errorMessage = 'Invalid invite link. Scan the Spliqo QR code or paste the full invite link.',
       );
@@ -456,9 +537,27 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
     });
 
     try {
+      if (subToken != null) {
+        final joined = await ref
+            .read(subscriptionRepositoryProvider)
+            .joinTemplate(inviteToken: subToken, displayName: displayName);
+        ref.invalidate(subscriptionsHubProvider);
+        if (!mounted) {
+          return;
+        }
+        final nav = Navigator.of(context);
+        if (nav.canPop()) {
+          nav.pop<JoinRoomResult>((
+            sessionId: joined.templateId,
+            category: SessionCategory.subscription,
+          ));
+        }
+        return;
+      }
+
       final participant = await ref
           .read(sessionRepositoryProvider)
-          .joinSession(inviteToken: normalizedCode, displayName: displayName);
+          .joinSession(inviteToken: normalizedCode!, displayName: displayName);
 
       final sessionId = participant.sessionId;
       final category = participant.sessionCategory;
@@ -637,6 +736,67 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
         key: ValueKey('join_preview_card_${preview.sessionTitle}'),
         padding: const EdgeInsets.only(top: AppSpacing.md),
         child: _SessionPreviewCard(preview: preview, colors: colors),
+      );
+    } else if (_subPreview != null) {
+      final sub = _subPreview!;
+      final pal = subscriptionPaletteForKey(colors, sub.iconKey);
+      content = Padding(
+        key: ValueKey('join_sub_preview_${sub.templateId}'),
+        padding: const EdgeInsets.only(top: AppSpacing.md),
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: pal.softBg,
+            borderRadius: AppRadius.roundedLg,
+            border: Border.all(color: pal.border),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: pal.solidBg,
+                  borderRadius: AppRadius.roundedMd,
+                ),
+                child: Icon(
+                  subscriptionIconForKey(sub.iconKey),
+                  color: AppColors.white,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm + 4),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      sub.title,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      'Subscription · ${sub.hostDisplayName} · ${sub.cadence.label} · ${sub.memberCount} members',
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: colors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              if (sub.defaultAmountPaise != null)
+                Text(
+                  CurrencyFormatter.formatPaise(sub.defaultAmountPaise!),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w900,
+                    color: colors.textPrimary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+            ],
+          ),
+        ),
       );
     } else {
       content = const SizedBox.shrink(key: ValueKey('join_preview_empty'));

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
+import 'package:spliqo/core/utils/session_terminology.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
 
@@ -15,6 +16,7 @@ class ParticipantStatusRow extends StatelessWidget {
     this.settlement,
     this.hasClaims = false,
     this.isCurrentUser = false,
+    this.category = SessionCategory.food,
     this.onRemove,
     super.key,
   });
@@ -23,6 +25,7 @@ class ParticipantStatusRow extends StatelessWidget {
   final SettlementModel? settlement;
   final bool hasClaims;
   final bool isCurrentUser;
+  final SessionCategory category;
   final VoidCallback? onRemove;
 
   Widget _buildSelectionBadge(AppSemanticColors colors) {
@@ -249,7 +252,7 @@ class ParticipantStatusRow extends StatelessWidget {
                     child: Text(switch (settlement!.payPreference) {
                       PayPreference.payToHost => 'Preference: Pay to Host',
                       PayPreference.payRestaurant =>
-                        'Preference: Paid Restaurant',
+                        'Preference: ${SessionTerminology(category).paidDirectBadge}',
                       PayPreference.payLater => 'Preference: Pay Later',
                       PayPreference.undecided => '',
                     }, style: TextStyle(fontSize: 11, color: colors.textMuted)),

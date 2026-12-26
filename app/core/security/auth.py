@@ -5,6 +5,7 @@ against the project's JWKS endpoint. Derives caller user ID (`sub`) securely
 without trusting client-supplied identifiers.
 """
 
+import hmac
 from typing import Annotated
 
 import jwt
@@ -63,3 +64,23 @@ def get_current_user_id(
         raise UnauthorizedError("Authentication token has expired.") from err
     except jwt.PyJWTError as err:
         raise UnauthorizedError("Invalid authentication token.") from err
+
+
+def verify_cron_secret(
+    authorization: Annotated[str | None, Header()] = None,
+) -> None:
+    """Verify internal pg_cron bearer secret using constant-time comparison.
+
+    SECURITY: Fails closed (401) when CRON_SHARED_SECRET is unset or mismatched.
+    """
+    expected = (settings.cron_shared_secret or "").strip()
+    if not expected:
+        raise UnauthorizedError("Internal cron endpoint is not configured.")
+    if not authorization or not authorization.startswith("Bearer "):
+        raise UnauthorizedError("Missing or malformed Authorization header.")
+    provided = authorization.removeprefix("Bearer ").strip()
+    if not provided or not hmac.compare_digest(
+        provided.encode("utf-8"),
+        expected.encode("utf-8"),
+    ):
+        raise UnauthorizedError("Invalid cron credentials.")

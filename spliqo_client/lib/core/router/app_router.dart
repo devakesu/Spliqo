@@ -5,6 +5,7 @@ import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/router/session_navigation.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
+import 'package:spliqo/domain/models/subscription_models.dart';
 import 'package:spliqo/domain/models/travel_ride_models.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
@@ -19,6 +20,10 @@ import 'package:spliqo/presentation/screens/profile_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
 import 'package:spliqo/presentation/screens/signup_screen.dart';
 import 'package:spliqo/presentation/screens/splash_screen.dart';
+import 'package:spliqo/presentation/screens/subscription_detail_screen.dart';
+import 'package:spliqo/presentation/screens/subscription_form_screen.dart';
+import 'package:spliqo/presentation/screens/subscription_variable_cycle_screen.dart';
+import 'package:spliqo/presentation/screens/subscriptions_hub_screen.dart';
 import 'package:spliqo/presentation/screens/travel_participant_screen.dart';
 import 'package:spliqo/presentation/screens/travel_ride_participant_screen.dart';
 import 'package:spliqo/presentation/screens/travel_ride_screen.dart';
@@ -65,6 +70,27 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
           return AppRoutes.signup;
         }
         return AppRoutes.home;
+      }
+
+      // Handle Spliqo recurring subscription invite deep links (devakesu-spliqo://sub-join/<code>)
+      // SECURITY: Deep links only prefill the join sheet; joining requires auth + server check.
+      if (SpliqoInviteLink.isSubscriptionJoinDeepLink(state.uri)) {
+        final token = SpliqoInviteLink.extractSubscriptionTokenFromUri(
+          state.uri,
+        );
+        final target = token != null
+            ? '${AppRoutes.subscriptions}?subJoin=${Uri.encodeQueryComponent(token)}'
+            : '${AppRoutes.subscriptions}?subJoin=';
+        if (!authState.isAuthenticated) {
+          return '${AppRoutes.login}?next=${Uri.encodeComponent(target)}';
+        }
+        if (authState.needsPasswordReset) {
+          return AppRoutes.verifyOtp;
+        }
+        if (authState.needsProfileCompletion) {
+          return '${AppRoutes.signup}?next=${Uri.encodeComponent(target)}';
+        }
+        return target;
       }
 
       // Handle Spliqo invite deep links (devakesu-spliqo://join/<code>)
@@ -427,6 +453,51 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           final id = state.pathParameters['id'] ?? '';
           return SettlementScreen(sessionId: id);
+        },
+      ),
+
+      // Phase 3: Subscriptions Hub, Form, Detail & Variable Cycle Entry
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.subscriptions,
+        builder: (context, state) {
+          final hasSubJoin = state.uri.queryParameters.containsKey('subJoin');
+          return SubscriptionsHubScreen(
+            initialJoinToken: hasSubJoin
+                ? (state.uri.queryParameters['subJoin'] ?? '')
+                : null,
+          );
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.subscriptionNew,
+        builder: (context, state) => const SubscriptionFormScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.subscriptionVariableCycle,
+        builder: (context, state) {
+          final id = state.pathParameters['id'] ?? '';
+          return SubscriptionVariableCycleScreen(sessionId: id);
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.subscriptionEdit,
+        builder: (context, state) {
+          final detail = state.extra is TemplateDetailModel
+              ? state.extra! as TemplateDetailModel
+              : null;
+          return SubscriptionFormScreen(existingDetail: detail);
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.subscriptionDetail,
+        builder: (context, state) {
+          final id = state.pathParameters['id'] ?? '';
+          return SubscriptionDetailScreen(templateId: id);
         },
       ),
     ],

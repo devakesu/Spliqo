@@ -6,9 +6,10 @@ from typing import Any
 import asyncpg
 
 _SESSION_COLUMNS = (
-    "id, host_id, title, category, currency, subtotal_paise, tax_paise, "
-    "service_charge_paise, discount_paise, round_off_paise, total_paise, "
-    "bill_metadata, status, revision, expires_at, finalized_at, created_at, updated_at"
+    "id, host_id, title, category, template_id, cycle_key, currency, "
+    "subtotal_paise, tax_paise, service_charge_paise, discount_paise, "
+    "round_off_paise, total_paise, bill_metadata, status, revision, "
+    "expires_at, finalized_at, created_at, updated_at"
 )
 _ITEM_COLUMNS = "id, session_id, position, name, price_paise, item_kind"
 _PARTICIPANT_COLUMNS = (
@@ -583,7 +584,9 @@ async def upsert_ride_details_with_stops(
         lats = [stop.get("latitude_e6") for stop in stops]
         lons = [stop.get("longitude_e6") for stop in stops]
         dists = [
-            None if int(stop["stop_order"]) == 0 else stop.get("distance_from_prev_meters")
+            None
+            if int(stop["stop_order"]) == 0
+            else stop.get("distance_from_prev_meters")
             for stop in stops
         ]
         sources = [

@@ -16,6 +16,16 @@ abstract final class AppRoutes {
   static const String travelRide = '/travel/ride';
   static const String travelRideRoom = '/travel/ride/room/:id';
   static String travelRideSession(String id) => '/travel/ride/room/$id';
+  static const String subscriptions = '/subscriptions';
+  static const String subscriptionNew = '/subscriptions/new';
+  static const String subscriptionDetail = '/subscriptions/:id';
+  static String subscriptionDetailPath(String id) => '/subscriptions/$id';
+  static const String subscriptionEdit = '/subscriptions/:id/edit';
+  static String subscriptionEditPath(String id) => '/subscriptions/$id/edit';
+  static const String subscriptionVariableCycle =
+      '/subscriptions/cycles/:id/enter';
+  static String subscriptionVariableCyclePath(String id) =>
+      '/subscriptions/cycles/$id/enter';
   static const String join = '/join';
   static const String profile = '/profile';
 
