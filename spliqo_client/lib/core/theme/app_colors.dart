@@ -99,6 +99,7 @@ abstract final class AppColors {
   static const Color amberBadgeBgDark = Color(0xFF382912);
   static const Color tealSoftDark = Color(0xFF0F2B2C);
   static const Color errorRedSoftDark = Color(0xFF2D171C);
+  static const Color berrySoftDark = Color(0xFF2D1422);
 
   // Solid opaque disabled button fills & foregrounds
   static const Color disabledBgLight = Color(0xFFE2E8F0);

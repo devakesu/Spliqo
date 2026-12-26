@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
+import 'package:spliqo/domain/models/event_ticket_models.dart';
 import 'package:spliqo/domain/models/session.dart';
 
 /// Centralized UI terminology and iconography keyed by [SessionCategory].
@@ -31,6 +32,9 @@ class SessionTerminology {
   bool get isTransit => category == SessionCategory.travelTransit;
   bool get isRide => category == SessionCategory.travelRide;
   bool get isTravel => isTransit || isRide;
+  bool get isOtherPurchase => category == SessionCategory.otherPurchase;
+  bool get isOtherTicket => category == SessionCategory.otherTicket;
+  bool get isOther => isOtherPurchase || isOtherTicket;
 
   // ---------------------------------------------------------------------------
   // Icons
@@ -44,6 +48,10 @@ class SessionTerminology {
         return Icons.directions_transit_rounded;
       case SessionCategory.subscription:
         return Icons.autorenew_rounded;
+      case SessionCategory.otherPurchase:
+        return casualPurchaseIcon(billMetadata['icon_key']);
+      case SessionCategory.otherTicket:
+        return eventKindIcon(billMetadata['event_kind']);
       case SessionCategory.food:
         return Icons.receipt_long_rounded;
     }
@@ -57,6 +65,10 @@ class SessionTerminology {
         return Icons.confirmation_number_rounded;
       case SessionCategory.subscription:
         return Icons.event_repeat_rounded;
+      case SessionCategory.otherPurchase:
+        return Icons.shopping_bag_rounded;
+      case SessionCategory.otherTicket:
+        return Icons.confirmation_number_rounded;
       case SessionCategory.food:
         return Icons.restaurant_menu_rounded;
     }
@@ -70,6 +82,10 @@ class SessionTerminology {
         return Icons.confirmation_number_outlined;
       case SessionCategory.subscription:
         return Icons.event_repeat_rounded;
+      case SessionCategory.otherPurchase:
+        return Icons.shopping_bag_outlined;
+      case SessionCategory.otherTicket:
+        return Icons.confirmation_number_outlined;
       case SessionCategory.food:
         return Icons.restaurant_menu_rounded;
     }
@@ -83,6 +99,10 @@ class SessionTerminology {
         return Icons.directions_transit_rounded;
       case SessionCategory.subscription:
         return Icons.autorenew_rounded;
+      case SessionCategory.otherPurchase:
+        return Icons.storefront_rounded;
+      case SessionCategory.otherTicket:
+        return Icons.confirmation_number_rounded;
       case SessionCategory.food:
         return Icons.restaurant_rounded;
     }
@@ -100,6 +120,10 @@ class SessionTerminology {
         return 'trip';
       case SessionCategory.subscription:
         return 'subscription';
+      case SessionCategory.otherPurchase:
+        return 'purchase';
+      case SessionCategory.otherTicket:
+        return 'booking';
       case SessionCategory.food:
         return 'bill';
     }
@@ -113,6 +137,10 @@ class SessionTerminology {
         return 'Trip';
       case SessionCategory.subscription:
         return 'Subscription';
+      case SessionCategory.otherPurchase:
+        return 'Purchase';
+      case SessionCategory.otherTicket:
+        return 'Booking';
       case SessionCategory.food:
         return 'Bill';
     }
@@ -126,6 +154,10 @@ class SessionTerminology {
         return 'ticket';
       case SessionCategory.subscription:
         return 'cycle';
+      case SessionCategory.otherPurchase:
+        return 'item';
+      case SessionCategory.otherTicket:
+        return 'ticket';
       case SessionCategory.food:
         return 'item';
     }
@@ -139,6 +171,10 @@ class SessionTerminology {
         return 'tickets';
       case SessionCategory.subscription:
         return 'cycles';
+      case SessionCategory.otherPurchase:
+        return 'items';
+      case SessionCategory.otherTicket:
+        return 'tickets';
       case SessionCategory.food:
         return 'items';
     }
@@ -154,6 +190,10 @@ class SessionTerminology {
         return 'traveller';
       case SessionCategory.subscription:
         return 'member';
+      case SessionCategory.otherPurchase:
+        return 'member';
+      case SessionCategory.otherTicket:
+        return 'guest';
       case SessionCategory.food:
         return 'participant';
     }
@@ -167,6 +207,10 @@ class SessionTerminology {
         return 'Traveller';
       case SessionCategory.subscription:
         return 'Member';
+      case SessionCategory.otherPurchase:
+        return 'Member';
+      case SessionCategory.otherTicket:
+        return 'Guest';
       case SessionCategory.food:
         return 'Participant';
     }
@@ -180,6 +224,10 @@ class SessionTerminology {
         return 'travellers';
       case SessionCategory.subscription:
         return 'members';
+      case SessionCategory.otherPurchase:
+        return 'members';
+      case SessionCategory.otherTicket:
+        return 'guests';
       case SessionCategory.food:
         return 'people';
     }
@@ -193,6 +241,10 @@ class SessionTerminology {
         return 'Trip Travellers';
       case SessionCategory.subscription:
         return 'Cycle Members';
+      case SessionCategory.otherPurchase:
+        return 'Split Members';
+      case SessionCategory.otherTicket:
+        return 'Event Guests';
       case SessionCategory.food:
         return 'Table Participants';
     }
@@ -206,6 +258,10 @@ class SessionTerminology {
         return 'Traveller Allocation Preview';
       case SessionCategory.subscription:
         return 'Member Allocation Preview';
+      case SessionCategory.otherPurchase:
+        return 'Member Allocation Preview';
+      case SessionCategory.otherTicket:
+        return 'Guest Allocation Preview';
       case SessionCategory.food:
         return 'Participant Allocation Preview';
     }
@@ -219,6 +275,10 @@ class SessionTerminology {
         return 'Trip Summary';
       case SessionCategory.subscription:
         return 'Cycle Summary';
+      case SessionCategory.otherPurchase:
+        return 'Purchase Summary';
+      case SessionCategory.otherTicket:
+        return 'Booking Summary';
       case SessionCategory.food:
         return 'Bill Reconciliation';
     }
@@ -232,6 +292,10 @@ class SessionTerminology {
         return 'PG / Convenience Fee';
       case SessionCategory.subscription:
         return 'Extra Charges';
+      case SessionCategory.otherPurchase:
+        return 'Extra Charges';
+      case SessionCategory.otherTicket:
+        return 'Convenience Fee';
       case SessionCategory.food:
         return 'Service Charge';
     }
@@ -245,6 +309,10 @@ class SessionTerminology {
         return 'Tickets & Fees Subtotal';
       case SessionCategory.subscription:
         return 'Cycle Subtotal';
+      case SessionCategory.otherPurchase:
+        return 'Items Subtotal';
+      case SessionCategory.otherTicket:
+        return 'Tickets & Add-ons';
       case SessionCategory.food:
         return 'Items Subtotal';
     }
@@ -258,6 +326,10 @@ class SessionTerminology {
         return 'Total Trip';
       case SessionCategory.subscription:
         return 'Total Cycle';
+      case SessionCategory.otherPurchase:
+        return 'Total Purchase';
+      case SessionCategory.otherTicket:
+        return 'Total Booking';
       case SessionCategory.food:
         return 'Total Bill';
     }
@@ -270,6 +342,12 @@ class SessionTerminology {
     if (category.isSubscription) {
       return 'Cycle Finalised';
     }
+    if (isOtherTicket) {
+      return 'Booking Finalised';
+    }
+    if (isOtherPurchase) {
+      return 'Purchase Finalised';
+    }
     return 'Bill Finalised';
   }
 
@@ -281,6 +359,10 @@ class SessionTerminology {
         return 'Finalise Trip & Generate Shares';
       case SessionCategory.subscription:
         return 'Finalise Cycle & Generate Shares';
+      case SessionCategory.otherPurchase:
+        return 'Finalise Purchase & Generate Shares';
+      case SessionCategory.otherTicket:
+        return 'Finalise Booking & Generate Shares';
       case SessionCategory.food:
         return 'Finalise Bill & Generate Shares';
     }
@@ -294,6 +376,10 @@ class SessionTerminology {
         return 'Loading trip review…';
       case SessionCategory.subscription:
         return 'Loading cycle review…';
+      case SessionCategory.otherPurchase:
+        return 'Loading purchase review…';
+      case SessionCategory.otherTicket:
+        return 'Loading booking review…';
       case SessionCategory.food:
         return 'Loading bill review…';
     }
@@ -306,6 +392,9 @@ class SessionTerminology {
         return 'assigned';
       case SessionCategory.subscription:
         return 'allocated';
+      case SessionCategory.otherTicket:
+        return 'assigned';
+      case SessionCategory.otherPurchase:
       case SessionCategory.food:
         return 'claimed';
     }
@@ -319,6 +408,9 @@ class SessionTerminology {
         return 'assigned';
       case SessionCategory.subscription:
         return 'allocated';
+      case SessionCategory.otherTicket:
+        return 'assigned';
+      case SessionCategory.otherPurchase:
       case SessionCategory.food:
         return 'allocated';
     }
@@ -334,6 +426,9 @@ class SessionTerminology {
         return 'Unassigned Tickets';
       case SessionCategory.subscription:
         return 'Unresolved Cycles';
+      case SessionCategory.otherTicket:
+        return 'Unassigned Tickets';
+      case SessionCategory.otherPurchase:
       case SessionCategory.food:
         return 'Unresolved Items';
     }
@@ -347,6 +442,9 @@ class SessionTerminology {
         return 'Resolve Unassigned Tickets';
       case SessionCategory.subscription:
         return 'Resolve Unresolved Cycles';
+      case SessionCategory.otherTicket:
+        return 'Resolve Unassigned Tickets';
+      case SessionCategory.otherPurchase:
       case SessionCategory.food:
         return 'Resolve Unclaimed Items';
     }
@@ -360,6 +458,10 @@ class SessionTerminology {
         return 'Split Among All Travellers';
       case SessionCategory.subscription:
         return 'Split Among All Members';
+      case SessionCategory.otherPurchase:
+        return 'Split Among All Members';
+      case SessionCategory.otherTicket:
+        return 'Split Among All Guests';
       case SessionCategory.food:
         return 'Split Among All Participants';
     }
@@ -372,7 +474,18 @@ class SessionTerminology {
   // Direct Payee / Settlement Copy
   // ---------------------------------------------------------------------------
 
-  String get directPayeeLabel => isFood ? 'Restaurant' : 'Provider';
+  String get directPayeeLabel {
+    if (isFood) {
+      return 'Restaurant';
+    }
+    if (isOtherPurchase) {
+      return 'Merchant';
+    }
+    if (isOtherTicket) {
+      return 'Box Office';
+    }
+    return 'Provider';
+  }
 
   String get directPayeeDetailedLower {
     switch (category) {
@@ -382,6 +495,10 @@ class SessionTerminology {
         return 'transit provider';
       case SessionCategory.subscription:
         return 'provider';
+      case SessionCategory.otherPurchase:
+        return 'merchant';
+      case SessionCategory.otherTicket:
+        return 'box office / platform';
       case SessionCategory.food:
         return 'restaurant';
     }
@@ -421,6 +538,12 @@ class SessionTerminology {
     if (category.isSubscription) {
       return 'Subscription';
     }
+    if (isOtherPurchase) {
+      return 'Purchase';
+    }
+    if (isOtherTicket) {
+      return 'Tickets';
+    }
     return 'Food';
   }
 
@@ -432,6 +555,10 @@ class SessionTerminology {
         return 'Join the trip to pick your ticket and see your share live — no math needed.';
       case SessionCategory.subscription:
         return 'Track your recurring subscription cycle share on Spliqo.';
+      case SessionCategory.otherPurchase:
+        return 'Pick your items and see your exact share on Spliqo.';
+      case SessionCategory.otherTicket:
+        return 'Join the booking to pick your ticket & add-ons — no math needed.';
       case SessionCategory.food:
         return 'Pick what you had and see your share live — no math needed.';
     }
@@ -445,6 +572,10 @@ class SessionTerminology {
         return 'Friends can scan this QR code with Spliqo to join the trip, pick their ticket, or wait while you assign.';
       case SessionCategory.subscription:
         return 'Members can view their exact share for this cycle and mark payment sent.';
+      case SessionCategory.otherPurchase:
+        return 'Members can scan this QR code to join the purchase split and claim items.';
+      case SessionCategory.otherTicket:
+        return 'Guests can scan this QR code to join, pick their ticket tier, and add snacks.';
       case SessionCategory.food:
         return AppStrings.inviteSheetSubtitle;
     }
@@ -458,6 +589,10 @@ class SessionTerminology {
         return 'Back to Trip';
       case SessionCategory.subscription:
         return 'Back to Subscription';
+      case SessionCategory.otherPurchase:
+        return 'Back to Purchase';
+      case SessionCategory.otherTicket:
+        return 'Back to Booking';
       case SessionCategory.food:
         return AppStrings.inviteBackToSplitCTA;
     }

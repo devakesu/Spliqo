@@ -255,4 +255,88 @@ abstract final class SpliqoInviteLink {
     }
     return _validCodePattern.hasMatch(trimmed) ? trimmed : null;
   }
+
+  static const String eventJoinHost = 'event-join';
+  static final RegExp _embeddedEventLinkPattern = RegExp(
+    'devakesu-spliqo://event-join/[A-Za-z0-9_-]{4,128}',
+    caseSensitive: false,
+  );
+
+  /// Builds the canonical `devakesu-spliqo://event-join/<token>` deep link.
+  static String buildEventDeepLink(String token) {
+    final normalized = token.trim();
+    if (!_validCodePattern.hasMatch(normalized)) {
+      throw ArgumentError.value(token, 'token', 'Invalid event token.');
+    }
+    return Uri(
+      scheme: scheme,
+      host: eventJoinHost,
+      pathSegments: [normalized],
+    ).toString();
+  }
+
+  /// Builds the shareable WhatsApp/Messages invite text for a Multi-Expense Event.
+  static String buildEventShareMessage({
+    required String hostName,
+    required String title,
+    required String inviteUrl,
+  }) {
+    final cleanHost = hostName.trim().isEmpty ? 'Host' : hostName.trim();
+    final cleanTitle = title.trim().isEmpty ? 'Event' : title.trim();
+    return '$cleanHost invited you to join "$cleanTitle" on Spliqo!\n'
+        'Add shared expenses and settle up with minimum UPI transfers.\n\n'
+        'Join here: $inviteUrl';
+  }
+
+  /// Returns true when [uri] targets Spliqo's event join route.
+  static bool isEventJoinDeepLink(Uri uri) {
+    return uri.scheme.toLowerCase() == scheme &&
+        uri.host.toLowerCase() == eventJoinHost &&
+        uri.pathSegments.length <= 1;
+  }
+
+  /// Extracts a validated event invite token from a deep link URI.
+  static String? extractEventTokenFromUri(Uri uri) {
+    if (!isEventJoinDeepLink(uri)) {
+      return null;
+    }
+    final candidate = uri.pathSegments.length == 1
+        ? uri.pathSegments.first
+        : (uri.queryParameters['token'] ?? uri.queryParameters['code']);
+    if (candidate == null) {
+      return null;
+    }
+    final trimmed = candidate.trim();
+    return _validCodePattern.hasMatch(trimmed) ? trimmed : null;
+  }
+
+  /// Extracts a validated event invite token from QR data, link, or raw input.
+  static String? extractEventToken(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    final uri = Uri.tryParse(trimmed);
+    if (uri != null && uri.hasScheme) {
+      return extractEventTokenFromUri(uri);
+    }
+    return _validCodePattern.hasMatch(trimmed) ? trimmed : null;
+  }
+
+  /// Extracts a validated event invite token from a pasted share message or URL.
+  static String? extractEventTokenFromText(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    final direct = extractEventToken(trimmed);
+    if (direct != null && trimmed.contains('://')) {
+      return direct;
+    }
+    final match = _embeddedEventLinkPattern.firstMatch(trimmed);
+    if (match != null) {
+      return extractEventToken(match.group(0)!);
+    }
+    return null;
+  }
 }

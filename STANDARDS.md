@@ -93,7 +93,7 @@ Statuses: `draft`, `active`, `reviewing`, `finalized`, `cancelled`. Transitions 
 | `reviewing`                    | `finalized` | Host finalises; zero unclaimed items; all participants completed | Backend                                               |
 | `finalized`                    | `reviewing` | Host reopens, **only if** no settlement row has left `unpaid`    | Backend                                               |
 | `draft`, `active`, `reviewing` | `cancelled` | Host cancels, or `expires_at` passes                             | Backend / scheduled job                               |
-| `draft`                        | `finalized` | **`subscription` only**: Variable cycle total entered & confirmed | Backend                                               |
+| `draft`                        | `finalized` | **`subscription` or `other_purchase` only**: Variable cycle total entered & confirmed, or Quick Split finalized | Backend                                               |
 
 - `subscription` Fixed Recurring cycles may be spawned directly in `finalized` by the Backend cron or host run-now action (with `template_id` and `cycle_key` uniqueness preventing duplicate billing).
 - `finalized` and `cancelled` sessions are immutable except for settlement progress on `finalized`.
@@ -488,7 +488,7 @@ GRANT EXECUTE ON FUNCTION public.fn_name(uuid) TO authenticated;  -- only if cli
 
 ### 8.7 Transactions, locking and concurrency
 
-- **Global lock order: `sessions` → `session_participants` → `item_claims`.** Every code path that locks more than one of these MUST acquire in this order. This applies to `complete_my_selection`, `trg_guard_item_claim`, finalisation, lock, reopen and cancel. Violating the order creates deadlocks.
+- **Global lock order: `events` → `sessions` → `session_participants` → `item_claims`.** Every code path that locks more than one of these MUST acquire in this order (and `event_members` / `event_settlements` only after locking `events`). This applies to event settlement, session finalisation inside an event, `complete_my_selection`, `trg_guard_item_claim`, lock, reopen and cancel. Violating the order creates deadlocks.
 - Finalisation runs in one transaction: `SELECT ... FOR UPDATE` on the session, verify `status = 'reviewing'`, verify all participants complete, verify zero unclaimed items, load items and claims in one set-based read, run `calculate_split`, write all `participant_settlements` rows, set `status = 'finalized'`, write the audit row. Any failure rolls back everything.
 - Finalisation is **idempotent**: a repeat call on a finalised session returns the stored result and changes nothing.
 - Uniqueness races are resolved by `UNIQUE` constraints, never check-then-insert. A claim toggled twice rapidly relies on `UNIQUE (item_id, participant_id)`.
@@ -822,7 +822,7 @@ Smoke test on every supported platform for sign-in, join via link, claiming, Don
 2. Do not build, scaffold or design features listed below under this document. Do not add speculative abstractions "for later".
 3. A stub may still be a risk today (exposed routes, permissive grants, placeholder secrets). Report and fix real risks.
 4. When built code depends on an unbuilt feature's future shape, choose the simplest secure behaviour now and record the assumption.
-5. **Out of scope until explicitly adopted:** payment gateway or in-app payments (including UPI AutoPay e-mandates / P2M debits), multi-currency, non-recurring group-wide running balances, post-finalisation adjustments, chat, itemised tip handling, push notification content, web client. _(Adopted in Phase 3: Fixed & Variable recurring Subscriptions via the template → spawned `sessions` pattern with combined overdue settlement bundles.)_
+5. **Out of scope until explicitly adopted:** payment gateway or in-app payments (including UPI AutoPay e-mandates / P2M debits), multi-currency, non-recurring group-wide running balances, post-finalisation adjustments, chat, itemised tip handling, push notification content, web client. _(Adopted in Phase 3: Fixed & Variable recurring Subscriptions via the template → spawned `sessions` pattern with combined overdue settlement bundles. Adopted in Phase 4: Others category — Casual Purchases (`other_purchase` Quick Split & Itemized Cart with `session_payers` split checkout), Event & Movie Tickets (`other_ticket` seat tiers, F&B add-ons, convenience fees), and finite-lifetime Multi-Expense Event containers (`events` → `event_settlements`) with deterministic integer-paise debt simplification.)_
 6. _(When built)_ Notifications: pointer-only content (11.7), per-user opt-out, rate limits. Post-finalisation corrections: an append-only adjustment record, never an edit of `final_amount_paise`.
 
 ---

@@ -14,19 +14,27 @@ from app.core.security.auth import get_current_user_id
 from app.integrations.gemini import ReceiptUploadPart
 from app.schemas.sessions import (
     CreateDraftSessionRequest,
+    CreateQuickSplitRequest,
+    CreateQuickSplitResponse,
     ExistingTicketFingerprint,
     FinalizeSessionRequest,
     FinalizeSessionResponse,
+    ParseEventTicketResponse,
     ParseReceiptResponse,
     ParseTravelTicketsResponse,
     PatchDraftSessionRequest,
     ResolveUnclaimedRequest,
+    SessionPayerResponse,
     SessionResponse,
+    SessionTransferConfirmRequest,
+    SessionTransferPaymentIntentResponse,
+    SessionTransferResponse,
     UpdateDraftSessionRequest,
+    UpdateSessionPayersRequest,
     UpdateTicketAssignmentsRequest,
     UpdateTicketAssignmentsResponse,
 )
-from app.services import sessions_service
+from app.services import sessions_others_service, sessions_service
 
 router = APIRouter(prefix="/sessions", tags=["Sessions"])
 
@@ -43,6 +51,8 @@ async def parse_receipt_session(
     file: Annotated[UploadFile | None, File()] = None,
     files: Annotated[list[UploadFile] | None, File()] = None,
     host_display_name: Annotated[str, Form()] = "Host",
+    category: Annotated[str, Form()] = "food",
+    event_id: Annotated[str | None, Form()] = None,
 ) -> ParseReceiptResponse:
     """Upload and parse receipt image(s) or PDF using Gemini Vision and save a draft."""
     _ = request
@@ -70,6 +80,8 @@ async def parse_receipt_session(
         user_id=user_id,
         documents=documents,
         host_display_name=host_display_name,
+        category=category,
+        event_id=event_id,
     )
 
 
@@ -299,4 +311,155 @@ async def delete_session(
     return await sessions_service.delete_session(
         user_id=user_id,
         session_id=str(session_id),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Phase 4: Casual Purchases (Quick Split), Event Tickets OCR & Split Payers
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/parse-event-ticket",
+    response_model=ParseEventTicketResponse,
+    status_code=status.HTTP_200_OK,
+)
+@limiter.limit(settings.rate_limit_parse)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
+async def parse_event_ticket(
+    request: Request,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+    file: Annotated[UploadFile | None, File()] = None,
+    files: Annotated[list[UploadFile] | None, File()] = None,
+    existing_fingerprints: Annotated[str | None, Form()] = None,
+) -> ParseEventTicketResponse:
+    """Upload and parse movie, concert, sports, or fest booking receipts."""
+    _ = request
+    uploads: list[UploadFile] = []
+    if files:
+        uploads.extend(files)
+    elif file is not None:
+        uploads.append(file)
+    if not uploads:
+        raise SpliqoBaseError(
+            code="missing_file",
+            message="At least one booking image or PDF is required.",
+            status_code=400,
+        )
+
+    documents: list[ReceiptUploadPart] = []
+    for upload in uploads:
+        data = await upload.read()
+        content_type = (
+            (upload.content_type or "image/jpeg").split(";")[0].strip().lower()
+        )
+        documents.append(ReceiptUploadPart(data=data, content_type=content_type))
+
+    parsed_fps = _parse_existing_fingerprints_form(existing_fingerprints)
+    return await sessions_others_service.parse_event_tickets(
+        user_id=user_id,
+        documents=documents,
+        existing_fingerprints=parsed_fps,
+    )
+
+
+@router.post(
+    "/quick-split",
+    response_model=CreateQuickSplitResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_quick_split(
+    data: CreateQuickSplitRequest,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> CreateQuickSplitResponse:
+    """Atomically create and finalize a Casual Purchase Quick Split."""
+    return await sessions_others_service.create_and_finalize_quick_split(
+        user_id=user_id,
+        data=data,
+        idempotency_key=idempotency_key,
+    )
+
+
+@router.get("/{session_id}/payers", response_model=list[SessionPayerResponse])
+async def list_session_payers(
+    session_id: uuid.UUID,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+) -> list[SessionPayerResponse]:
+    return await sessions_others_service.list_session_payers(
+        user_id=user_id,
+        session_id=str(session_id),
+    )
+
+
+@router.put("/{session_id}/payers", response_model=list[SessionPayerResponse])
+async def upsert_session_payers(
+    session_id: uuid.UUID,
+    data: UpdateSessionPayersRequest,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+) -> list[SessionPayerResponse]:
+    return await sessions_others_service.upsert_session_payers(
+        user_id=user_id,
+        session_id=str(session_id),
+        data=data,
+    )
+
+
+@router.get("/{session_id}/transfers", response_model=list[SessionTransferResponse])
+async def list_session_transfers(
+    session_id: uuid.UUID,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+) -> list[SessionTransferResponse]:
+    return await sessions_others_service.list_session_transfers(
+        user_id=user_id,
+        session_id=str(session_id),
+    )
+
+
+@router.get(
+    "/{session_id}/transfers/{transfer_id}/payment-intent",
+    response_model=SessionTransferPaymentIntentResponse,
+)
+async def get_session_transfer_payment_intent(
+    session_id: uuid.UUID,
+    transfer_id: uuid.UUID,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+) -> SessionTransferPaymentIntentResponse:
+    return await sessions_others_service.get_session_transfer_payment_intent(
+        user_id=user_id,
+        session_id=str(session_id),
+        transfer_id=str(transfer_id),
+    )
+
+
+@router.post(
+    "/{session_id}/transfers/{transfer_id}/mark-paid",
+    response_model=SessionTransferResponse,
+)
+async def mark_session_transfer_paid(
+    session_id: uuid.UUID,
+    transfer_id: uuid.UUID,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+) -> SessionTransferResponse:
+    return await sessions_others_service.mark_session_transfer_paid(
+        user_id=user_id,
+        session_id=str(session_id),
+        transfer_id=str(transfer_id),
+    )
+
+
+@router.post(
+    "/{session_id}/transfers/{transfer_id}/confirm",
+    response_model=SessionTransferResponse,
+)
+async def confirm_session_transfer(
+    session_id: uuid.UUID,
+    transfer_id: uuid.UUID,
+    data: SessionTransferConfirmRequest,
+    user_id: Annotated[str, Depends(get_current_user_id)],
+) -> SessionTransferResponse:
+    return await sessions_others_service.confirm_session_transfer(
+        user_id=user_id,
+        session_id=str(session_id),
+        transfer_id=str(transfer_id),
+        action=data.action,
     )

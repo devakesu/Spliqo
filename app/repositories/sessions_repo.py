@@ -6,7 +6,7 @@ from typing import Any
 import asyncpg
 
 _SESSION_COLUMNS = (
-    "id, host_id, title, category, template_id, cycle_key, currency, "
+    "id, host_id, title, category, template_id, cycle_key, event_id, currency, "
     "subtotal_paise, tax_paise, service_charge_paise, discount_paise, "
     "round_off_paise, total_paise, bill_metadata, status, revision, "
     "expires_at, finalized_at, created_at, updated_at"
@@ -40,21 +40,23 @@ async def create_session_with_items(
     items: list[dict[str, Any]],
     bill_metadata: dict[str, str] | None = None,
     category: str = "food",
+    event_id: str | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Create a draft session, its bill items, and the host participant row atomically."""
     # 1. Insert session
     session_row = await conn.fetchrow(
         f"""
         INSERT INTO public.sessions (
-          host_id, title, category, subtotal_paise, tax_paise, service_charge_paise,
+          host_id, title, category, event_id, subtotal_paise, tax_paise, service_charge_paise,
           discount_paise, round_off_paise, total_paise, bill_metadata, status, expires_at
         ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, 'draft', now() + interval '30 days'
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, 'draft', now() + interval '30 days'
         ) RETURNING {_SESSION_COLUMNS};
         """,  # noqa: S608
         host_id,
         title,
         category,
+        event_id,
         subtotal_paise,
         tax_paise,
         service_charge_paise,
@@ -659,3 +661,202 @@ async def delete_session(
         session_id,
     )
     return deleted_id is not None
+
+
+async def set_session_event_id(
+    conn: asyncpg.Connection,
+    session_id: str,
+    event_id: str | None,
+) -> dict[str, Any] | None:
+    """Attach or detach a session from a multi-expense event container."""
+    row = await conn.fetchrow(
+        f"""
+        UPDATE public.sessions
+        SET event_id = $2,
+            revision = revision + 1
+        WHERE id = $1
+        RETURNING {_SESSION_COLUMNS};
+        """,  # noqa: S608
+        session_id,
+        event_id,
+    )
+    return dict(row) if row else None
+
+
+async def list_session_payers(
+    conn: asyncpg.Connection,
+    session_id: str,
+) -> list[dict[str, Any]]:
+    rows = await conn.fetch(
+        """
+        SELECT id, session_id, participant_id, paid_paise
+        FROM public.session_payers
+        WHERE session_id = $1
+        ORDER BY created_at ASC;
+        """,
+        session_id,
+    )
+    return [dict(r) for r in rows]
+
+
+async def replace_session_payers(
+    conn: asyncpg.Connection,
+    session_id: str,
+    payers: list[tuple[str, int]],
+) -> list[dict[str, Any]]:
+    await conn.execute(
+        "DELETE FROM public.session_payers WHERE session_id = $1;",
+        session_id,
+    )
+    if not payers:
+        return []
+    rows = await conn.fetch(
+        """
+        INSERT INTO public.session_payers (session_id, participant_id, paid_paise)
+        SELECT $1, x.participant_id, x.paid_paise
+        FROM unnest($2::uuid[], $3::bigint[]) AS x(participant_id, paid_paise)
+        RETURNING id, session_id, participant_id, paid_paise;
+        """,
+        session_id,
+        [p[0] for p in payers],
+        [int(p[1]) for p in payers],
+    )
+    return [dict(r) for r in rows]
+
+
+_SESSION_TRANSFER_COLUMNS = (
+    "id, session_id, from_participant_id, to_participant_id, from_user_id, "
+    "to_user_id, from_name, to_name, amount_paise, pay_status, "
+    "marked_pending_at, confirmed_at, created_at, updated_at"
+)
+
+
+async def list_session_transfers(
+    conn: asyncpg.Connection,
+    session_id: str,
+) -> list[dict[str, Any]]:
+    rows = await conn.fetch(
+        f"""
+        SELECT {_SESSION_TRANSFER_COLUMNS}
+        FROM public.session_transfers
+        WHERE session_id = $1
+        ORDER BY amount_paise DESC, from_name ASC, to_name ASC;
+        """,  # noqa: S608
+        session_id,
+    )
+    return [dict(r) for r in rows]
+
+
+async def replace_session_transfers(
+    conn: asyncpg.Connection,
+    session_id: str,
+    transfers: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    await conn.execute(
+        "DELETE FROM public.session_transfers WHERE session_id = $1;",
+        session_id,
+    )
+    if not transfers:
+        return []
+    rows = await conn.fetch(
+        f"""
+        INSERT INTO public.session_transfers (
+          session_id, from_participant_id, to_participant_id, from_user_id,
+          to_user_id, from_name, to_name, amount_paise, pay_status
+        )
+        SELECT $1, x.from_participant_id, x.to_participant_id, x.from_user_id,
+               x.to_user_id, x.from_name, x.to_name, x.amount_paise, 'unpaid'::public.pay_status
+        FROM unnest(
+          $2::uuid[], $3::uuid[], $4::uuid[], $5::uuid[],
+          $6::text[], $7::text[], $8::bigint[]
+        ) AS x(
+          from_participant_id, to_participant_id, from_user_id, to_user_id,
+          from_name, to_name, amount_paise
+        )
+        RETURNING {_SESSION_TRANSFER_COLUMNS};
+        """,  # noqa: S608
+        session_id,
+        [t["from_participant_id"] for t in transfers],
+        [t["to_participant_id"] for t in transfers],
+        [t["from_user_id"] for t in transfers],
+        [t["to_user_id"] for t in transfers],
+        [t["from_name"] for t in transfers],
+        [t["to_name"] for t in transfers],
+        [int(t["amount_paise"]) for t in transfers],
+    )
+    return [dict(r) for r in rows]
+
+
+async def get_session_transfer(
+    conn: asyncpg.Connection,
+    session_id: str,
+    transfer_id: str,
+    *,
+    for_update: bool = False,
+) -> dict[str, Any] | None:
+    suffix = " FOR UPDATE" if for_update else ""
+    row = await conn.fetchrow(
+        f"""
+        SELECT {_SESSION_TRANSFER_COLUMNS}
+        FROM public.session_transfers
+        WHERE session_id = $1 AND id = $2{suffix};
+        """,  # noqa: S608
+        session_id,
+        transfer_id,
+    )
+    return dict(row) if row else None
+
+
+async def update_session_transfer_status(
+    conn: asyncpg.Connection,
+    transfer_id: str,
+    *,
+    expected_status: str,
+    new_status: str,
+) -> dict[str, Any] | None:
+    row = await conn.fetchrow(
+        f"""
+        UPDATE public.session_transfers
+        SET pay_status = $3::public.pay_status,
+            marked_pending_at = CASE
+              WHEN $3 = 'pending' THEN now()
+              WHEN $3 = 'unpaid' THEN NULL
+              ELSE marked_pending_at
+            END,
+            confirmed_at = CASE
+              WHEN $3 = 'paid' THEN now()
+              ELSE NULL
+            END
+        WHERE id = $1 AND pay_status = $2::public.pay_status
+        RETURNING {_SESSION_TRANSFER_COLUMNS};
+        """,  # noqa: S608
+        transfer_id,
+        expected_status,
+        new_status,
+    )
+    return dict(row) if row else None
+
+
+async def count_non_unpaid_session_transfers(
+    conn: asyncpg.Connection,
+    session_id: str,
+) -> int:
+    val = await conn.fetchval(
+        """
+        SELECT count(*)::int
+        FROM public.session_transfers
+        WHERE session_id = $1 AND pay_status <> 'unpaid';
+        """,
+        session_id,
+    )
+    return int(val or 0)
+
+
+async def delete_session_transfers(
+    conn: asyncpg.Connection,
+    session_id: str,
+) -> None:
+    await conn.execute(
+        "DELETE FROM public.session_transfers WHERE session_id = $1;",
+        session_id,
+    )

@@ -358,8 +358,15 @@ class DraftRiderSegment {
 /// Route extra arguments for navigating to `/travel/ride`.
 @immutable
 class TravelRideRouteArgs {
-  const new({this.initialSession, this.initialVehicleType});
+  const new({
+    this.initialSession,
+    this.initialVehicleType,
+    this.eventId,
+    this.eventTitle,
+  });
 
   final SessionModel? initialSession;
   final RideVehicleType? initialVehicleType;
+  final String? eventId;
+  final String? eventTitle;
 }

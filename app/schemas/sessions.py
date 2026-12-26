@@ -23,6 +23,8 @@ SessionCategory = Literal[
     "travel_transit",
     "travel_ride",
     "subscription",
+    "other_purchase",
+    "other_ticket",
 ]
 BillItemKind = Literal[
     "standard",
@@ -30,6 +32,9 @@ BillItemKind = Literal[
     "shared_fee",
     "leg",
     "subscription_cycle",
+    "casual_share",
+    "event_ticket",
+    "addon",
 ]
 RideVehicleType = Literal["auto", "taxi", "self_drive"]
 RideDistanceMode = Literal["auto_route", "manual", "equal_legs"]
@@ -205,6 +210,7 @@ class CreateDraftSessionRequest(BaseModel):
     bill_metadata: dict[str, str] = Field(default_factory=dict[str, str])
     items: list[CreateDraftItemSchema] = Field(..., min_length=1, max_length=200)
     ride_details: RideDetailsRequest | None = None
+    event_id: uuid.UUID | None = None
 
     @field_validator("title", "host_display_name")
     @classmethod
@@ -241,6 +247,7 @@ class UpdateDraftSessionRequest(BaseModel):
     bill_metadata: dict[str, str] | None = None
     items: list[CreateDraftItemSchema] = Field(..., min_length=1, max_length=200)
     ride_details: RideDetailsRequest | None = None
+    event_id: uuid.UUID | None = None
 
     @field_validator("title")
     @classmethod
@@ -337,6 +344,7 @@ class SessionResponse(BaseModel):
     category: str = "food"
     template_id: str | None = None
     cycle_key: str | None = None
+    event_id: str | None = None
     currency: str
     subtotal_paise: int
     tax_paise: int
@@ -355,7 +363,7 @@ class SessionResponse(BaseModel):
     def stringify_uuid(cls, v: Any) -> str:
         return str(v)
 
-    @field_validator("template_id", mode="before")
+    @field_validator("event_id", "template_id", mode="before")
     @classmethod
     def stringify_opt_uuid(cls, v: Any) -> str | None:
         return None if v is None else str(v)
@@ -372,16 +380,22 @@ class ResolveUnclaimedRequest(BaseModel):
 
 
 class FinalizeSessionRequest(BaseModel):
-    """Strict payload requiring the host's single chosen payout method at finalisation."""
+    """Strict payload requiring paired payout details when finalizing standalone single-payer sessions."""
 
     model_config = ConfigDict(extra="forbid")
 
-    payout_method_type: Literal["upi_id", "upi_phone"]
-    payout_method_value: str = Field(..., min_length=5, max_length=100)
+    payout_method_type: Literal["upi_id", "upi_phone"] | None = None
+    payout_method_value: str | None = Field(default=None, min_length=5, max_length=100)
 
     @model_validator(mode="after")
     def validate_payout_method(self) -> "FinalizeSessionRequest":
-        """Canonicalize and validate payout_method_value according to payout_method_type."""
+        """Ensure payout fields are paired; canonicalize when present."""
+        if (self.payout_method_type is None) != (self.payout_method_value is None):
+            raise ValueError(
+                "payout_method_type and payout_method_value must be provided together.",
+            )
+        if self.payout_method_type is None or self.payout_method_value is None:
+            return self
         if self.payout_method_type == "upi_id":
             self.payout_method_value = normalize_upi_id(self.payout_method_value)
         else:
@@ -526,3 +540,209 @@ class UpdateTicketAssignmentsResponse(BaseModel):
     session_id: str
     assigned_item_count: int
     total_claim_count: int
+
+
+# ---------------------------------------------------------------------------
+# Phase 4: Casual Purchases, Split Payment at Checkout & Event Ticket OCR
+# ---------------------------------------------------------------------------
+
+
+class SessionPayerInput(BaseModel):
+    """One participant's upfront payment at checkout (integer paise)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    participant_id: uuid.UUID
+    paid_paise: StrictInt = Field(..., ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+
+
+class UpdateSessionPayersRequest(BaseModel):
+    """Replace the upfront checkout payers list for a session."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    payers: list[SessionPayerInput] = Field(..., max_length=30)
+
+
+class SessionPayerResponse(BaseModel):
+    """Persisted upfront payment row."""
+
+    id: str
+    session_id: str
+    participant_id: str
+    paid_paise: StrictInt
+
+    @field_validator("id", "session_id", "participant_id", mode="before")
+    @classmethod
+    def stringify_uuid(cls, v: Any) -> str:
+        return str(v)
+
+
+class SessionTransferResponse(BaseModel):
+    """Simplified transfer generated for standalone multi-payer sessions."""
+
+    id: str
+    session_id: str
+    from_participant_id: str
+    to_participant_id: str
+    from_user_id: str | None = None
+    to_user_id: str | None = None
+    from_name: str
+    to_name: str
+    amount_paise: StrictInt = Field(..., ge=1, le=MAX_RECEIPT_TOTAL_PAISE)
+    pay_status: Literal["unpaid", "pending", "paid"]
+    marked_pending_at: str | None = None
+    confirmed_at: str | None = None
+
+    @field_validator(
+        "id", "session_id", "from_participant_id", "to_participant_id", mode="before",
+    )
+    @classmethod
+    def stringify_id(cls, v: Any) -> str:
+        return str(v)
+
+    @field_validator("from_user_id", "to_user_id", mode="before")
+    @classmethod
+    def stringify_opt_id(cls, v: Any) -> str | None:
+        return None if v is None else str(v)
+
+
+class SessionTransferConfirmRequest(BaseModel):
+    """Payee (or host for placeholder payee) confirmation action."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["confirm_paid", "reject_unpaid"]
+
+
+class SessionTransferPaymentIntentResponse(BaseModel):
+    """Decrypted UPI payout hand-off for a standalone multi-payer transfer."""
+
+    transfer_id: str
+    session_id: str
+    payee_name: str
+    payout_method_type: Literal["upi_id", "upi_phone"]
+    payout_method_value: str
+    amount_paise: StrictInt = Field(..., ge=1, le=MAX_RECEIPT_TOTAL_PAISE)
+    formatted_amount: str
+    reference_code: str
+
+
+CasualSplitMode = Literal["equal", "ratio", "percentage", "exact_paise"]
+
+
+class QuickSplitMemberInput(BaseModel):
+    """One participant included in a Casual Purchase Quick Split."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(..., min_length=1, max_length=64)
+    display_name: str = Field(..., min_length=1, max_length=40)
+    phone_number: str | None = Field(default=None, min_length=10, max_length=20)
+    user_id: uuid.UUID | None = None
+    is_host: bool = False
+    share_value: StrictInt = Field(default=0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    paid_paise: StrictInt = Field(default=0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+
+    @field_validator("display_name")
+    @classmethod
+    def clean_display_name(cls, v: str) -> str:
+        return normalize_clean_text(v)
+
+
+class CreateQuickSplitRequest(BaseModel):
+    """Atomic payload to create and finalize a Casual Purchase Quick Split."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(..., min_length=1, max_length=80)
+    total_paise: StrictInt = Field(..., ge=1, le=MAX_RECEIPT_TOTAL_PAISE)
+    split_mode: CasualSplitMode = "equal"
+    exclude_payer: bool = False
+    split_payment_at_checkout: bool = False
+    event_id: uuid.UUID | None = None
+    host_display_name: str = Field("Host", min_length=1, max_length=40)
+    members: list[QuickSplitMemberInput] = Field(..., min_length=2, max_length=30)
+    payout_method_type: Literal["upi_id", "upi_phone"] | None = None
+    payout_method_value: str | None = Field(default=None, min_length=5, max_length=100)
+    icon_key: str = Field(default="shopping", max_length=32)
+
+    @field_validator("title", "host_display_name")
+    @classmethod
+    def clean_text_fields(cls, v: str) -> str:
+        return normalize_clean_text(v)
+
+    @model_validator(mode="after")
+    def validate_quick_split(self) -> "CreateQuickSplitRequest":
+        if (self.payout_method_type is None) != (self.payout_method_value is None):
+            raise ValueError(
+                "payout_method_type and payout_method_value must be provided together.",
+            )
+        if self.payout_method_type is not None and self.payout_method_value is not None:
+            if self.payout_method_type == "upi_id":
+                self.payout_method_value = normalize_upi_id(self.payout_method_value)
+            else:
+                self.payout_method_value = normalize_upi_mobile(
+                    self.payout_method_value,
+                )
+        keys = [m.key for m in self.members]
+        if len(keys) != len(set(keys)):
+            raise ValueError("Duplicate member keys are not allowed.")
+        return self
+
+
+class CreateQuickSplitResponse(BaseModel):
+    """Response returned when a Quick Split session is created and finalized."""
+
+    session: SessionResponse
+    final_amounts: dict[str, int]
+    transfers: list[SessionTransferResponse] = Field(
+        default_factory=list[SessionTransferResponse],
+    )
+
+
+class ParsedEventTicketLineResponse(BaseModel):
+    """Expanded single seat-tier ticket line returned from event ticket OCR."""
+
+    tier_name: str
+    seat_label: str | None = None
+    price_paise: int
+    quantity: int = 1
+
+
+class ParsedEventAddonLineResponse(BaseModel):
+    """Expanded single F&B add-on line returned from event ticket OCR."""
+
+    name: str
+    price_paise: int
+    quantity: int = 1
+
+
+class ParseEventTicketResponse(BaseModel):
+    """Response payload returned when movie/concert/event ticket OCR completes."""
+
+    event_title: str
+    venue: str | None = None
+    platform: str | None = None
+    event_kind: str = "movie"
+    event_date: str | None = None
+    show_time: str | None = None
+    booking_ref: str | None = None
+    tickets: list[ParsedEventTicketLineResponse] = Field(
+        default_factory=list[ParsedEventTicketLineResponse],
+    )
+    addons: list[ParsedEventAddonLineResponse] = Field(
+        default_factory=list[ParsedEventAddonLineResponse],
+    )
+    convenience_fees_paise: int = 0
+    tax_paise: int = 0
+    discount_paise: int = 0
+    total_paise: int = 0
+    image_fingerprints: list[TicketFingerprintResponse] = Field(
+        default_factory=list[TicketFingerprintResponse],
+    )
+    duplicate_warnings: list[TravelDuplicateWarningResponse] = Field(
+        default_factory=list[TravelDuplicateWarningResponse],
+    )
+    needs_review: bool = True
+    model_id: str | None = None

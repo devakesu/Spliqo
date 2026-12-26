@@ -1051,6 +1051,9 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
               ? hostDisplayName
               : 'Host',
           'bill_metadata': current.billMetadata,
+          'category': widget.args.category,
+          if (widget.args.eventId != null && widget.args.eventId!.isNotEmpty)
+            'event_id': widget.args.eventId,
           'items': current.expandedItems,
         };
         final created = await repo.createDraftSession(

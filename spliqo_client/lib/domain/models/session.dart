@@ -7,7 +7,9 @@ enum SessionCategory {
   food,
   travelTransit,
   travelRide,
-  subscription;
+  subscription,
+  otherPurchase,
+  otherTicket;
 
   static SessionCategory fromString(String value) {
     switch (value.toLowerCase()) {
@@ -17,6 +19,10 @@ enum SessionCategory {
         return SessionCategory.travelRide;
       case 'subscription':
         return SessionCategory.subscription;
+      case 'other_purchase':
+        return SessionCategory.otherPurchase;
+      case 'other_ticket':
+        return SessionCategory.otherTicket;
       default:
         return SessionCategory.food;
     }
@@ -30,6 +36,10 @@ enum SessionCategory {
         return 'travel_ride';
       case SessionCategory.subscription:
         return 'subscription';
+      case SessionCategory.otherPurchase:
+        return 'other_purchase';
+      case SessionCategory.otherTicket:
+        return 'other_ticket';
       case SessionCategory.food:
         return 'food';
     }
@@ -38,6 +48,11 @@ enum SessionCategory {
   bool get isTransit => this == SessionCategory.travelTransit;
   bool get isRide => this == SessionCategory.travelRide;
   bool get isSubscription => this == SessionCategory.subscription;
+  bool get isOtherPurchase => this == SessionCategory.otherPurchase;
+  bool get isOtherTicket => this == SessionCategory.otherTicket;
+  bool get isOther =>
+      this == SessionCategory.otherPurchase ||
+      this == SessionCategory.otherTicket;
   bool get isTravel =>
       this == SessionCategory.travelTransit ||
       this == SessionCategory.travelRide;
@@ -48,7 +63,10 @@ enum BillItemKind {
   ticket,
   sharedFee,
   leg,
-  subscriptionCycle;
+  subscriptionCycle,
+  casualShare,
+  eventTicket,
+  addon;
 
   static BillItemKind fromString(String value) {
     switch (value.toLowerCase()) {
@@ -60,6 +78,12 @@ enum BillItemKind {
         return BillItemKind.leg;
       case 'subscription_cycle':
         return BillItemKind.subscriptionCycle;
+      case 'casual_share':
+        return BillItemKind.casualShare;
+      case 'event_ticket':
+        return BillItemKind.eventTicket;
+      case 'addon':
+        return BillItemKind.addon;
       default:
         return BillItemKind.standard;
     }
@@ -75,6 +99,12 @@ enum BillItemKind {
         return 'leg';
       case BillItemKind.subscriptionCycle:
         return 'subscription_cycle';
+      case BillItemKind.casualShare:
+        return 'casual_share';
+      case BillItemKind.eventTicket:
+        return 'event_ticket';
+      case BillItemKind.addon:
+        return 'addon';
       case BillItemKind.standard:
         return 'standard';
     }
@@ -183,6 +213,7 @@ class SessionModel {
     this.category = SessionCategory.food,
     this.templateId,
     this.cycleKey,
+    this.eventId,
     this.billMetadata = const <String, String>{},
     this.items = const <BillItemModel>[],
     this.rideDetails,
@@ -233,6 +264,7 @@ class SessionModel {
       ),
       templateId: json['template_id'] as String?,
       cycleKey: json['cycle_key'] as String?,
+      eventId: json['event_id'] as String?,
       billMetadata: parsedMeta,
       items: itemsList,
       rideDetails: parsedRide,
@@ -260,6 +292,7 @@ class SessionModel {
   final SessionCategory category;
   final String? templateId;
   final String? cycleKey;
+  final String? eventId;
   final Map<String, String> billMetadata;
   final List<BillItemModel> items;
   final RideDetailsModel? rideDetails;
@@ -282,6 +315,7 @@ class SessionModel {
     SessionCategory? category,
     String? templateId,
     String? cycleKey,
+    String? eventId,
     Map<String, String>? billMetadata,
     List<BillItemModel>? items,
     RideDetailsModel? rideDetails,
@@ -304,6 +338,7 @@ class SessionModel {
       category: category ?? this.category,
       templateId: templateId ?? this.templateId,
       cycleKey: cycleKey ?? this.cycleKey,
+      eventId: eventId ?? this.eventId,
       billMetadata: billMetadata ?? this.billMetadata,
       items: items ?? this.items,
       rideDetails: rideDetails ?? this.rideDetails,
@@ -327,6 +362,7 @@ class SessionModel {
       'status': status.name,
       'revision': revision,
       'category': category.toApiString(),
+      if (eventId != null) 'event_id': eventId,
       'bill_metadata': billMetadata,
       'items': items.map((i) => i.toJson()).toList(),
       if (rideDetails != null) 'ride_details': rideDetails!.toJson(),

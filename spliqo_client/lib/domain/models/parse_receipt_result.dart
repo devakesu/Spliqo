@@ -120,8 +120,19 @@ class FoodDraftLineItem {
 /// Route arguments passed when opening the Food Bill form screen.
 @immutable
 class FoodBillRouteArgs {
-  const new({required this.mode, this.initialSession});
+  const new({
+    required this.mode,
+    this.initialSession,
+    this.initialParsedResult,
+    this.category = 'food',
+    this.eventId,
+    this.eventTitle,
+  });
 
   final FoodBillEntryMode mode;
   final SessionModel? initialSession;
+  final ParseReceiptResult? initialParsedResult;
+  final String category;
+  final String? eventId;
+  final String? eventTitle;
 }

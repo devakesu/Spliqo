@@ -23,7 +23,22 @@ abstract final class AppStrings {
   static const String categorySubscriptionsSubtitle =
       'Netflix, Rent, Internet, Utilities etc';
   static const String categoryOthers = 'Others';
-  static const String categoryOthersSubtitle = 'Events, Tickets, Fuel etc';
+  static const String categoryOthersSubtitle =
+      'Events, Tickets, Purchases, etc';
+
+  // Others Category Dialog
+  static const String othersDialogTitle = 'Others';
+  static const String othersDialogSubtitle = 'Events, Tickets, Purchases, etc';
+  static const String othersDialogCloseTooltip = 'Close';
+  static const String othersSubEventsTitle = 'Events & Group Trips';
+  static const String othersSubEventsSubtitle =
+      'Group multiple bills & settle with minimum UPI transfers';
+  static const String othersSubTicketsTitle = 'Event & Movie Tickets';
+  static const String othersSubTicketsSubtitle =
+      'BookMyShow, concerts, seat tiers & separate F&B snacks';
+  static const String othersSubPurchasesTitle = 'Casual Purchases';
+  static const String othersSubPurchasesSubtitle =
+      'Groceries, gifts, Blinkit, split checkouts & quick IOUs';
   static const String noActiveSessions = 'No active splits right now.';
   static const String noActiveSessionsSubtitle =
       'Start a new split for food, trips, bills, or anything shared — or join one by scanning a Spliqo QR code or opening an invite link.';

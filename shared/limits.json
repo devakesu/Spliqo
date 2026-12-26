@@ -27,5 +27,12 @@
   "max_recurring_members": 30,
   "max_subscription_weight": 100000,
   "max_combined_overdue_cycles": 24,
-  "max_recurring_templates_per_host": 50
+  "max_recurring_templates_per_host": 50,
+  "max_events_per_user": 50,
+  "max_event_members": 30,
+  "max_sessions_per_event": 50,
+  "max_event_total_paise": 500000000,
+  "max_casual_weight": 100000,
+  "percentage_basis_points_total": 10000,
+  "max_event_title_length": 80
 }

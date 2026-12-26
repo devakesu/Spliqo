@@ -17,9 +17,11 @@ import 'package:spliqo/core/utils/session_terminology.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/domain/models/subscription_models.dart';
+import 'package:spliqo/presentation/screens/event_detail_screen.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/subscription_ui_kit.dart';
 import 'package:spliqo/state/auth_provider.dart';
+import 'package:spliqo/state/event_providers.dart';
 import 'package:spliqo/state/session_providers.dart';
 import 'package:spliqo/state/subscription_providers.dart';
 
@@ -378,6 +380,17 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
     // Allow pasting a full share message or devakesu-spliqo://sub-join/<token>
     // or devakesu-spliqo://join/<token> link.
     if (text.contains('://')) {
+      final eventToken = SpliqoInviteLink.extractEventTokenFromText(text);
+      if (eventToken != null) {
+        final canonical = SpliqoInviteLink.buildEventDeepLink(eventToken);
+        if (canonical != text) {
+          _codeController.value = TextEditingValue(
+            text: canonical,
+            selection: TextSelection.collapsed(offset: canonical.length),
+          );
+          return;
+        }
+      }
       final subToken = SpliqoInviteLink.extractSubscriptionTokenFromText(text);
       if (subToken != null) {
         final canonical = SpliqoInviteLink.buildSubscriptionDeepLink(subToken);
@@ -416,12 +429,15 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
       return;
     }
 
-    final subToken = SpliqoInviteLink.extractSubscriptionTokenFromText(
-      rawValue,
-    );
-    final code = subToken != null
-        ? SpliqoInviteLink.buildSubscriptionDeepLink(subToken)
-        : SpliqoInviteLink.extractCodeFromQr(rawValue);
+    final eventTokenQr = SpliqoInviteLink.extractEventTokenFromText(rawValue);
+    final subToken = eventTokenQr == null
+        ? SpliqoInviteLink.extractSubscriptionTokenFromText(rawValue)
+        : null;
+    final code = eventTokenQr != null
+        ? SpliqoInviteLink.buildEventDeepLink(eventTokenQr)
+        : (subToken != null
+              ? SpliqoInviteLink.buildSubscriptionDeepLink(subToken)
+              : SpliqoInviteLink.extractCodeFromQr(rawValue));
     if (code == null) {
       _triggerInvalidQrHint();
       return;
@@ -495,10 +511,12 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
     }
 
     final rawInput = _codeController.text;
-    final subToken =
-        _subToken ??
-        SpliqoInviteLink.extractSubscriptionTokenFromText(rawInput);
-    final extracted = subToken == null
+    final eventToken = SpliqoInviteLink.extractEventTokenFromText(rawInput);
+    final subToken = eventToken == null
+        ? (_subToken ??
+              SpliqoInviteLink.extractSubscriptionTokenFromText(rawInput))
+        : null;
+    final extracted = (subToken == null && eventToken == null)
         ? (rawInput.contains('://')
               ? SpliqoInviteLink.extractCodeFromText(rawInput)
               : rawInput)
@@ -506,7 +524,7 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
     final normalizedCode = extracted != null
         ? SpliqoInviteLink.normalizeForSubmit(extracted)
         : null;
-    if (subToken == null && normalizedCode == null) {
+    if (eventToken == null && subToken == null && normalizedCode == null) {
       setState(
         () => _errorMessage =
             'Scan a Spliqo QR code or paste a valid invite link.',
@@ -523,7 +541,8 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
       return;
     }
 
-    if (subToken == null &&
+    if (eventToken == null &&
+        subToken == null &&
         normalizedCode!.length < SpliqoInviteLink.minTokenLength) {
       setState(
         () => _errorMessage = 'Invalid invite link. Scan the Spliqo QR code or paste the full invite link.',
@@ -537,6 +556,25 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
     });
 
     try {
+      if (eventToken != null) {
+        final joined = await ref
+            .read(eventRepositoryProvider)
+            .joinEvent(token: eventToken, displayName: displayName);
+        ref.invalidate(eventsHubProvider);
+        if (!mounted) {
+          return;
+        }
+        final nav = Navigator.of(context);
+        if (nav.canPop()) {
+          nav.pop<JoinRoomResult>(null);
+        }
+        await nav.push(
+          MaterialPageRoute<void>(
+            builder: (_) => EventDetailScreen(eventId: joined.eventId),
+          ),
+        );
+        return;
+      }
       if (subToken != null) {
         final joined = await ref
             .read(subscriptionRepositoryProvider)

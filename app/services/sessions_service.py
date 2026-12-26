@@ -15,6 +15,7 @@ from app.core.errors import (
 )
 from app.core.security.fle import compute_blind_index, get_envelope_encryptor
 from app.domain.allocation import calculate_split
+from app.domain.debt_simplifier import simplify_debts
 from app.integrations.gemini import ReceiptUploadPart, parse_receipt_documents
 from app.integrations.gemini_travel import (
     TicketFingerprint,
@@ -23,6 +24,7 @@ from app.integrations.gemini_travel import (
 from app.repositories import (
     audit_repo,
     claims_repo,
+    events_repo,
     idempotency_repo,
     invites_repo,
     sessions_repo,
@@ -139,6 +141,11 @@ def _build_session_response(
             if session_row.get("cycle_key") is not None
             else None
         ),
+        event_id=(
+            str(session_row["event_id"])
+            if session_row.get("event_id") is not None
+            else None
+        ),
         currency=session_row["currency"],
         subtotal_paise=session_row["subtotal_paise"],
         tax_paise=session_row["tax_paise"],
@@ -233,13 +240,21 @@ async def parse_and_create_draft(
     user_id: str,
     documents: list[ReceiptUploadPart],
     host_display_name: str = "Host",
+    category: str = "food",
+    event_id: str | None = None,
 ) -> ParseReceiptResponse:
     """Parse receipt image(s) or PDF via Gemini Vision and persist a draft session."""
+    import uuid as _uuid
+
+    resolved_category = "other_purchase" if category == "other_purchase" else "food"
+    parsed_event_id = _uuid.UUID(event_id) if event_id else None
     result = await parse_receipt_documents(documents)
     parsed_data = result.parsed
 
     draft_request = CreateDraftSessionRequest(
         title=result.session_title or parsed_data.merchant_name,
+        category=resolved_category,
+        event_id=parsed_event_id,
         subtotal_paise=parsed_data.subtotal_paise,
         tax_paise=parsed_data.tax_paise,
         service_charge_paise=parsed_data.service_charge_paise,
@@ -304,6 +319,55 @@ async def parse_and_create_draft(
     )
 
 
+async def _ensure_open_event_for_session_mutation(
+    conn: Any,
+    session_id: str,
+    *,
+    error_message: str,
+) -> str | None:
+    """Lock parent event (if linked) BEFORE session to preserve global lock order."""
+    peek = await sessions_repo.get_session_by_id(conn, session_id)
+    if not peek:
+        raise NotFoundError("Session not found.")
+    event_id = str(peek["event_id"]) if peek.get("event_id") else None
+    if event_id is not None:
+        event_row = await events_repo.lock_event_for_share(conn, event_id)
+        if event_row and event_row["status"] != "open":
+            raise ConflictError(error_message)
+    return event_id
+
+
+async def _validate_draft_event_link(
+    conn: Any,
+    *,
+    user_id: str,
+    category: str,
+    event_id_str: str | None,
+) -> None:
+    if event_id_str is None:
+        return
+    if category == "subscription":
+        raise SpliqoBaseError(
+            code="invalid_category_operation",
+            message="Subscriptions cannot be linked to an event.",
+            status_code=422,
+        )
+    event_row = await events_repo.lock_event_for_share(conn, event_id_str)
+    if not event_row:
+        raise NotFoundError("Event not found.")
+    is_member = str(event_row["created_by"]) == user_id or (
+        await events_repo.get_active_member_by_user(conn, event_id_str, user_id)
+        is not None
+    )
+    if not is_member:
+        raise NotFoundError("Event not found.")
+    if event_row["status"] != "open":
+        raise ConflictError("Cannot add expenses to an event that is no longer open.")
+    existing_sessions = await events_repo.list_sessions_for_events(conn, [event_id_str])
+    if len(existing_sessions) >= 50:
+        raise ConflictError("This event has reached the maximum of 50 expenses.")
+
+
 async def create_draft(
     user_id: str,
     data: CreateDraftSessionRequest,
@@ -360,6 +424,14 @@ async def create_draft(
                 idempotency_repo.ensure_idempotency_hash_match(replay, req_hash)
                 return SessionResponse.model_validate(replay["response_body"])
 
+        event_id_str = str(data.event_id) if data.event_id is not None else None
+        await _validate_draft_event_link(
+            conn,
+            user_id=user_id,
+            category=data.category,
+            event_id_str=event_id_str,
+        )
+
         session_row, items = await sessions_repo.create_session_with_items(
             conn=conn,
             host_id=user_id,
@@ -374,6 +446,7 @@ async def create_draft(
             items=[item.model_dump() for item in data.items],
             bill_metadata=data.bill_metadata,
             category=data.category,
+            event_id=event_id_str,
         )
 
         saved_ride: dict[str, Any] | None = None
@@ -443,7 +516,7 @@ async def update_draft(
         category = str(session_row.get("category") or "food")
         allowed_statuses = (
             ("draft", "active")
-            if category in ("travel_transit", "travel_ride")
+            if category in ("travel_transit", "travel_ride", "other_ticket")
             else ("draft",)
         )
         if session_row["status"] not in allowed_statuses:
@@ -603,7 +676,7 @@ async def patch_draft(
         category = str(session_row.get("category") or "food")
         allowed_statuses = (
             ("draft", "active")
-            if category in ("travel_transit", "travel_ride")
+            if category in ("travel_transit", "travel_ride", "other_ticket")
             else ("draft",)
         )
         if session_row["status"] not in allowed_statuses:
@@ -818,6 +891,11 @@ async def lock_session(user_id: str, session_id: str) -> SessionResponse:
 async def reopen_session(user_id: str, session_id: str) -> SessionResponse:
     """Host action to reopen the room before finalisation or when settlements have not started (STANDARDS.md Section 3.3)."""
     async with get_db_connection() as conn, conn.transaction():
+        await _ensure_open_event_for_session_mutation(
+            conn,
+            session_id,
+            error_message="Cannot reopen an expense while its event is settling or settled.",
+        )
         session_row = await sessions_repo.lock_session_for_update(conn, session_id)
         if not session_row:
             raise NotFoundError("Session not found.")
@@ -854,6 +932,17 @@ async def reopen_session(user_id: str, session_id: str) -> SessionResponse:
                 raise ConflictError(
                     "Cannot reopen session with settlements in progress.",
                 )
+            active_transfers_count = (
+                await sessions_repo.count_non_unpaid_session_transfers(
+                    conn,
+                    session_id,
+                )
+            )
+            if active_transfers_count > 0:
+                raise ConflictError(
+                    "Cannot reopen session with transfers in progress.",
+                )
+            await sessions_repo.delete_session_transfers(conn, session_id)
             await settlements_repo.delete_session_settlements(conn, session_id)
             await settlements_repo.delete_session_payout_method(conn, session_id)
             updated_session = await sessions_repo.update_session_status(
@@ -1025,7 +1114,10 @@ async def resolve_unclaimed_items(
 
         await claims_repo.bulk_insert_host_claims(conn, session_id, new_claims)
 
-        if str(session_row.get("category") or "food") == "travel_transit":
+        if str(session_row.get("category") or "food") in (
+            "travel_transit",
+            "other_ticket",
+        ):
             await _sync_shared_fee_claims(conn, session_id, items, participants)
 
         await audit_repo.record_audit_event(
@@ -1079,21 +1171,24 @@ async def _sync_shared_fee_claims(
     items: list[dict[str, Any]],
     participants: list[dict[str, Any]],
 ) -> None:
-    """Assign shared_fee items equally across all active ticket holders (or all members)."""
+    """Assign shared_fee items equally across ticket holders (never F&B addon-only guests)."""
     fee_item_ids = [
         str(i["id"]) for i in items if str(i.get("item_kind")) == "shared_fee"
     ]
     if not fee_item_ids:
         return
     claims = await claims_repo.get_claims_by_session(conn, session_id)
-    non_fee_ids = {
-        str(i["id"]) for i in items if str(i.get("item_kind")) != "shared_fee"
-    }
+    has_event_tickets = any(str(i.get("item_kind")) == "event_ticket" for i in items)
+    eligible_ids = (
+        {str(i["id"]) for i in items if str(i.get("item_kind")) == "event_ticket"}
+        if has_event_tickets
+        else {str(i["id"]) for i in items if str(i.get("item_kind")) != "shared_fee"}
+    )
     holders = sorted(
         {
             pid
             for item_id, pids in claims.items()
-            if item_id in non_fee_ids
+            if item_id in eligible_ids
             for pid in pids
         },
     )
@@ -1116,10 +1211,15 @@ async def update_ticket_assignments(
         if str(session_row["host_id"]) != user_id:
             raise ForbiddenError("Only the host can update ticket assignments.")
         category = str(session_row.get("category") or "food")
-        if category not in ("travel_transit", "travel_ride"):
+        if category not in (
+            "travel_transit",
+            "travel_ride",
+            "other_ticket",
+            "other_purchase",
+        ):
             raise SpliqoBaseError(
                 code="invalid_category_operation",
-                message="Direct host assignments are only available for travel sessions.",
+                message="Direct host assignments are only available for travel and others sessions.",
                 status_code=422,
             )
         if session_row["status"] not in ("draft", "active", "reviewing"):
@@ -1154,7 +1254,7 @@ async def update_ticket_assignments(
                 [str(pid) for pid in data.locked_participant_ids],
             )
 
-        if data.sync_shared_fees and category == "travel_transit":
+        if data.sync_shared_fees and category in ("travel_transit", "other_ticket"):
             await _sync_shared_fee_claims(conn, session_id, items, participants)
 
         all_claims = await claims_repo.get_claims_by_session(conn, session_id)
@@ -1188,8 +1288,15 @@ async def _persist_session_payout_method(
     data: FinalizeSessionRequest,
 ) -> str:
     """Encrypt & persist the single payout method for the session and save to profile if new."""
+    if data.payout_method_type is None or data.payout_method_value is None:
+        raise SpliqoBaseError(
+            code="payout_method_required",
+            message="Please select a payout UPI method before finalizing.",
+            status_code=422,
+        )
     encryptor = get_envelope_encryptor()
     value = data.payout_method_value
+    method_type = data.payout_method_type
     value_bidx = compute_blind_index(
         plaintext=value,
         key=settings.fle_blind_index_key,
@@ -1202,13 +1309,13 @@ async def _persist_session_payout_method(
     await settlements_repo.upsert_session_payout_method(
         conn=conn,
         session_id=session_id,
-        method_type=data.payout_method_type,
+        method_type=method_type,
         value_encrypted=session_encrypted,
         value_bidx=value_bidx,
     )
 
     profile_aad = user_id.encode("utf-8")
-    if data.payout_method_type == "upi_phone":
+    if method_type == "upi_phone":
         existing_user = await users_repo.get_user_profile(conn, user_id)
         if not existing_user or existing_user.get("phone_number_bidx") != value_bidx:
             profile_encrypted = await encryptor.encrypt(
@@ -1250,7 +1357,10 @@ async def _compute_and_store_final_settlements(
         )
 
     session_items = await sessions_repo.get_session_items(conn, session_id)
-    if str(session_row.get("category") or "food") == "travel_transit":
+    if str(session_row.get("category") or "food") in (
+        "travel_transit",
+        "other_ticket",
+    ):
         await _sync_shared_fee_claims(conn, session_id, session_items, participants)
 
     items_dict = {str(item["id"]): int(item["price_paise"]) for item in session_items}
@@ -1280,6 +1390,147 @@ async def _compute_and_store_final_settlements(
     return final_amounts
 
 
+async def _maybe_create_multi_payer_transfers(
+    conn: Any,
+    *,
+    session_id: str,
+    session_row: dict[str, Any],
+    final_amounts: dict[str, int],
+) -> None:
+    """Validate optional session_payers and emit simplified transfers for standalone sessions."""
+    payers = await sessions_repo.list_session_payers(conn, session_id)
+    positive_payers = [p for p in payers if int(p["paid_paise"]) > 0]
+    if not positive_payers:
+        return
+    paid_sum = sum(int(p["paid_paise"]) for p in positive_payers)
+    if paid_sum != int(session_row["total_paise"]):
+        raise ReconciliationError(
+            "Checkout payer amounts must equal the session total before finalizing.",
+        )
+    if session_row.get("event_id") is not None:
+        return
+    participants = await sessions_repo.list_participants(conn, session_id)
+    host_p = next(p for p in participants if p["role"] == "host")
+    if len(positive_payers) == 1 and str(positive_payers[0]["participant_id"]) == str(
+        host_p["id"],
+    ):
+        return
+    by_pid = {str(p["id"]): p for p in participants}
+    paid_map = {str(p["id"]): 0 for p in participants}
+    for pr in positive_payers:
+        pid = str(pr["participant_id"])
+        paid_map[pid] = paid_map.get(pid, 0) + int(pr["paid_paise"])
+    net_map = {pid: paid_map[pid] - int(final_amounts.get(pid, 0)) for pid in by_pid}
+    transfers = simplify_debts(net_map)
+    rows = [
+        {
+            "from_participant_id": t.from_id,
+            "to_participant_id": t.to_id,
+            "from_user_id": (
+                str(by_pid[t.from_id]["user_id"])
+                if by_pid[t.from_id].get("user_id") is not None
+                else None
+            ),
+            "to_user_id": (
+                str(by_pid[t.to_id]["user_id"])
+                if by_pid[t.to_id].get("user_id") is not None
+                else None
+            ),
+            "from_name": str(by_pid[t.from_id]["display_name"]),
+            "to_name": str(by_pid[t.to_id]["display_name"]),
+            "amount_paise": t.amount_paise,
+        }
+        for t in transfers
+    ]
+    await sessions_repo.replace_session_transfers(conn, session_id, rows)
+
+
+async def _finalize_session_tx(
+    conn: Any,
+    user_id: str,
+    session_id: str,
+    data: FinalizeSessionRequest,
+) -> FinalizeSessionResponse:
+    # Global lock order: events -> sessions (STANDARDS.md §8.7)
+    peek_event_id = await _ensure_open_event_for_session_mutation(
+        conn,
+        session_id,
+        error_message="Cannot finalize an expense while its event is no longer open.",
+    )
+    session_row = await sessions_repo.lock_session_for_update(conn, session_id)
+    if not session_row:
+        raise NotFoundError("Session not found.")
+    if str(session_row["host_id"]) != user_id:
+        raise ForbiddenError("Only the host can finalize the session.")
+    if session_row["status"] == "finalized":
+        existing = await _get_existing_final_amounts(conn, session_id)
+        return FinalizeSessionResponse(
+            session_id=session_id,
+            status="finalized",
+            final_amounts=existing,
+        )
+    if session_row["status"] != "reviewing":
+        raise ConflictError(
+            f"Session must be in 'reviewing' state to finalize (current: '{session_row['status']}').",
+        )
+
+    is_event_linked = session_row.get("event_id") is not None
+    if not is_event_linked and (
+        data.payout_method_type is None or data.payout_method_value is None
+    ):
+        raise SpliqoBaseError(
+            code="payout_method_required",
+            message="Please select a payout UPI method before finalizing.",
+            status_code=422,
+        )
+
+    final_amounts = await _compute_and_store_final_settlements(
+        conn,
+        session_id,
+        session_row,
+    )
+    if is_event_linked and peek_event_id is not None:
+        from app.services.events_service import ensure_session_participants_in_event
+
+        event_parts = await sessions_repo.list_participants(conn, session_id)
+        await ensure_session_participants_in_event(conn, peek_event_id, event_parts)
+    await _maybe_create_multi_payer_transfers(
+        conn,
+        session_id=session_id,
+        session_row=session_row,
+        final_amounts=final_amounts,
+    )
+    masked_payout = (
+        None
+        if is_event_linked
+        else await _persist_session_payout_method(
+            conn=conn,
+            session_id=session_id,
+            user_id=user_id,
+            data=data,
+        )
+    )
+    await sessions_repo.update_session_status(conn, session_id, "finalized")
+    await audit_repo.record_audit_event(
+        conn=conn,
+        actor_id=user_id,
+        action="session_finalized",
+        resource_type="session",
+        resource_id=session_id,
+        after_state={
+            "final_amounts": final_amounts,
+            "payout_method_type": data.payout_method_type,
+            "masked_payout_value": masked_payout,
+            "event_id": peek_event_id,
+        },
+    )
+    return FinalizeSessionResponse(
+        session_id=session_id,
+        status="finalized",
+        final_amounts=final_amounts,
+    )
+
+
 async def finalize_session(
     user_id: str,
     session_id: str,
@@ -1304,52 +1555,7 @@ async def finalize_session(
                 idempotency_repo.ensure_idempotency_hash_match(replay, req_hash)
                 return FinalizeSessionResponse.model_validate(replay["response_body"])
 
-        session_row = await sessions_repo.lock_session_for_update(conn, session_id)
-        if not session_row:
-            raise NotFoundError("Session not found.")
-        if str(session_row["host_id"]) != user_id:
-            raise ForbiddenError("Only the host can finalize the session.")
-        if session_row["status"] == "finalized":
-            existing = await _get_existing_final_amounts(conn, session_id)
-            return FinalizeSessionResponse(
-                session_id=session_id,
-                status="finalized",
-                final_amounts=existing,
-            )
-        if session_row["status"] != "reviewing":
-            raise ConflictError(
-                f"Session must be in 'reviewing' state to finalize (current: '{session_row['status']}').",
-            )
-
-        final_amounts = await _compute_and_store_final_settlements(
-            conn,
-            session_id,
-            session_row,
-        )
-        masked_payout = await _persist_session_payout_method(
-            conn=conn,
-            session_id=session_id,
-            user_id=user_id,
-            data=data,
-        )
-        await sessions_repo.update_session_status(conn, session_id, "finalized")
-        await audit_repo.record_audit_event(
-            conn=conn,
-            actor_id=user_id,
-            action="session_finalized",
-            resource_type="session",
-            resource_id=session_id,
-            after_state={
-                "final_amounts": final_amounts,
-                "payout_method_type": data.payout_method_type,
-                "masked_payout_value": masked_payout,
-            },
-        )
-        response = FinalizeSessionResponse(
-            session_id=session_id,
-            status="finalized",
-            final_amounts=final_amounts,
-        )
+        response = await _finalize_session_tx(conn, user_id, session_id, data)
         if key is not None:
             await idempotency_repo.save_idempotency_record(
                 conn,

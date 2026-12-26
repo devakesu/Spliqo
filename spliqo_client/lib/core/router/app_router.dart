@@ -4,12 +4,18 @@ import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/router/session_navigation.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
+import 'package:spliqo/domain/models/event_ticket_models.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/subscription_models.dart';
 import 'package:spliqo/domain/models/travel_ride_models.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 import 'package:spliqo/presentation/screens/activity_screen.dart';
+import 'package:spliqo/presentation/screens/casual_purchase_screen.dart';
+import 'package:spliqo/presentation/screens/event_detail_screen.dart';
+import 'package:spliqo/presentation/screens/event_ticket_participant_screen.dart';
+import 'package:spliqo/presentation/screens/event_ticket_screen.dart';
+import 'package:spliqo/presentation/screens/events_hub_screen.dart';
 import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
 import 'package:spliqo/presentation/screens/home_screen.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
@@ -81,6 +87,25 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
         final target = token != null
             ? '${AppRoutes.subscriptions}?subJoin=${Uri.encodeQueryComponent(token)}'
             : '${AppRoutes.subscriptions}?subJoin=';
+        if (!authState.isAuthenticated) {
+          return '${AppRoutes.login}?next=${Uri.encodeComponent(target)}';
+        }
+        if (authState.needsPasswordReset) {
+          return AppRoutes.verifyOtp;
+        }
+        if (authState.needsProfileCompletion) {
+          return '${AppRoutes.signup}?next=${Uri.encodeComponent(target)}';
+        }
+        return target;
+      }
+
+      // Handle Spliqo multi-expense event invite deep links (devakesu-spliqo://event-join/<token>)
+      // SECURITY: Deep links only prefill the join sheet; joining requires auth + server check.
+      if (SpliqoInviteLink.isEventJoinDeepLink(state.uri)) {
+        final token = SpliqoInviteLink.extractEventTokenFromUri(state.uri);
+        final target = token != null
+            ? '${AppRoutes.events}?eventJoin=${Uri.encodeQueryComponent(token)}'
+            : '${AppRoutes.events}?eventJoin=';
         if (!authState.isAuthenticated) {
           return '${AppRoutes.login}?next=${Uri.encodeComponent(target)}';
         }
@@ -498,6 +523,56 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           final id = state.pathParameters['id'] ?? '';
           return SubscriptionDetailScreen(templateId: id);
+        },
+      ),
+
+      // Phase 4: Others (Events, Event/Movie Tickets, Casual Purchases)
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.events,
+        builder: (context, state) {
+          final hasJoin = state.uri.queryParameters.containsKey('eventJoin');
+          return EventsHubScreen(
+            initialJoinToken: hasJoin
+                ? (state.uri.queryParameters['eventJoin'] ?? '')
+                : null,
+          );
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.eventDetail,
+        builder: (context, state) {
+          final id = state.pathParameters['id'] ?? '';
+          return EventDetailScreen(eventId: id);
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.otherPurchase,
+        builder: (context, state) {
+          final args = state.extra is CasualPurchaseRouteArgs
+              ? state.extra! as CasualPurchaseRouteArgs
+              : const CasualPurchaseRouteArgs();
+          return CasualPurchaseScreen(args: args);
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.otherTickets,
+        builder: (context, state) {
+          final args = state.extra is EventTicketRouteArgs
+              ? state.extra! as EventTicketRouteArgs
+              : const EventTicketRouteArgs();
+          return EventTicketScreen(args: args);
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.otherTicketsRoom,
+        builder: (context, state) {
+          final id = state.pathParameters['id'] ?? '';
+          return EventTicketParticipantScreen(sessionId: id);
         },
       ),
     ],

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/theme/app_theme.dart';
 import 'package:spliqo/presentation/screens/home_screen.dart';
+import 'package:spliqo/presentation/widgets/others_category_dialog.dart';
 import 'package:spliqo/presentation/widgets/split_category_grid.dart';
 import 'package:spliqo/state/session_providers.dart';
 
@@ -58,6 +59,23 @@ void main() {
         await tester.tap(find.byTooltip(AppStrings.travelDialogCloseTooltip));
         await tester.pumpAndSettle();
         expect(find.byType(HomeScreen), findsOneWidget);
+
+        // Tapping Others opens the OthersCategoryDialog with Events, Tickets, Casual Purchases.
+        await tester.tap(find.text(AppStrings.categoryOthers));
+        await tester.pumpAndSettle();
+        expect(find.byType(OthersCategoryDialog), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(OthersCategoryDialog),
+            matching: find.text(AppStrings.othersDialogTitle),
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(AppStrings.othersSubEventsTitle), findsOneWidget);
+        expect(find.text(AppStrings.othersSubTicketsTitle), findsOneWidget);
+        expect(find.text(AppStrings.othersSubPurchasesTitle), findsOneWidget);
+        await tester.tap(find.byTooltip(AppStrings.othersDialogCloseTooltip));
+        await tester.pumpAndSettle();
 
         // Tapping Food opens the FoodBillEntryDialog.
         await tester.tap(find.text(AppStrings.categoryFood));

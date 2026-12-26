@@ -19,7 +19,7 @@ class SessionRepository {
   final SupabaseClient _supabaseClient;
 
   static const String _sessionColumns =
-      'id, host_id, title, category, template_id, cycle_key, currency, subtotal_paise, tax_paise, '
+      'id, host_id, title, category, template_id, cycle_key, event_id, currency, subtotal_paise, tax_paise, '
       'service_charge_paise, discount_paise, round_off_paise, '
       'total_paise, status, revision, bill_metadata, created_at, updated_at';
 

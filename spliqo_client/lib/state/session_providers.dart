@@ -6,9 +6,11 @@ import 'package:spliqo/core/storage/secure_storage_service.dart';
 import 'package:spliqo/core/utils/payment_assist_service.dart';
 import 'package:spliqo/data/datasources/api_client.dart';
 import 'package:spliqo/data/datasources/supabase_client_provider.dart';
+import 'package:spliqo/data/repositories/others_repository.dart';
 import 'package:spliqo/data/repositories/payment_repository.dart';
 import 'package:spliqo/data/repositories/session_repository.dart';
 import 'package:spliqo/domain/allocation/allocation.dart';
+import 'package:spliqo/domain/models/event_ticket_models.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/connection_status_pill.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -72,6 +74,8 @@ class SessionRoomState {
     this.participants = const [],
     this.claims = const [],
     this.settlements = const [],
+    this.payers = const [],
+    this.transfers = const [],
     this.currentParticipantId,
     this.activeInvite,
     this.connectionStatus = RealtimeConnectionStatus.live,
@@ -88,6 +92,8 @@ class SessionRoomState {
   final List<ParticipantModel> participants;
   final List<ClaimModel> claims;
   final List<SettlementModel> settlements;
+  final List<SessionPayerModel> payers;
+  final List<SessionTransferModel> transfers;
   final String? currentParticipantId;
   final SessionInviteModel? activeInvite;
   final RealtimeConnectionStatus connectionStatus;
@@ -267,6 +273,8 @@ class SessionRoomState {
     List<ParticipantModel>? participants,
     List<ClaimModel>? claims,
     List<SettlementModel>? settlements,
+    List<SessionPayerModel>? payers,
+    List<SessionTransferModel>? transfers,
     Object? currentParticipantId = _sentinel,
     Object? activeInvite = _sentinel,
     RealtimeConnectionStatus? connectionStatus,
@@ -283,6 +291,8 @@ class SessionRoomState {
       participants: participants ?? this.participants,
       claims: claims ?? this.claims,
       settlements: settlements ?? this.settlements,
+      payers: payers ?? this.payers,
+      transfers: transfers ?? this.transfers,
       currentParticipantId: identical(currentParticipantId, _sentinel)
           ? this.currentParticipantId
           : currentParticipantId as String?,
@@ -403,6 +413,25 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
       final participants = results[1] as List<ParticipantModel>;
       final claims = results[2] as List<ClaimModel>;
       final settlements = results[3] as List<SettlementModel>;
+      List<SessionPayerModel> payers = const [];
+      List<SessionTransferModel> transfers = const [];
+      if (session.eventId == null &&
+          session.status == SessionStatus.finalized) {
+        try {
+          transfers = await ref
+              .read(othersRepositoryProvider)
+              .fetchSessionTransfers(sessionId);
+        } on Object {
+          transfers = const [];
+        }
+      }
+      try {
+        payers = await ref
+            .read(othersRepositoryProvider)
+            .fetchSessionPayers(sessionId);
+      } on Object {
+        payers = const [];
+      }
 
       if (_isDisposed) {
         return;
@@ -419,6 +448,8 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
         participants: participants,
         claims: mergedClaims,
         settlements: settlements,
+        payers: payers,
+        transfers: transfers,
         currentParticipantId: currentId,
         isRemovedFromSession: removed,
         isLoading: false,
@@ -529,6 +560,18 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
           event: PostgresChangeEvent.delete,
           schema: 'public',
           table: 'participant_settlements',
+          callback: (_) => _onInvalidationSignal(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'session_payers',
+          callback: (_) => _onInvalidationSignal(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'session_transfers',
           callback: (_) => _onInvalidationSignal(),
         );
 
@@ -676,6 +719,29 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
           isRemovedFromSession: removed,
           connectionStatus: RealtimeConnectionStatus.live,
         );
+        if (session.eventId == null &&
+            session.status == SessionStatus.finalized) {
+          try {
+            final tList = await ref
+                .read(othersRepositoryProvider)
+                .fetchSessionTransfers(sessionId);
+            if (!_isDisposed) {
+              state = state.copyWith(transfers: tList);
+            }
+          } on Object {
+            // Keep existing transfers on transient error
+          }
+        }
+        try {
+          final pList = await ref
+              .read(othersRepositoryProvider)
+              .fetchSessionPayers(sessionId);
+          if (!_isDisposed) {
+            state = state.copyWith(payers: pList);
+          }
+        } on Object {
+          // Keep existing payers on transient error
+        }
         _cancelNotificationIfConfirmedPaid();
       } on Failure catch (f) {
         _rlsResyncNeeded = false;

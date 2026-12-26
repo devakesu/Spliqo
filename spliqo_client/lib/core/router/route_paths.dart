@@ -26,6 +26,16 @@ abstract final class AppRoutes {
       '/subscriptions/cycles/:id/enter';
   static String subscriptionVariableCyclePath(String id) =>
       '/subscriptions/cycles/$id/enter';
+
+  // Phase 4: Others (Events, Event/Movie Tickets, Casual Purchases)
+  static const String events = '/events';
+  static const String eventDetail = '/events/:id';
+  static String eventDetailPath(String id) => '/events/$id';
+  static const String otherPurchase = '/others/purchase';
+  static const String otherTickets = '/others/tickets';
+  static const String otherTicketsRoom = '/others/tickets/room/:id';
+  static String otherTicketsSession(String id) => '/others/tickets/room/$id';
+
   static const String join = '/join';
   static const String profile = '/profile';
 

@@ -19,29 +19,43 @@ _RIDE_MONETARY_FIELDS = frozenset(
 )
 
 
+_ALLOWED_ITEM_KINDS: dict[str, tuple[frozenset[str], str]] = {
+    "food": (
+        frozenset({"standard"}),
+        "Food splits can only contain standard bill items.",
+    ),
+    "travel_transit": (
+        frozenset({"ticket", "shared_fee"}),
+        "Travel splits can only contain ticket and shared_fee items.",
+    ),
+    "travel_ride": (
+        frozenset({"leg"}),
+        "Ride splits can only contain leg items.",
+    ),
+    "other_purchase": (
+        frozenset({"standard", "casual_share"}),
+        "Casual purchases can only contain standard or casual_share items.",
+    ),
+    "other_ticket": (
+        frozenset({"event_ticket", "addon", "shared_fee"}),
+        "Event ticket splits can only contain event_ticket, addon, and shared_fee items.",
+    ),
+}
+
+
 def validate_item_kinds_for_category(
     category: str,
     items: list[CreateDraftItemSchema],
 ) -> None:
-    """Enforce strict separation between food, travel_transit, and travel_ride items."""
-    if category == "food":
-        if any(item.item_kind != "standard" for item in items):
-            raise SpliqoBaseError(
-                code="invalid_item_kind_for_category",
-                message="Food splits can only contain standard bill items.",
-                status_code=422,
-            )
-    elif category == "travel_transit":
-        if any(item.item_kind not in ("ticket", "shared_fee") for item in items):
-            raise SpliqoBaseError(
-                code="invalid_item_kind_for_category",
-                message="Travel splits can only contain ticket and shared_fee items.",
-                status_code=422,
-            )
-    elif category == "travel_ride" and any(item.item_kind != "leg" for item in items):
+    """Enforce strict separation of bill_items.item_kind across all session categories."""
+    rule = _ALLOWED_ITEM_KINDS.get(category)
+    if rule is None:
+        return
+    allowed_kinds, message = rule
+    if any(item.item_kind not in allowed_kinds for item in items):
         raise SpliqoBaseError(
             code="invalid_item_kind_for_category",
-            message="Ride splits can only contain leg items.",
+            message=message,
             status_code=422,
         )
 
@@ -133,7 +147,9 @@ def _reconcile_ride_legs(
     except ValueError as exc:
         raise ReconciliationError(str(exc)) from exc
 
-    sorted_items = sorted(items, key=lambda it: it.position if it.position is not None else 0)
+    sorted_items = sorted(
+        items, key=lambda it: it.position if it.position is not None else 0,
+    )
     if (
         calc.subtotal_paise != subtotal_paise
         or calc.service_charge_paise != service_charge_paise

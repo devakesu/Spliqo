@@ -197,11 +197,27 @@ async def test_finalize_session_encrypts_payout_method_and_saves_to_profile() ->
     with (
         patch("app.services.sessions_service.get_db_connection", _fake_db_cm()),
         patch(
+            "app.repositories.sessions_repo.get_session_by_id",
+            AsyncMock(
+                return_value={
+                    "id": _SESSION_ID,
+                    "host_id": _HOST_USER_ID,
+                    "event_id": None,
+                    "status": "reviewing",
+                },
+            ),
+        ),
+        patch(
+            "app.repositories.sessions_repo.list_session_payers",
+            AsyncMock(return_value=[]),
+        ),
+        patch(
             "app.repositories.sessions_repo.lock_session_for_update",
             AsyncMock(
                 return_value={
                     "id": _SESSION_ID,
                     "host_id": _HOST_USER_ID,
+                    "event_id": None,
                     "title": "Dinner",
                     "subtotal_paise": 10000,
                     "total_paise": 10000,

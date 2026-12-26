@@ -450,6 +450,8 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
       final created = await repo.createDraftSession({
         'title': _effectiveTitle,
         'category': SessionCategory.travelRide.toApiString(),
+        if (widget.args.eventId != null && widget.args.eventId!.isNotEmpty)
+          'event_id': widget.args.eventId,
         'subtotal_paise': calc.subtotalPaise,
         'tax_paise': calc.taxPaise,
         'service_charge_paise': calc.serviceChargePaise,

@@ -291,12 +291,14 @@ class SplitCategoryGrid extends StatelessWidget {
     this.onFoodTap,
     this.onTravelTap,
     this.onSubscriptionsTap,
+    this.onOthersTap,
     super.key,
   });
 
   final VoidCallback? onFoodTap;
   final VoidCallback? onTravelTap;
   final VoidCallback? onSubscriptionsTap;
+  final VoidCallback? onOthersTap;
 
   static const double _gap = AppSpacing.sm + 4;
   static const double _heightRatio = 0.60;
@@ -354,6 +356,7 @@ class SplitCategoryGrid extends StatelessWidget {
                     child: _CategoryTile(
                       spec: _kCategorySpecs[3],
                       minHeight: cardMinHeight,
+                      onTap: onOthersTap,
                     ),
                   ),
                 ],

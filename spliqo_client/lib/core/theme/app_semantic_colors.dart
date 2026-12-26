@@ -42,12 +42,16 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     required this.errorFg,
     required this.errorSoftBg,
     required this.errorBorder,
+    required this.berryFg,
+    required this.berrySoftBg,
+    required this.berryBorder,
     required this.actionPrimaryBg,
     required this.actionInfoBg,
     required this.actionSecondaryBg,
     required this.actionWarningBg,
     required this.actionTealBg,
     required this.actionErrorBg,
+    required this.actionBerryBg,
     required this.actionDisabledBg,
     required this.actionDisabledFg,
     required this.neutralBadgeBg,
@@ -94,12 +98,16 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   final Color errorFg;
   final Color errorSoftBg;
   final Color errorBorder;
+  final Color berryFg;
+  final Color berrySoftBg;
+  final Color berryBorder;
   final Color actionPrimaryBg;
   final Color actionInfoBg;
   final Color actionSecondaryBg;
   final Color actionWarningBg;
   final Color actionTealBg;
   final Color actionErrorBg;
+  final Color actionBerryBg;
   final Color actionDisabledBg;
   final Color actionDisabledFg;
   final Color neutralBadgeBg;
@@ -146,12 +154,16 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     errorFg: AppColors.errorRedDeep,
     errorSoftBg: AppColors.errorRedSoft,
     errorBorder: AppColors.errorBorderLight,
+    berryFg: AppColors.berryDeep,
+    berrySoftBg: AppColors.berrySoft,
+    berryBorder: AppColors.berryBorderLight,
     actionPrimaryBg: AppColors.brandPrimary,
     actionInfoBg: AppColors.oceanBlue,
     actionSecondaryBg: AppColors.terracotta,
     actionWarningBg: AppColors.amberWarm,
     actionTealBg: AppColors.tealAccent,
     actionErrorBg: AppColors.errorRedDeep,
+    actionBerryBg: AppColors.berry,
     actionDisabledBg: AppColors.disabledBgLight,
     actionDisabledFg: AppColors.disabledFgLight,
     neutralBadgeBg: AppColors.surfaceVariantLight,
@@ -199,12 +211,16 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     errorFg: AppColors.errorRedInkDark,
     errorSoftBg: AppColors.errorRedSoftDark,
     errorBorder: AppColors.errorRedLight.withValues(alpha: 0.38),
+    berryFg: AppColors.berryInkDark,
+    berrySoftBg: AppColors.berrySoftDark,
+    berryBorder: AppColors.berryLight.withValues(alpha: 0.38),
     actionPrimaryBg: AppColors.brandPrimary,
     actionInfoBg: AppColors.oceanBlue,
     actionSecondaryBg: AppColors.terracotta,
     actionWarningBg: AppColors.amberWarm,
     actionTealBg: AppColors.tealAccent,
     actionErrorBg: AppColors.errorRedDeep,
+    actionBerryBg: AppColors.berry,
     actionDisabledBg: AppColors.disabledBgDark,
     actionDisabledFg: AppColors.disabledFgDark,
     neutralBadgeBg: AppColors.surfaceVariantDark,
@@ -289,12 +305,16 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     Color? errorFg,
     Color? errorSoftBg,
     Color? errorBorder,
+    Color? berryFg,
+    Color? berrySoftBg,
+    Color? berryBorder,
     Color? actionPrimaryBg,
     Color? actionInfoBg,
     Color? actionSecondaryBg,
     Color? actionWarningBg,
     Color? actionTealBg,
     Color? actionErrorBg,
+    Color? actionBerryBg,
     Color? actionDisabledBg,
     Color? actionDisabledFg,
     Color? neutralBadgeBg,
@@ -341,12 +361,16 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
       errorFg: errorFg ?? this.errorFg,
       errorSoftBg: errorSoftBg ?? this.errorSoftBg,
       errorBorder: errorBorder ?? this.errorBorder,
+      berryFg: berryFg ?? this.berryFg,
+      berrySoftBg: berrySoftBg ?? this.berrySoftBg,
+      berryBorder: berryBorder ?? this.berryBorder,
       actionPrimaryBg: actionPrimaryBg ?? this.actionPrimaryBg,
       actionInfoBg: actionInfoBg ?? this.actionInfoBg,
       actionSecondaryBg: actionSecondaryBg ?? this.actionSecondaryBg,
       actionWarningBg: actionWarningBg ?? this.actionWarningBg,
       actionTealBg: actionTealBg ?? this.actionTealBg,
       actionErrorBg: actionErrorBg ?? this.actionErrorBg,
+      actionBerryBg: actionBerryBg ?? this.actionBerryBg,
       actionDisabledBg: actionDisabledBg ?? this.actionDisabledBg,
       actionDisabledFg: actionDisabledFg ?? this.actionDisabledFg,
       neutralBadgeBg: neutralBadgeBg ?? this.neutralBadgeBg,
@@ -415,6 +439,9 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
       errorFg: Color.lerp(errorFg, other.errorFg, t) ?? errorFg,
       errorSoftBg: Color.lerp(errorSoftBg, other.errorSoftBg, t) ?? errorSoftBg,
       errorBorder: Color.lerp(errorBorder, other.errorBorder, t) ?? errorBorder,
+      berryFg: Color.lerp(berryFg, other.berryFg, t) ?? berryFg,
+      berrySoftBg: Color.lerp(berrySoftBg, other.berrySoftBg, t) ?? berrySoftBg,
+      berryBorder: Color.lerp(berryBorder, other.berryBorder, t) ?? berryBorder,
       actionPrimaryBg:
           Color.lerp(actionPrimaryBg, other.actionPrimaryBg, t) ??
           actionPrimaryBg,
@@ -430,6 +457,8 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
           Color.lerp(actionTealBg, other.actionTealBg, t) ?? actionTealBg,
       actionErrorBg:
           Color.lerp(actionErrorBg, other.actionErrorBg, t) ?? actionErrorBg,
+      actionBerryBg:
+          Color.lerp(actionBerryBg, other.actionBerryBg, t) ?? actionBerryBg,
       actionDisabledBg:
           Color.lerp(actionDisabledBg, other.actionDisabledBg, t) ??
           actionDisabledBg,

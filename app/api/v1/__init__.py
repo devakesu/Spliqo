@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from app.api.v1.events import router as events_router
 from app.api.v1.health import router as health_router
 from app.api.v1.participants import router as participants_router
 from app.api.v1.payments import router as payments_router
@@ -17,6 +18,7 @@ api_v1_router.include_router(participants_router)
 api_v1_router.include_router(payments_router)
 api_v1_router.include_router(routing_router)
 api_v1_router.include_router(subscriptions_router)
+api_v1_router.include_router(events_router)
 api_v1_router.include_router(users_router)
 
 __all__ = ["api_v1_router"]

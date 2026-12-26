@@ -294,7 +294,12 @@ async def test_finalize_session_resyncs_shared_fees_and_auto_marks_zero_balance_
     bulk_mock = AsyncMock()
     with (
         patch("app.services.sessions_service.get_db_connection", _fake_db_cm()),
-        patch("app.repositories.sessions_repo.lock_session_for_update", AsyncMock(return_value=session_row)),
+        patch(
+            "app.repositories.sessions_repo.get_session_by_id",
+            AsyncMock(return_value={**session_row, "event_id": None}),
+        ),
+        patch("app.repositories.sessions_repo.list_session_payers", AsyncMock(return_value=[])),
+        patch("app.repositories.sessions_repo.lock_session_for_update", AsyncMock(return_value={**session_row, "event_id": None})),
         patch("app.repositories.sessions_repo.list_participants", AsyncMock(return_value=participants)),
         patch("app.repositories.sessions_repo.get_session_items", AsyncMock(return_value=items)),
         patch("app.repositories.claims_repo.get_claims_by_session", AsyncMock(side_effect=lambda _c, _s: dict(claims_state))),

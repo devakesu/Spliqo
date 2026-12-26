@@ -14,17 +14,23 @@ import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/theme/app_typography.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/session_terminology.dart';
+import 'package:spliqo/domain/models/event_ticket_models.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/domain/models/subscription_models.dart';
 import 'package:spliqo/domain/models/travel_ride_models.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
+import 'package:spliqo/presentation/screens/casual_purchase_screen.dart';
+import 'package:spliqo/presentation/screens/event_ticket_screen.dart';
+import 'package:spliqo/presentation/screens/events_hub_screen.dart';
 import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
 import 'package:spliqo/presentation/screens/subscriptions_hub_screen.dart';
 import 'package:spliqo/presentation/screens/travel_ride_screen.dart';
 import 'package:spliqo/presentation/screens/travel_transit_screen.dart';
+import 'package:spliqo/presentation/widgets/event_ticket_entry_dialog.dart';
 import 'package:spliqo/presentation/widgets/food_bill_entry_dialog.dart';
 import 'package:spliqo/presentation/widgets/join_room_sheet.dart';
+import 'package:spliqo/presentation/widgets/others_category_dialog.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 import 'package:spliqo/presentation/widgets/split_category_grid.dart';
@@ -350,6 +356,51 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _refreshHomeLists();
   }
 
+  Future<void> _handleOthersTap() async {
+    final choice = await OthersCategoryDialog.show(context);
+    if (choice == null || !mounted) {
+      return;
+    }
+    final router = GoRouter.maybeOf(context);
+    switch (choice) {
+      case OthersSubCategory.events:
+        if (router != null) {
+          await router.push(AppRoutes.events);
+        } else {
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const EventsHubScreen()),
+          );
+        }
+      case OthersSubCategory.tickets:
+        final mode = await EventTicketEntryDialog.show(context);
+        if (mode == null || !mounted) {
+          return;
+        }
+        final args = EventTicketRouteArgs(mode: mode);
+        if (router != null) {
+          await router.push(AppRoutes.otherTickets, extra: args);
+        } else {
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => EventTicketScreen(args: args),
+            ),
+          );
+        }
+      case OthersSubCategory.purchases:
+        const args = CasualPurchaseRouteArgs();
+        if (router != null) {
+          await router.push(AppRoutes.otherPurchase, extra: args);
+        } else {
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const CasualPurchaseScreen(args: args),
+            ),
+          );
+        }
+    }
+    _refreshHomeLists();
+  }
+
   Future<void> _handleFoodTap() async {
     final selectedMode = await FoodBillEntryDialog.show(context);
     if (selectedMode == null || !mounted) {
@@ -565,8 +616,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final remainingDraftsCount = drafts.length - visibleDrafts.length;
 
     final activeAsync = ref.watch(activeSessionsProvider);
-    final activeSplits =
+    final rawActiveSplits =
         activeAsync.asData?.value ?? const <ActiveSessionSummary>[];
+    // Event-linked finalized sessions settle inside their Event Ledger, not standalone Home cards.
+    final activeSplits = rawActiveSplits
+        .where((s) => !(s.session.eventId != null && s.isFinalized))
+        .toList();
 
     final latestDraftTime = _latestSessionTime(drafts);
     final latestActiveTime = _latestSessionTime(
@@ -660,6 +715,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   onTravelTap: () => unawaited(_handleTravelTap()),
                   onSubscriptionsTap: () =>
                       unawaited(_handleSubscriptionsTap()),
+                  onOthersTap: () => unawaited(_handleOthersTap()),
                 ),
                 const SizedBox(height: AppSpacing.md),
 
@@ -1310,6 +1366,10 @@ IconData _resolveHomeSessionIcon(SessionModel session) {
         'self_drive' => Icons.directions_car_rounded,
         _ => Icons.local_taxi_rounded,
       };
+    case SessionCategory.otherPurchase:
+      return casualPurchaseIcon(session.billMetadata['icon_key']);
+    case SessionCategory.otherTicket:
+      return eventKindIcon(session.billMetadata['event_kind']);
     case SessionCategory.subscription:
       final explicitKey = session.billMetadata['icon_key']?.trim();
       if (explicitKey != null && explicitKey.isNotEmpty) {

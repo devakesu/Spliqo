@@ -98,6 +98,54 @@ class ApiClient {
     }
   }
 
+  Future<List<dynamic>> getList(
+    String path, {
+    Map<String, String>? queryParameters,
+  }) async {
+    try {
+      final baseUri = _buildUri(path);
+      final uri = (queryParameters != null && queryParameters.isNotEmpty)
+          ? baseUri.replace(queryParameters: queryParameters)
+          : baseUri;
+      final headers = await _headers();
+      final response = await _httpClient
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 30));
+
+      _handleErrorResponse(response);
+      return jsonDecode(response.body) as List<dynamic>;
+    } on Failure {
+      rethrow;
+    } on Object catch (e) {
+      throw Failure.network(e.toString());
+    }
+  }
+
+  Future<List<dynamic>> putList(
+    String path, {
+    Map<String, dynamic>? body,
+    String? idempotencyKey,
+  }) async {
+    try {
+      final uri = _buildUri(path);
+      final headers = await _headers(idempotencyKey: idempotencyKey);
+      final response = await _httpClient
+          .put(
+            uri,
+            headers: headers,
+            body: body != null ? jsonEncode(body) : null,
+          )
+          .timeout(const Duration(seconds: 30));
+
+      _handleErrorResponse(response);
+      return jsonDecode(response.body) as List<dynamic>;
+    } on Failure {
+      rethrow;
+    } on Object catch (e) {
+      throw Failure.network(e.toString());
+    }
+  }
+
   Future<Map<String, dynamic>> post(
     String path, {
     Map<String, dynamic>? body,

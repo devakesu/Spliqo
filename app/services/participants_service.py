@@ -687,7 +687,10 @@ async def _maybe_resync_transit_fees(
     session_row: dict[str, Any],
     session_id: str,
 ) -> None:
-    if str(session_row.get("category") or "food") == "travel_transit":
+    if str(session_row.get("category") or "food") in (
+        "travel_transit",
+        "other_ticket",
+    ):
         from app.services import sessions_service
 
         await sessions_service.sync_shared_fee_claims(conn, session_id)
@@ -707,7 +710,10 @@ async def _attach_join_claims(
         participant_id=participant_id,
         target_item_id=target_item_id,
     )
-    if session_category == "travel_transit" and target_item_id is not None:
+    if (
+        session_category in ("travel_transit", "other_ticket")
+        and target_item_id is not None
+    ):
         from app.services import sessions_service
 
         await sessions_service.sync_shared_fee_claims(conn, session_id)

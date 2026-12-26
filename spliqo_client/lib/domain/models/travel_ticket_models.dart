@@ -33,12 +33,16 @@ class TravelTransitRouteArgs {
     this.transitType = TravelTransitType.busMetro,
     this.initialSession,
     this.initialParsedResult,
+    this.eventId,
+    this.eventTitle,
   });
 
   final TravelEntryMode mode;
   final TravelTransitType transitType;
   final SessionModel? initialSession;
   final ParseTravelTicketsResult? initialParsedResult;
+  final String? eventId;
+  final String? eventTitle;
 }
 
 /// Extracted passenger or individual unnamed bus/metro ticket row.

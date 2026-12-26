@@ -11,7 +11,11 @@ import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/core/utils/payment_assist_service.dart';
 import 'package:spliqo/core/utils/session_terminology.dart';
+import 'package:spliqo/data/repositories/others_repository.dart';
+import 'package:spliqo/domain/models/event_ticket_models.dart';
+import 'package:spliqo/domain/models/payment_intent.dart';
 import 'package:spliqo/domain/models/session.dart';
+import 'package:spliqo/presentation/screens/event_detail_screen.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
 import 'package:spliqo/presentation/widgets/participant_items_sheet.dart';
 import 'package:spliqo/presentation/widgets/settlement_share_sheet.dart';
@@ -19,7 +23,9 @@ import 'package:spliqo/presentation/widgets/spliqo_dialog.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_tab_header.dart';
 import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
+import 'package:spliqo/presentation/widgets/subscription_ui_kit.dart';
 import 'package:spliqo/presentation/widgets/upi_payment_sheet.dart';
+import 'package:spliqo/state/auth_provider.dart';
 import 'package:spliqo/state/payout_profile_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
 import 'package:spliqo/state/subscription_providers.dart';
@@ -660,9 +666,284 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
               )
             : null,
       ),
-      body: isHost
-          ? _buildHostView(context, state, session)
-          : _buildParticipantView(context, state, session),
+      body: session.eventId != null
+          ? _buildEventLedgerBannerView(context, colors, session)
+          : (state.transfers.isNotEmpty
+                ? _buildMultiPayerView(context, state, session)
+                : (isHost
+                      ? _buildHostView(context, state, session)
+                      : _buildParticipantView(context, state, session))),
+    );
+  }
+
+  Widget _buildEventLedgerBannerView(
+    BuildContext context,
+    AppSemanticColors colors,
+    SessionModel session,
+  ) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 420),
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: AppRadius.roundedXl,
+            border: Border.all(color: colors.berryBorder),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: colors.berrySoftBg,
+                  borderRadius: AppRadius.roundedLg,
+                ),
+                child: Icon(
+                  Icons.celebration_rounded,
+                  color: colors.berryFg,
+                  size: 28,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'Tracked in Event Ledger',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: colors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Total ${CurrencyFormatter.formatPaise(session.totalPaise)} is folded into your Event net balance so everyone settles in minimum UPI transfers instead of per-bill payments.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              ElevatedButton.icon(
+                onPressed: () {
+                  final eid = session.eventId!;
+                  final router = GoRouter.maybeOf(context);
+                  if (router != null) {
+                    unawaited(router.push(AppRoutes.eventDetailPath(eid)));
+                  } else {
+                    unawaited(
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => EventDetailScreen(eventId: eid),
+                        ),
+                      ),
+                    );
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  backgroundColor: colors.actionBerryBg,
+                  foregroundColor: AppColors.white,
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: AppRadius.roundedLg,
+                  ),
+                ),
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: const Text(
+                  'Open Event Ledger',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMultiPayerView(
+    BuildContext context,
+    SessionRoomState state,
+    SessionModel session,
+  ) {
+    final theme = Theme.of(context);
+    final colors = AppSemanticColors.of(context);
+    final currentUid = ref.read(authNotifierProvider).user?.id;
+    final repo = ref.read(othersRepositoryProvider);
+
+    return ListView(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      children: [
+        SubscriptionSectionCard(
+          icon: Icons.account_balance_rounded,
+          iconColor: colors.berryFg,
+          title: 'Split Checkout Summary',
+          trailing: SubscriptionStatusPill(
+            label: 'Final',
+            bg: colors.successSoftBg,
+            fg: colors.successFg,
+          ),
+          child: Text(
+            'Multiple people paid at checkout (${CurrencyFormatter.formatPaise(session.totalPaise)} total). Settle via these simplified transfers.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.textSecondary,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        SubscriptionSectionCard(
+          icon: Icons.swap_horiz_rounded,
+          iconColor: colors.warningFg,
+          title: 'Simplified Transfers (${state.transfers.length})',
+          child: Column(
+            children: [
+              for (final tr in state.transfers) ...[
+                _buildSessionTransferCard(
+                  context: context,
+                  colors: colors,
+                  tr: tr,
+                  currentUid: currentUid,
+                  isHost: state.isHost,
+                  onPay: () async {
+                    try {
+                      final intent = await repo.getSessionTransferPaymentIntent(
+                        sessionId: session.id,
+                        transferId: tr.id,
+                      );
+                      if (!mounted) {
+                        return;
+                      }
+                      await UpiPaymentSheet.show(
+                        context,
+                        sessionId: tr.id,
+                        mode: UpiPaymentSheetMode.payToHost,
+                        amountPaise: tr.amountPaise,
+                        referenceCode: intent.referenceCode,
+                        payeeName: tr.toName,
+                        intent: PaymentIntentModel(
+                          payeeName: intent.payeeName,
+                          payoutMethodType: PayoutMethodType.fromString(
+                            intent.payoutMethodType,
+                          ),
+                          payoutMethodValue: intent.payoutMethodValue,
+                          amountPaise: intent.amountPaise,
+                          formattedAmount: intent.formattedAmount,
+                          referenceCode: intent.referenceCode,
+                        ),
+                        onMarkPaid: () async {
+                          await repo.markSessionTransferPaid(
+                            sessionId: session.id,
+                            transferId: tr.id,
+                          );
+                          await ref
+                              .read(sessionRoomProvider(session.id).notifier)
+                              .refresh();
+                        },
+                      );
+                    } on Object {
+                      if (mounted) {
+                        SpliqoToast.warning(
+                          context,
+                          'Could not load payee UPI details.',
+                        );
+                      }
+                    }
+                  },
+                  onConfirm: () async {
+                    await repo.confirmSessionTransfer(
+                      sessionId: session.id,
+                      transferId: tr.id,
+                      action: 'confirm_paid',
+                    );
+                    await ref
+                        .read(sessionRoomProvider(session.id).notifier)
+                        .refresh();
+                  },
+                ),
+                if (tr != state.transfers.last)
+                  const SizedBox(height: AppSpacing.sm),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSessionTransferCard({
+    required BuildContext context,
+    required AppSemanticColors colors,
+    required SessionTransferModel tr,
+    required String? currentUid,
+    required bool isHost,
+    required VoidCallback onPay,
+    required VoidCallback onConfirm,
+  }) {
+    final isDebtor = currentUid != null && tr.fromUserId == currentUid;
+    final canConfirm = tr.toUserId != null
+        ? (currentUid != null && tr.toUserId == currentUid)
+        : isHost;
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.sm + 4),
+      decoration: BoxDecoration(
+        color: colors.surfaceVariant,
+        borderRadius: AppRadius.roundedMd,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${tr.fromName} → ${tr.toName}',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+                Text(
+                  tr.payStatus == PayStatus.paid
+                      ? 'Paid'
+                      : (tr.payStatus == PayStatus.pending
+                            ? 'Waiting for confirmation'
+                            : 'Unpaid'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: tr.payStatus == PayStatus.paid
+                        ? colors.successFg
+                        : colors.warningFg,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            CurrencyFormatter.formatPaise(tr.amountPaise),
+            style: const TextStyle(fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          if (isDebtor && tr.payStatus == PayStatus.unpaid)
+            ElevatedButton(
+              onPressed: onPay,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colors.actionBerryBg,
+                foregroundColor: AppColors.white,
+              ),
+              child: const Text('Pay'),
+            ),
+          if (canConfirm && tr.payStatus != PayStatus.paid)
+            ElevatedButton(
+              onPressed: onConfirm,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colors.actionPrimaryBg,
+                foregroundColor: AppColors.white,
+              ),
+              child: const Text('Confirm'),
+            ),
+        ],
+      ),
     );
   }
 

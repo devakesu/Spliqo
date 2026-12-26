@@ -1152,6 +1152,8 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
       session = await repo.createDraftSession({
         'title': title,
         'category': SessionCategory.travelTransit.toApiString(),
+        if (widget.args.eventId != null && widget.args.eventId!.isNotEmpty)
+          'event_id': widget.args.eventId,
         'subtotal_paise': calc.subtotalPaise,
         'tax_paise': calc.taxPaise,
         'service_charge_paise': calc.serviceChargePaise,
