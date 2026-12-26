@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
@@ -251,7 +251,7 @@ class _RideStopRouteCardState extends State<RideStopRouteCard> {
                       hintText: 'e.g. 4.2',
                       suffixText: 'km',
                       errorText: errorText,
-                      border: OutlineInputBorder(
+                      border: const OutlineInputBorder(
                         borderRadius: AppRadius.roundedMd,
                       ),
                     ),
@@ -480,7 +480,6 @@ class _RideStopRouteCardState extends State<RideStopRouteCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             SizedBox(
               width: 24,

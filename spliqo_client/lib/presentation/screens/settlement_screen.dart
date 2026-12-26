@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/errors/failures.dart';
 import 'package:spliqo/core/logging/app_logger.dart';
@@ -771,11 +771,9 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                   if (router != null) {
                     unawaited(router.push(AppRoutes.eventDetailPath(eid)));
                   } else {
-                    unawaited(
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => EventDetailScreen(eventId: eid),
-                        ),
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => EventDetailScreen(eventId: eid),
                       ),
                     );
                   }
@@ -855,7 +853,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                                 sessionId: session.id,
                                 transferId: tr.id,
                               );
-                          if (!mounted) {
+                          if (!context.mounted) {
                             return;
                           }
                           await UpiPaymentSheet.show(
@@ -888,7 +886,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
                             },
                           );
                         } on Object {
-                          if (mounted) {
+                          if (context.mounted) {
                             SpliqoToast.warning(
                               context,
                               'Could not load payee UPI details.',

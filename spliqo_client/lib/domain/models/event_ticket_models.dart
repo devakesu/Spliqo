@@ -1,7 +1,7 @@
 /// Domain models for Phase 4 Event & Movie Tickets and Casual Purchases.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
 

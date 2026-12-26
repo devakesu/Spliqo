@@ -1,9 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/storage/secure_storage_service.dart';
 import 'package:spliqo/core/theme/app_theme.dart';
@@ -1083,9 +1084,9 @@ void main() {
           ],
         );
 
-        final testState = SessionRoomState(
+        const testState = SessionRoomState(
           session: travelSession,
-          participants: const [
+          participants: [
             ParticipantModel(
               id: 'p-guest',
               sessionId: 'tr-room',
@@ -1101,7 +1102,7 @@ void main() {
               displayName: 'Deva',
             ),
           ],
-          claims: const [
+          claims: [
             ClaimModel(
               id: 'c1',
               sessionId: 'tr-room',
@@ -1565,7 +1566,6 @@ void main() {
               home: TravelTransitScreen(
                 args: TravelTransitRouteArgs(
                   mode: TravelEntryMode.manual,
-                  transitType: TravelTransitType.busMetro,
                   initialSession: fakeRepo.session,
                 ),
               ),
@@ -1628,18 +1628,19 @@ void main() {
                   body: Center(
                     child: ElevatedButton(
                       onPressed: () {
-                        Navigator.of(ctx)
-                            .push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const TravelTransitScreen(
-                                  args: TravelTransitRouteArgs(
-                                    mode: TravelEntryMode.manual,
-                                    transitType: TravelTransitType.busMetro,
+                        unawaited(
+                          Navigator.of(ctx)
+                              .push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const TravelTransitScreen(
+                                    args: TravelTransitRouteArgs(
+                                      mode: TravelEntryMode.manual,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            )
-                            .then((_) => popped = true);
+                              )
+                              .then((_) => popped = true),
+                        );
                       },
                       child: const Text('Open Travel'),
                     ),
@@ -1740,13 +1741,15 @@ void main() {
                 body: Center(
                   child: ElevatedButton(
                     onPressed: () {
-                      ParticipantItemsSheet.show(
-                        ctx,
-                        participant: participant,
-                        isYou: false,
-                        session: travelSession,
-                        claims: const [],
-                        isFinalized: true,
+                      unawaited(
+                        ParticipantItemsSheet.show(
+                          ctx,
+                          participant: participant,
+                          isYou: false,
+                          session: travelSession,
+                          claims: const [],
+                          isFinalized: true,
+                        ),
                       );
                     },
                     child: const Text('Open Breakdown'),
@@ -1961,10 +1964,7 @@ void main() {
             child: MaterialApp(
               theme: AppTheme.lightTheme,
               home: const TravelTransitScreen(
-                args: TravelTransitRouteArgs(
-                  mode: TravelEntryMode.manual,
-                  transitType: TravelTransitType.busMetro,
-                ),
+                args: TravelTransitRouteArgs(mode: TravelEntryMode.manual),
               ),
             ),
           ),

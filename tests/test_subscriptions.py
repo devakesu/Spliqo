@@ -1,6 +1,7 @@
 """Unit, property, API/service, and static SQL migration tests for Phase 3 Subscriptions."""
 
 import uuid
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
@@ -229,13 +230,13 @@ def _fake_db_ctx() -> Any:
     conn.fetchval = AsyncMock(return_value=0)
 
     @asynccontextmanager
-    async def _tx() -> Any:
+    async def _tx() -> AsyncGenerator[MagicMock]:
         yield conn
 
     conn.transaction = _tx
 
     @asynccontextmanager
-    async def _get_conn() -> Any:
+    async def _get_conn() -> AsyncGenerator[MagicMock]:
         yield conn
 
     return conn, _get_conn
@@ -593,10 +594,13 @@ async def test_parse_utility_bill_and_hub() -> None:
         # Utility bill scan returns mock extraction in test env
         draft = {"id": SESS_1, "host_id": HOST_ID, "category": "subscription", "status": "draft"}
         fake_jpeg = b"\xff\xd8\xff\xe0" + (b"\x00" * 64)
+        async def _echo_parts(parts: Any, **_kwargs: Any) -> Any:
+            return parts
+
         with (
             patch("app.services.subscriptions_service.get_db_connection", get_conn),
             patch("app.repositories.sessions_repo.get_session_by_id", AsyncMock(return_value=draft)),
-            patch("app.integrations.gemini_subscription._prepare_parts", AsyncMock(side_effect=lambda parts, **_kwargs: parts)),
+            patch("app.integrations.gemini_subscription._prepare_parts", AsyncMock(side_effect=_echo_parts)),
             patch("app.repositories.audit_repo.record_audit_event", AsyncMock()),
         ):
             async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
@@ -711,6 +715,7 @@ async def test_spawn_cycle_fixed_variable_and_duplicate() -> None:
         )
     assert out_var == "variable"
     assert sid_var == SESS_2
+    assert mock_nudge.await_args is not None
     assert mock_nudge.await_args.args[1] == [(SESS_2, P_HOST, "variable_bill_due")]
 
 
@@ -846,6 +851,7 @@ async def test_subscriptions_repo_queries_and_batching() -> None:
     await subscriptions_repo.list_unpaid_cycles_for_user(conn, MEMBER_ID)
     await subscriptions_repo.list_host_pending_subscription_cycles(conn, HOST_ID)
     await subscriptions_repo.lock_sessions_ordered(conn, [SESS_2, SESS_1])
+    assert conn.fetch.await_args is not None
     assert conn.fetch.await_args.args[1] == [SESS_1, SESS_2]
     await subscriptions_repo.lookup_user_ids_by_phone_bidx(conn, ["b" * 64])
     assert await subscriptions_repo.insert_nudges_idempotent(conn, [(SESS_1, P_MEM, "day_3")]) == 0
@@ -1078,16 +1084,18 @@ async def test_host_only_cannot_spawn_or_finalize_variable_cycle() -> None:
             "is_active": True,
         },
     ]
-    with patch(
-        "app.repositories.subscriptions_repo.list_template_members",
-        AsyncMock(return_value=host_only_member),
+    with (
+        patch(
+            "app.repositories.subscriptions_repo.list_template_members",
+            AsyncMock(return_value=host_only_member),
+        ),
+        pytest.raises(ConflictError, match="at least one other member"),
     ):
-        with pytest.raises(ConflictError, match="at least one other member"):
-            await subscriptions_service.spawn_cycle_for_template(
-                conn,
-                _sample_template(),
-                run_date=date(2026, 12, 31),
-            )
+        await subscriptions_service.spawn_cycle_for_template(
+            conn,
+            _sample_template(),
+            run_date=date(2026, 12, 31),
+        )
 
     app.dependency_overrides[get_current_user_id] = lambda: HOST_ID
     draft_session = {

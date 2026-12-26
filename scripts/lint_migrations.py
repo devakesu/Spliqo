@@ -109,29 +109,32 @@ def _check_functions(sql: str, filename: str, errors: list[str]) -> int:
     return count
 
 
+def _check_policy_statement(stmt: str, filename: str, errors: list[str]) -> None:
+    policy_name = stmt.split()[0]
+    if re.search(r"\bFOR\s+ALL\b", stmt, re.IGNORECASE):
+        errors.append(f"{filename}: policy {policy_name} uses forbidden FOR ALL")
+    if re.search(r"\bTO\s+public\b", stmt, re.IGNORECASE):
+        errors.append(
+            f"{filename}: policy {policy_name} targets forbidden role public",
+        )
+    if re.search(r"\bFOR\s+UPDATE\b", stmt, re.IGNORECASE):
+        if not re.search(r"\bUSING\s*\(", stmt, re.IGNORECASE):
+            errors.append(
+                f"{filename}: UPDATE policy {policy_name} missing USING clause",
+            )
+        if not re.search(r"\bWITH\s+CHECK\s*\(", stmt, re.IGNORECASE):
+            errors.append(
+                f"{filename}: UPDATE policy {policy_name} missing WITH CHECK clause",
+            )
+    if re.search(r"user_metadata", stmt, re.IGNORECASE):
+        errors.append(f"{filename}: policy {policy_name} references user_metadata")
+
+
 def _check_policies(sql: str, filename: str, errors: list[str]) -> int:
     count = 0
     for match in _CREATE_POLICY_RE.finditer(sql):
         count += 1
-        stmt = match.group(1)
-        policy_name = stmt.split()[0]
-        if re.search(r"\bFOR\s+ALL\b", stmt, re.IGNORECASE):
-            errors.append(f"{filename}: policy {policy_name} uses forbidden FOR ALL")
-        if re.search(r"\bTO\s+public\b", stmt, re.IGNORECASE):
-            errors.append(
-                f"{filename}: policy {policy_name} targets forbidden role public",
-            )
-        if re.search(r"\bFOR\s+UPDATE\b", stmt, re.IGNORECASE):
-            if not re.search(r"\bUSING\s*\(", stmt, re.IGNORECASE):
-                errors.append(
-                    f"{filename}: UPDATE policy {policy_name} missing USING clause",
-                )
-            if not re.search(r"\bWITH\s+CHECK\s*\(", stmt, re.IGNORECASE):
-                errors.append(
-                    f"{filename}: UPDATE policy {policy_name} missing WITH CHECK clause",
-                )
-        if re.search(r"user_metadata", stmt, re.IGNORECASE):
-            errors.append(f"{filename}: policy {policy_name} references user_metadata")
+        _check_policy_statement(match.group(1), filename, errors)
     for fmt_match in _FORMAT_POLICY_RE.finditer(sql):
         errors.append(
             f"{filename}: dynamic policy template contains forbidden '{fmt_match.group(1)}'",

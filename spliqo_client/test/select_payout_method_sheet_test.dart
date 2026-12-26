@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/domain/models/payment_intent.dart';
 import 'package:spliqo/domain/models/payout_profile.dart';
 import 'package:spliqo/presentation/widgets/select_payout_method_sheet.dart';

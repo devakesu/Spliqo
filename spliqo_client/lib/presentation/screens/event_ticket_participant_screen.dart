@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/presentation/screens/active_room_screen.dart';
 
 /// Participant room for Event & Movie Tickets (`category: other_ticket`).

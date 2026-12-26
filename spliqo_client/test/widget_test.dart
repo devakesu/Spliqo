@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/bill_item_tile.dart';

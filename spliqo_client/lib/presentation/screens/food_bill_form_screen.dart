@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/errors/failures.dart';
@@ -2818,14 +2818,12 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                             calculatorIcon: Icons.room_service_rounded,
                             calculatorIconColor: colors.secondaryFg,
                             allowZero: false,
-                            allowEmpty: true,
                             validator: (val) {
                               if (val == null || val.trim().isEmpty) {
                                 return 'Enter service charge amount';
                               }
                               final parsed = PaiseParser.parseRupeesToPaise(
                                 val,
-                                allowZero: false,
                               );
                               if (parsed == null) {
                                 return 'Enter an amount greater than ₹0.00';
@@ -2898,14 +2896,12 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                             calculatorIcon: Icons.local_offer_rounded,
                             calculatorIconColor: colors.successFg,
                             allowZero: false,
-                            allowEmpty: true,
                             validator: (val) {
                               if (val == null || val.trim().isEmpty) {
                                 return 'Enter discount amount';
                               }
                               final parsed = PaiseParser.parseRupeesToPaise(
                                 val,
-                                allowZero: false,
                               );
                               if (parsed == null) {
                                 return 'Enter an amount greater than ₹0.00';
@@ -3015,16 +3011,12 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                                   calculatorIconColor: colors.infoFg,
                                   maxPaise: 999999,
                                   allowZero: false,
-                                  allowEmpty: true,
                                   validator: (val) {
                                     if (val == null || val.trim().isEmpty) {
                                       return 'Enter round off amount';
                                     }
                                     final parsed =
-                                        PaiseParser.parseRupeesToPaise(
-                                          val,
-                                          allowZero: false,
-                                        );
+                                        PaiseParser.parseRupeesToPaise(val);
                                     if (parsed == null) {
                                       return 'Enter an amount greater than ₹0.00';
                                     }

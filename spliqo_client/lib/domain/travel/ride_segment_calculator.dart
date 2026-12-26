@@ -142,8 +142,8 @@ abstract final class RideSegmentCalculator {
       return combined;
     }
 
-    final budget = maxLegNameLength - _arrow.length;
-    final half = budget ~/ 2;
+    const budget = maxLegNameLength - _arrow.length;
+    const half = budget ~/ 2;
     final String left;
     final String right;
     if (start.length <= half) {
@@ -157,7 +157,7 @@ abstract final class RideSegmentCalculator {
       final cut = leftMax - 1 < 1 ? 1 : leftMax - 1;
       left = '${start.substring(0, cut).trimRight()}…';
     } else {
-      final leftCut = half - 1 < 1 ? 1 : half - 1;
+      const leftCut = half - 1 < 1 ? 1 : half - 1;
       left = '${start.substring(0, leftCut).trimRight()}…';
       final rightMax = budget - left.length;
       final rightCut = rightMax - 1 < 1 ? 1 : rightMax - 1;
@@ -376,8 +376,6 @@ abstract final class RideSegmentCalculator {
           isFullRide: false,
           boardStopIndex: 0,
           dropStopIndex: totalLegs > 0 ? totalLegs : 1,
-          hasAnyClaim: false,
-          hasHostAssignedClaim: false,
         );
         continue;
       }

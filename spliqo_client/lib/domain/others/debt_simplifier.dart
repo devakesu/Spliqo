@@ -55,6 +55,8 @@ class DebtTransfer {
   final int amountPaise;
 
   @override
+  // Pure Dart value object: all fields are final; avoids importing Flutter/meta here.
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is DebtTransfer &&
@@ -63,6 +65,8 @@ class DebtTransfer {
           amountPaise == other.amountPaise;
 
   @override
+  // Pure Dart value object: all fields are final; avoids importing Flutter/meta here.
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
   int get hashCode => Object.hash(fromId, toId, amountPaise);
 }
 

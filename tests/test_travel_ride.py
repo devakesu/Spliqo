@@ -1,7 +1,7 @@
 """Tests for Phase 2 Travel Ride (Auto / Taxi / Self-Drive Fuel) domain, routing proxy, and API."""
 
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -46,7 +46,7 @@ def _auth_header(user_id: str) -> dict[str, str]:
 
 def _mock_db_conn(conn: MagicMock) -> Any:
     @asynccontextmanager
-    async def _ctx() -> AsyncIterator[MagicMock]:
+    async def _ctx() -> AsyncGenerator[MagicMock]:
         yield conn
 
     return _ctx
@@ -376,7 +376,7 @@ def _sample_ride_payload(
 @pytest.mark.asyncio
 async def test_create_and_update_travel_ride_draft_and_validation_guards() -> None:
     conn = _make_conn()
-    session_row = {
+    session_row: dict[str, Any] = {
         "id": SESSION_ID,
         "host_id": HOST_ID,
         "title": "Stop 1 → Stop 3",
@@ -653,6 +653,8 @@ async def test_join_ride_defaults_to_full_ride_and_preserves_host_claims() -> No
 
 @pytest.mark.asyncio
 async def test_update_ticket_assignments_promotes_locked_participants() -> None:
+    from uuid import UUID
+
     from app.schemas.sessions import (
         TicketAssignmentEntry,
         UpdateTicketAssignmentsRequest,
@@ -707,12 +709,12 @@ async def test_update_ticket_assignments_promotes_locked_participants() -> None:
             data=UpdateTicketAssignmentsRequest(
                 assignments=[
                     TicketAssignmentEntry(
-                        item_id=leg1_id,
-                        participant_ids=[rider_id],
+                        item_id=UUID(leg1_id),
+                        participant_ids=[UUID(rider_id)],
                     ),
                 ],
                 sync_shared_fees=False,
-                locked_participant_ids=[rider_id],
+                locked_participant_ids=[UUID(rider_id)],
             ),
         )
 

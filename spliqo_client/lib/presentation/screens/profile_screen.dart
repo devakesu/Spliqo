@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/config/app_config.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
@@ -587,29 +587,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
 
   void _showProfilePictureOptions() {
     final colors = AppSemanticColors.of(context);
-    unawaited(
-      showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        backgroundColor: colors.surface,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppRadius.lg),
-          ),
-        ),
-        builder: (sheetCtx) => _ProfilePictureSheet(
-          onReplace: () {
-            Navigator.of(sheetCtx).pop();
-            SpliqoToast.info(
-              context,
-              'Profile picture replacement coming soon.',
-            );
-          },
-          onRemove: () {
-            Navigator.of(sheetCtx).pop();
-            SpliqoToast.info(context, 'Profile picture removal coming soon.');
-          },
-        ),
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
+      ),
+      builder: (sheetCtx) => _ProfilePictureSheet(
+        onReplace: () {
+          Navigator.of(sheetCtx).pop();
+          SpliqoToast.info(context, 'Profile picture replacement coming soon.');
+        },
+        onRemove: () {
+          Navigator.of(sheetCtx).pop();
+          SpliqoToast.info(context, 'Profile picture removal coming soon.');
+        },
       ),
     );
   }

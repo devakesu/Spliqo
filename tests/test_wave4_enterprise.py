@@ -212,6 +212,7 @@ async def test_db_pool_configures_server_timeouts() -> None:
         with patch("app.core.database.asyncpg.create_pool", AsyncMock(return_value=fake_pool)) as mock_create:
             pool = await database.init_db_pool()
             assert pool is fake_pool
+            assert mock_create.await_args is not None
             kwargs = mock_create.await_args.kwargs
             server_settings = kwargs["server_settings"]
             assert server_settings["statement_timeout"] == "15000"

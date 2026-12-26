@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/errors/failures.dart';
 import 'package:spliqo/core/storage/secure_storage_service.dart';

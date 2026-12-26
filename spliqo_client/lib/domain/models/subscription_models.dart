@@ -1,7 +1,7 @@
 /// Immutable domain models for Phase 3 Subscriptions (Fixed & Variable Recurring).
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/domain/models/payment_intent.dart';
 
 enum SubscriptionAmountMode {

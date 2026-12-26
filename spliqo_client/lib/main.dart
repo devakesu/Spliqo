@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/config/app_config.dart';
 import 'package:spliqo/core/logging/app_provider_observer.dart';
 import 'package:spliqo/core/logging/sentry_bootstrap.dart';

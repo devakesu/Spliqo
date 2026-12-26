@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/theme/app_theme.dart';
 import 'package:spliqo/data/repositories/session_repository.dart';
@@ -269,7 +269,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final now = DateTime(2026, 12, 25, 20, 0);
+      final now = DateTime(2026, 12, 25, 20);
       final olderDraft = SessionModel(
         id: 'draft-old',
         hostId: 'u-host',
@@ -342,7 +342,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final now = DateTime(2026, 12, 25, 20, 0);
+    final now = DateTime(2026, 12, 25, 20);
     final newerDraft = SessionModel(
       id: 'draft-new',
       hostId: 'u-host',
@@ -434,7 +434,6 @@ void main() {
         id: 'food-draft-1',
         hostId: 'u-host',
         title: 'Lunch Draft',
-        category: SessionCategory.food,
         currency: 'INR',
         subtotalPaise: 0,
         taxPaise: 0,

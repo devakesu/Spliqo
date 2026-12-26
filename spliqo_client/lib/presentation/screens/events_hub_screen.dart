@@ -1,9 +1,9 @@
 // DEFERRED: Events & Group Trips is marked Coming Soon and gated behind eventsFeatureEnabledProvider.
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/constants/feature_flags.dart';
@@ -730,7 +730,7 @@ class _CreateEventSheetState extends ConsumerState<_CreateEventSheet> {
                   maxLength: 80,
                   decoration: const InputDecoration(
                     labelText: 'Event Name',
-                    hintText: 'e.g. Munnar Trip, Goori\'s Birthday',
+                    hintText: "e.g. Munnar Trip, Goori's Birthday",
                     counterText: '',
                   ),
                 ),

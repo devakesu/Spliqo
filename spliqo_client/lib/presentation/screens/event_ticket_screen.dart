@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/errors/failures.dart';
@@ -304,7 +304,7 @@ class _EventTicketScreenState extends ConsumerState<EventTicketScreen> {
   Future<String?> _persistDraft() async {
     if (_activeDraftSave != null) {
       _pendingDraftResave = true;
-      return _activeDraftSave;
+      return await _activeDraftSave;
     }
     if (!_canPersistDraft) {
       return null;
@@ -314,7 +314,7 @@ class _EventTicketScreenState extends ConsumerState<EventTicketScreen> {
     if (mounted) {
       setState(() => _draftStatus = _TicketDraftStatusState.saving);
     }
-    String? savedId = _sessionId;
+    var savedId = _sessionId;
     try {
       final repo = ref.read(sessionRepositoryProvider);
       final session = savedId == null
@@ -1620,7 +1620,7 @@ class _EventTicketScreenState extends ConsumerState<EventTicketScreen> {
           const SizedBox(height: 4),
           Row(
             children: [
-              Container(
+              DecoratedBox(
                 decoration: BoxDecoration(
                   color: colors.surfaceVariant,
                   borderRadius: AppRadius.roundedFull,

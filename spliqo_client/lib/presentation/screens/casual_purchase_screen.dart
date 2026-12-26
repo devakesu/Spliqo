@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/errors/failures.dart';
@@ -48,7 +48,6 @@ class _CasualMember {
     this.participantId,
     this.isHost = false,
     this.joinedViaQr = false,
-    this.shareValue = 1,
   });
 
   final String key;
@@ -58,7 +57,7 @@ class _CasualMember {
   String? participantId;
   final bool isHost;
   bool joinedViaQr;
-  int shareValue;
+  int shareValue = 1;
 }
 
 enum _CasualDraftStatusState { unsaved, saving, saved, error }
@@ -157,7 +156,6 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
         displayName: hostName,
         userId: user?.id,
         isHost: true,
-        shareValue: 1,
       ),
     ];
     _ensureMemberControllers(_members.first);
@@ -357,7 +355,7 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
   Future<String?> _persistDraft() async {
     if (_activeDraftSave != null) {
       _pendingDraftResave = true;
-      return _activeDraftSave;
+      return await _activeDraftSave;
     }
     final title = _effectiveDraftTitle();
     final total = _totalPaise;
@@ -369,7 +367,7 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
     if (mounted) {
       setState(() => _draftStatus = _CasualDraftStatusState.saving);
     }
-    String? savedId = _sessionId;
+    var savedId = _sessionId;
     try {
       final repo = ref.read(sessionRepositoryProvider);
       final meta = {
@@ -486,9 +484,8 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
       () => TextEditingController(text: '1'),
     );
     if (!_paidControllers.containsKey(m.key)) {
-      final ctrl = TextEditingController(text: '');
-      ctrl.addListener(_onChanged);
-      _paidControllers[m.key] = ctrl;
+      _paidControllers[m.key] = TextEditingController(text: '')
+        ..addListener(_onChanged);
     }
   }
 
@@ -1232,8 +1229,9 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
         ..invalidate(activeSessionsProvider)
         ..invalidate(hostDraftSessionsProvider);
       if (_isEventLinked) {
-        ref.invalidate(eventDetailProvider(widget.args.eventId!));
-        ref.invalidate(eventsHubProvider);
+        ref
+          ..invalidate(eventDetailProvider(widget.args.eventId!))
+          ..invalidate(eventsHubProvider);
       }
       if (!mounted) {
         return;

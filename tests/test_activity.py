@@ -1,5 +1,6 @@
 """Unit, privacy, balance-invariant, and API tests for the Activity tab endpoints."""
 
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -39,7 +40,7 @@ def _mock_db_cm() -> Any:
     conn = MagicMock()
 
     @asynccontextmanager
-    async def _cm() -> Any:
+    async def _cm() -> AsyncGenerator[MagicMock]:
         yield conn
 
     return _cm
@@ -258,7 +259,7 @@ async def test_activity_overview_balances_dedup_and_sections() -> None:
         },
     ]
 
-    transfer_rows = [
+    transfer_rows: list[dict[str, Any]] = [
         {
             "transfer_id": TR_OUT_UNPAID,
             "session_id": S_MULTI_PAYER,

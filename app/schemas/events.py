@@ -58,7 +58,7 @@ class CreateEventRequest(BaseModel):
     title: str = Field(..., min_length=1, max_length=80)
     icon_key: EventIconKey = "event"
     simplify_debts: StrictBool = True
-    host_display_name: str = Field("Host", min_length=1, max_length=40)
+    host_display_name: str = Field(default="Host", min_length=1, max_length=40)
     members: list[EventMemberInput] = Field(
         default_factory=list[EventMemberInput],
         max_length=29,

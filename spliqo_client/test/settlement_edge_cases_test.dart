@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/storage/secure_storage_service.dart';
 import 'package:spliqo/core/utils/payment_assist_service.dart';
 import 'package:spliqo/data/repositories/payment_repository.dart';
@@ -144,7 +144,8 @@ class _TestSettlementRoomNotifier extends SessionRoomNotifier {
     }
   }
 
-  void pushState(SessionRoomState next) {
+  SessionRoomState get currentState => state;
+  set currentState(SessionRoomState next) {
     state = next;
   }
 }
@@ -1014,25 +1015,23 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(SettlementScreen), findsOneWidget);
 
-        notifier.pushState(
-          notifier.state.copyWith(
-            settlements: const [
-              SettlementModel(
-                participantId: 'part-host',
-                sessionId: sessionId,
-                finalAmountPaise: 30000,
-                payPreference: PayPreference.payToHost,
-                payStatus: PayStatus.paid,
-              ),
-              SettlementModel(
-                participantId: 'part-guest',
-                sessionId: sessionId,
-                finalAmountPaise: 30000,
-                payPreference: PayPreference.payLater,
-                payStatus: PayStatus.unpaid,
-              ),
-            ],
-          ),
+        notifier.currentState = notifier.state.copyWith(
+          settlements: const [
+            SettlementModel(
+              participantId: 'part-host',
+              sessionId: sessionId,
+              finalAmountPaise: 30000,
+              payPreference: PayPreference.payToHost,
+              payStatus: PayStatus.paid,
+            ),
+            SettlementModel(
+              participantId: 'part-guest',
+              sessionId: sessionId,
+              finalAmountPaise: 30000,
+              payPreference: PayPreference.payLater,
+              payStatus: PayStatus.unpaid,
+            ),
+          ],
         );
         await tester.pumpAndSettle();
 

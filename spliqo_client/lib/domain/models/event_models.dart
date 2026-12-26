@@ -1,7 +1,7 @@
 /// Domain models for Phase 4 Multi-Expense Events & Debt Simplification.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/domain/models/session.dart';
 
 enum EventStatus {
@@ -165,7 +165,7 @@ class EventSessionSummaryModel {
     if (rawMeta is Map<Object?, Object?>) {
       for (final e in rawMeta.entries) {
         if (e.key is String && e.value is String) {
-          meta[e.key as String] = e.value as String;
+          meta[e.key! as String] = e.value! as String;
         }
       }
     }

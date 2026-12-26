@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
@@ -337,6 +337,8 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
         discountPaise: _discountPaise,
         roundOffPaise: _roundOffPaise,
       );
+      // RideSegmentCalculator throws ArgumentError for incomplete draft states while typing.
+      // ignore: avoid_catching_errors
     } on ArgumentError {
       return null;
     }
@@ -990,12 +992,13 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
       _distanceMode = RideDistanceMode.manual;
       _stops = [
         for (var i = 0; i < _stops.length; i++)
-          i == stopIdx
-              ? _stops[i].copyWith(
-                  distanceFromPrevMeters: meters,
-                  distanceSource: RideDistanceSource.manual,
-                )
-              : _stops[i],
+          if (i == stopIdx)
+            _stops[i].copyWith(
+              distanceFromPrevMeters: meters,
+              distanceSource: RideDistanceSource.manual,
+            )
+          else
+            _stops[i],
       ];
     });
     _scheduleLiveSync();
@@ -1437,7 +1440,10 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
     final legCount = _stops.length - 1;
     final legPrices = <int?>[
       for (var i = 0; i < legCount; i++)
-        calc != null && i < calc.legs.length ? calc.legs[i].pricePaise : null,
+        if (calc != null && i < calc.legs.length)
+          calc.legs[i].pricePaise
+        else
+          null,
     ];
 
     final estimates = calc != null
@@ -1536,7 +1542,7 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
                                   prefixIcon: const Icon(
                                     Icons.edit_note_rounded,
                                   ),
-                                  border: OutlineInputBorder(
+                                  border: const OutlineInputBorder(
                                     borderRadius: AppRadius.roundedMd,
                                   ),
                                 ),

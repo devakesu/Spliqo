@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
@@ -1241,7 +1241,7 @@ class _LegRow extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     [
-                      if (distText != null) distText,
+                      ?distText,
                       '${claimants.length} ${claimants.length == 1 ? 'rider' : 'riders'}',
                     ].join(' · '),
                     style: theme.textTheme.labelSmall?.copyWith(

@@ -26,7 +26,7 @@ SupabaseClient? tryReadEventSupabaseClient(WidgetRef ref) {
 ///
 /// Follows STANDARDS.md §9:
 /// - Treats `postgres_changes` strictly as invalidation hints, never state.
-/// - Debounces burst events (150 ms) before invoking [onRefresh].
+/// - Debounces burst events (150 ms) before invoking `_onRefresh`.
 /// - Coalesces overlapping refreshes (`_inFlight` + `_pendingRefresh`).
 /// - Resyncs on app resume and after reconnect (`timedOut` / `closed` -> `subscribed`).
 /// - Always unsubscribes and removes the channel on [dispose].

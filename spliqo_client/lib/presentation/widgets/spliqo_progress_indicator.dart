@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
@@ -225,7 +225,7 @@ class _SpliqoOrbitPainter extends CustomPainter {
           startAngle: 0,
           endAngle: innerSweep,
           colors: [
-            secondaryColor.withValues(alpha: 0.0),
+            secondaryColor.withValues(alpha: 0),
             secondaryColor.withValues(alpha: 0.35),
             secondaryColor.withValues(alpha: 0.72),
           ],

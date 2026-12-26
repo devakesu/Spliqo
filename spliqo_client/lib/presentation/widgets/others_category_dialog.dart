@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/constants/feature_flags.dart';
@@ -15,7 +15,7 @@ enum OthersSubCategory { events, tickets, purchases }
 
 /// Dialog opened when tapping the Others category card on Home.
 ///
-/// Mirrors [TravelCategoryDialog] with Rich Berry accents:
+/// Mirrors `TravelCategoryDialog` with Rich Berry accents:
 /// 1. **Events & Group Trips** (DEFERRED — marked Coming Soon)
 /// 2. **Event & Movie Tickets** (BookMyShow, concerts, seat tiers, separate F&B)
 /// 3. **Casual Purchases** (groceries, gifts, Blinkit, split checkout, quick IOUs)

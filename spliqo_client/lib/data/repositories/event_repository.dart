@@ -52,9 +52,9 @@ class EventRepository {
     final res = await _apiClient.patch(
       '/events/$eventId',
       body: {
-        if (title != null) 'title': title,
-        if (iconKey != null) 'icon_key': iconKey,
-        if (simplifyDebts != null) 'simplify_debts': simplifyDebts,
+        'title': ?title,
+        'icon_key': ?iconKey,
+        'simplify_debts': ?simplifyDebts,
       },
     );
     return EventDetailModel.fromJson(res);

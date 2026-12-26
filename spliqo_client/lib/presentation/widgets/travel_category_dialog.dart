@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
@@ -13,7 +13,7 @@ enum TravelSubCategory { autoTaxi, busMetro, train }
 
 /// Dialog opened when tapping the Travel category card on Home.
 ///
-/// Mirrors [FoodBillEntryDialog] using Travel accents:
+/// Mirrors `FoodBillEntryDialog` using Travel accents:
 /// 1. **Auto / Taxi / Fuel** (active — shared segment ride & fuel split)
 /// 2. **Bus / Metro** (active — unnamed fare buckets)
 /// 3. **Train** (active — passenger-wise IRCTC/train tickets)

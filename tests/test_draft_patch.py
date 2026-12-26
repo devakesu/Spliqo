@@ -1,5 +1,6 @@
 """Unit tests for partial PATCH draft updates and optimistic concurrency."""
 
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 from unittest.mock import AsyncMock
@@ -67,33 +68,34 @@ def _install_fake_db(
     session_row: dict[str, Any] | None,
 ) -> tuple[AsyncMock, AsyncMock]:
     @asynccontextmanager
-    async def fake_get_db_connection() -> Any:
+    async def fake_get_db_connection() -> AsyncGenerator[_FakeConnection]:
         yield _FakeConnection()
 
     async def fake_lock(_conn: Any, _session_id: str) -> dict[str, Any] | None:
         return session_row
 
-    patch_mock = AsyncMock(
-        side_effect=lambda **_kwargs: (
+    async def fake_patch(**kwargs: Any) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        return (
             {
                 **(session_row or {}),
-                "title": _kwargs["title"] or (session_row or {})["title"],
-                "subtotal_paise": _kwargs["subtotal_paise"],
-                "tax_paise": _kwargs["tax_paise"],
-                "service_charge_paise": _kwargs["service_charge_paise"],
-                "discount_paise": _kwargs["discount_paise"],
-                "round_off_paise": _kwargs["round_off_paise"],
-                "total_paise": _kwargs["total_paise"],
+                "title": kwargs["title"] or (session_row or {})["title"],
+                "subtotal_paise": kwargs["subtotal_paise"],
+                "tax_paise": kwargs["tax_paise"],
+                "service_charge_paise": kwargs["service_charge_paise"],
+                "discount_paise": kwargs["discount_paise"],
+                "round_off_paise": kwargs["round_off_paise"],
+                "total_paise": kwargs["total_paise"],
                 "bill_metadata": (
-                    _kwargs["bill_metadata"]
-                    if _kwargs["bill_metadata"] is not None
+                    kwargs["bill_metadata"]
+                    if kwargs["bill_metadata"] is not None
                     else (session_row or {}).get("bill_metadata", {})
                 ),
                 "revision": int((session_row or {}).get("revision", 0)) + 1,
             },
             _base_items(),
-        ),
-    )
+        )
+
+    patch_mock = AsyncMock(side_effect=fake_patch)
     audit_mock = AsyncMock()
 
     monkeypatch.setattr(sessions_service, "get_db_connection", fake_get_db_connection)
@@ -119,10 +121,12 @@ async def test_patch_title_only_preserves_totals_and_skips_items(
     assert resp.title == "Paragon Calicut"
     assert resp.revision == 3
     assert resp.total_paise == 10600
+    assert patch_mock.await_args is not None
     patch_kwargs = patch_mock.await_args.kwargs
     assert patch_kwargs["items"] is None
     assert patch_kwargs["bill_metadata"] is None
     assert patch_kwargs["subtotal_paise"] == 10000
+    assert audit_mock.await_args is not None
     audit_after = audit_mock.await_args.kwargs["after_state"]
     assert audit_after["changed_fields"] == ["title"]
     assert "bill_metadata" not in audit_after
@@ -143,6 +147,8 @@ async def test_patch_tax_only_recomputes_total_without_touching_items(
 
     assert resp.tax_paise == 1200
     assert resp.total_paise == 11300
+    assert patch_mock.await_args is not None
+    assert audit_mock.await_args is not None
     assert patch_mock.await_args.kwargs["items"] is None
     assert audit_mock.await_args.kwargs["after_state"]["changed_fields"] == ["tax_paise"]
 
@@ -169,6 +175,7 @@ async def test_patch_items_updates_subtotal_and_total(
 
     assert resp.subtotal_paise == 15000
     assert resp.total_paise == 15600
+    assert patch_mock.await_args is not None
     assert len(patch_mock.await_args.kwargs["items"]) == 2
 
 
@@ -279,6 +286,7 @@ async def test_patch_bill_metadata_redacted_from_audit_log(
         ),
     )
 
+    assert audit_mock.await_args is not None
     audit_after = audit_mock.await_args.kwargs["after_state"]
     assert audit_after["changed_fields"] == ["bill_metadata"]
     assert "bill_metadata" not in audit_after
@@ -303,6 +311,7 @@ async def test_delete_session_allows_draft_and_active_and_redacts_audit(
 
     assert resp == {"status": "deleted", "session_id": row["id"]}
     delete_mock.assert_awaited_once()
+    assert audit_mock.await_args is not None
     audit_kwargs = audit_mock.await_args.kwargs
     assert audit_kwargs["action"] == "session_deleted"
     assert "bill_metadata" not in audit_kwargs["before_state"]

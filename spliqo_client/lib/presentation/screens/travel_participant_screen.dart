@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/router/route_paths.dart';
@@ -26,7 +26,7 @@ import 'package:spliqo/state/session_providers.dart';
 
 /// Dedicated participant screen for Travel (Bus / Metro / Train) splits.
 ///
-/// Separate from the Food [ActiveRoomScreen] so Travel travellers see:
+/// Separate from the Food `ActiveRoomScreen` so Travel travellers see:
 /// - Assigned tickets (`host_assigned` locked vs `self` removable)
 /// - Available unclaimed tickets to select (when `status == active`)
 /// - Calm real-time waiting state while the host adds or assigns tickets

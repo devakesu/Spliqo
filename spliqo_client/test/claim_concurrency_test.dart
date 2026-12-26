@@ -9,10 +9,10 @@ import 'package:spliqo/state/session_providers.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class _FakeAuth {
-  final currentUser = User(
+  final currentUser = const User(
     id: 'user-me',
-    appMetadata: const {},
-    userMetadata: const {},
+    appMetadata: {},
+    userMetadata: {},
     aud: 'authenticated',
     createdAt: '2026-12-23T00:00:00Z',
   );
@@ -37,7 +37,7 @@ class _FakeGoTrueClient implements GoTrueClient {
 }
 
 class _ConcurrencySessionRepo implements SessionRepository {
-  _ConcurrencySessionRepo({required this.session, required this.participants});
+  new({required this.session, required this.participants});
 
   final SessionModel session;
   final List<ParticipantModel> participants;
@@ -396,15 +396,16 @@ void main() {
     );
 
     test('failed claim on item B rolls back only item B while keeping item A selected', () async {
-      final repo = _ConcurrencySessionRepo(
-        session: session,
-        participants: const [me, other],
-      );
-      repo.onClaim = (itemId) async {
-        if (itemId == 'item-b') {
-          throw Exception('network failure');
-        }
-      };
+      final repo =
+          _ConcurrencySessionRepo(
+              session: session,
+              participants: const [me, other],
+            )
+            ..onClaim = (itemId) async {
+              if (itemId == 'item-b') {
+                throw Exception('network failure');
+              }
+            };
 
       final container = createContainer(repo);
       final notifier = container.read(sessionRoomProvider(sessionId).notifier);

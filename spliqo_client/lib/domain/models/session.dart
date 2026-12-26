@@ -473,7 +473,7 @@ class ParticipantModel {
   bool get isPlaceholder =>
       isPlaceholderFlag ?? (userId == null || userId!.isEmpty);
 
-  /// Stable deterministic seed for [ParticipantAvatar].
+  /// Stable deterministic seed for `ParticipantAvatar`.
   String get avatarSeed =>
       (userId != null && userId!.isNotEmpty) ? userId! : id;
 

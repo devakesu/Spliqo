@@ -197,16 +197,16 @@ class CreateDraftSessionRequest(BaseModel):
     title: str = Field(..., min_length=1, max_length=80)
     category: SessionCategory = "food"
     subtotal_paise: StrictInt = Field(..., ge=1, le=MAX_RECEIPT_TOTAL_PAISE)
-    tax_paise: StrictInt = Field(0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
-    service_charge_paise: StrictInt = Field(0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
-    discount_paise: StrictInt = Field(0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    tax_paise: StrictInt = Field(default=0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    service_charge_paise: StrictInt = Field(default=0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    discount_paise: StrictInt = Field(default=0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
     round_off_paise: StrictInt = Field(
-        0,
+        default=0,
         ge=-MAX_RECEIPT_TOTAL_PAISE,
         le=MAX_RECEIPT_TOTAL_PAISE,
     )
     total_paise: StrictInt = Field(..., ge=1, le=MAX_RECEIPT_TOTAL_PAISE)
-    host_display_name: str = Field("Host", min_length=1, max_length=40)
+    host_display_name: str = Field(default="Host", min_length=1, max_length=40)
     bill_metadata: dict[str, str] = Field(default_factory=dict[str, str])
     items: list[CreateDraftItemSchema] = Field(..., min_length=1, max_length=200)
     ride_details: RideDetailsRequest | None = None
@@ -233,13 +233,13 @@ class UpdateDraftSessionRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    title: str | None = Field(None, min_length=1, max_length=80)
+    title: str | None = Field(default=None, min_length=1, max_length=80)
     subtotal_paise: StrictInt = Field(..., ge=1, le=MAX_RECEIPT_TOTAL_PAISE)
-    tax_paise: StrictInt = Field(0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
-    service_charge_paise: StrictInt = Field(0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
-    discount_paise: StrictInt = Field(0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    tax_paise: StrictInt = Field(default=0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    service_charge_paise: StrictInt = Field(default=0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    discount_paise: StrictInt = Field(default=0, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
     round_off_paise: StrictInt = Field(
-        0,
+        default=0,
         ge=-MAX_RECEIPT_TOTAL_PAISE,
         le=MAX_RECEIPT_TOTAL_PAISE,
     )
@@ -274,25 +274,33 @@ class PatchDraftSessionRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    expected_revision: StrictInt | None = Field(None, ge=0)
-    title: str | None = Field(None, min_length=1, max_length=80)
-    subtotal_paise: StrictInt | None = Field(None, ge=1, le=MAX_RECEIPT_TOTAL_PAISE)
-    tax_paise: StrictInt | None = Field(None, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    expected_revision: StrictInt | None = Field(default=None, ge=0)
+    title: str | None = Field(default=None, min_length=1, max_length=80)
+    subtotal_paise: StrictInt | None = Field(
+        default=None,
+        ge=1,
+        le=MAX_RECEIPT_TOTAL_PAISE,
+    )
+    tax_paise: StrictInt | None = Field(default=None, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
     service_charge_paise: StrictInt | None = Field(
-        None,
+        default=None,
         ge=0,
         le=MAX_RECEIPT_TOTAL_PAISE,
     )
-    discount_paise: StrictInt | None = Field(None, ge=0, le=MAX_RECEIPT_TOTAL_PAISE)
+    discount_paise: StrictInt | None = Field(
+        default=None,
+        ge=0,
+        le=MAX_RECEIPT_TOTAL_PAISE,
+    )
     round_off_paise: StrictInt | None = Field(
-        None,
+        default=None,
         ge=-MAX_RECEIPT_TOTAL_PAISE,
         le=MAX_RECEIPT_TOTAL_PAISE,
     )
-    total_paise: StrictInt | None = Field(None, ge=1, le=MAX_RECEIPT_TOTAL_PAISE)
+    total_paise: StrictInt | None = Field(default=None, ge=1, le=MAX_RECEIPT_TOTAL_PAISE)
     bill_metadata: dict[str, str] | None = None
     items: list[CreateDraftItemSchema] | None = Field(
-        None,
+        default=None,
         min_length=1,
         max_length=200,
     )

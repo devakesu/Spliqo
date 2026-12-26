@@ -259,6 +259,7 @@ async def test_finalize_session_encrypts_payout_method_and_saves_to_profile() ->
     upsert_session_mock.assert_awaited_once()
     append_upi_mock.assert_awaited_once()
     # SECURITY: audit log records masked VPA only, never plaintext.
+    assert audit_mock.await_args is not None
     audit_kwargs = audit_mock.await_args.kwargs
     assert "new@okaxis" not in str(audit_kwargs)
     assert audit_kwargs["after_state"]["payout_method_type"] == "upi_id"
@@ -271,9 +272,9 @@ async def test_get_payment_intent_auth_and_eligibility_guards() -> None:
         patch("app.services.payments_service.get_db_connection", _fake_db_cm()),
         patch("app.repositories.sessions_repo.get_session_by_id", AsyncMock(return_value=_session_row())),
         patch("app.repositories.sessions_repo.get_participant", AsyncMock(return_value=None)),
+        pytest.raises(NotFoundError),
     ):
-        with pytest.raises(NotFoundError):
-            await payments_service.get_payment_intent(_GUEST_USER_ID, _SESSION_ID)
+        await payments_service.get_payment_intent(_GUEST_USER_ID, _SESSION_ID)
 
     with (
         patch("app.services.payments_service.get_db_connection", _fake_db_cm()),
@@ -282,9 +283,9 @@ async def test_get_payment_intent_auth_and_eligibility_guards() -> None:
             "app.repositories.sessions_repo.get_participant",
             AsyncMock(return_value={"id": _HOST_PID, "role": "host"}),
         ),
+        pytest.raises(ConflictError),
     ):
-        with pytest.raises(ConflictError):
-            await payments_service.get_payment_intent(_HOST_USER_ID, _SESSION_ID)
+        await payments_service.get_payment_intent(_HOST_USER_ID, _SESSION_ID)
 
     with (
         patch("app.services.payments_service.get_db_connection", _fake_db_cm()),
@@ -305,9 +306,9 @@ async def test_get_payment_intent_auth_and_eligibility_guards() -> None:
                 },
             ),
         ),
+        pytest.raises(ConflictError),
     ):
-        with pytest.raises(ConflictError):
-            await payments_service.get_payment_intent(_GUEST_USER_ID, _SESSION_ID)
+        await payments_service.get_payment_intent(_GUEST_USER_ID, _SESSION_ID)
 
 
 @pytest.mark.asyncio
@@ -371,9 +372,9 @@ async def test_update_payment_preference_blocked_once_pending_or_paid(status: st
                 },
             ),
         ),
+        pytest.raises(ConflictError),
     ):
-        with pytest.raises(ConflictError):
-            await payments_service.update_payment_preference(_GUEST_USER_ID, _SESSION_ID, "pay_later")
+        await payments_service.update_payment_preference(_GUEST_USER_ID, _SESSION_ID, "pay_later")
 
 
 @pytest.mark.asyncio
@@ -423,9 +424,9 @@ async def test_confirm_payment_idor_and_role_guards() -> None:
     with (
         patch("app.services.payments_service.get_db_connection", _fake_db_cm()),
         patch("app.repositories.sessions_repo.lock_session_for_share", AsyncMock(return_value=_session_row())),
+        pytest.raises(ForbiddenError),
     ):
-        with pytest.raises(ForbiddenError):
-            await payments_service.confirm_payment(_GUEST_USER_ID, _SESSION_ID, _GUEST_PID, "confirm_paid")
+        await payments_service.confirm_payment(_GUEST_USER_ID, _SESSION_ID, _GUEST_PID, "confirm_paid")
 
     with (
         patch("app.services.payments_service.get_db_connection", _fake_db_cm()),
@@ -442,9 +443,9 @@ async def test_confirm_payment_idor_and_role_guards() -> None:
                 },
             ),
         ),
+        pytest.raises(NotFoundError),
     ):
-        with pytest.raises(NotFoundError):
-            await payments_service.confirm_payment(_HOST_USER_ID, _SESSION_ID, _GUEST_PID, "confirm_paid")
+        await payments_service.confirm_payment(_HOST_USER_ID, _SESSION_ID, _GUEST_PID, "confirm_paid")
 
 
 @pytest.mark.asyncio

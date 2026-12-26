@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
 
 /// Smooth animated counter for running estimated or final share amounts in pure integer paise.

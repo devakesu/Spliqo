@@ -323,9 +323,10 @@ def test_event_schemas_reject_unknown_fields() -> None:
         JoinEventRequest(token="short")
 
 
-def test_events_feature_gated_off_by_default() -> None:
+@pytest.mark.asyncio
+async def test_events_feature_gated_off_by_default() -> None:
     """DEFERRED: Events & Group Trips must be disabled by default and return 503."""
-    from fastapi.testclient import TestClient
+    from httpx import ASGITransport, AsyncClient
 
     from app.core.config import settings
     from app.core.errors import FeatureDisabledError
@@ -344,16 +345,22 @@ def test_events_feature_gated_off_by_default() -> None:
         "00000000-0000-0000-0000-000000000001"
     )
     try:
-        client = TestClient(app)
-        for method, path, body in (
+        cases: list[tuple[str, str, dict[str, str] | None]] = [
             ("GET", "/v1/events", None),
             ("POST", "/v1/events", {"title": "Trip", "icon_key": "trip"}),
             ("POST", "/v1/events/join", {"token": "a" * 24, "display_name": "Alice"}),
             ("GET", "/v1/events/00000000-0000-0000-0000-000000000001", None),
-        ):
-            res = client.request(method, path, json=body)
-            assert res.status_code == 503, f"{method} {path} returned {res.status_code}"
-            assert res.json()["error"]["code"] == "feature_coming_soon"
+        ]
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            for method, path, body in cases:
+                res = await client.request(method, path, json=body)
+                assert res.status_code == 503, (
+                    f"{method} {path} returned {res.status_code}"
+                )
+                assert res.json()["error"]["code"] == "feature_coming_soon"
     finally:
         app.dependency_overrides.clear()
 

@@ -1,5 +1,6 @@
 """Phase 3 backend security, rate-limit, upload, lock-order, and invariant tests."""
 
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from io import BytesIO
 from pathlib import Path
@@ -32,14 +33,14 @@ def _fake_db_cm(conn: Any = None) -> Any:
     target.transaction = MagicMock(return_value=tx)
 
     @asynccontextmanager
-    async def _cm() -> Any:
+    async def _cm() -> AsyncGenerator[Any]:
         yield target
 
     return _cm
 
 
 def test_rate_limiter_uses_actor_id_contextvar_before_ip() -> None:
-    scope = {
+    scope: dict[str, Any] = {
         "type": "http",
         "method": "GET",
         "path": "/v1/sessions",
@@ -58,7 +59,7 @@ def test_rate_limiter_uses_actor_id_contextvar_before_ip() -> None:
 
 @pytest.mark.asyncio
 async def test_middleware_order_and_413_headers() -> None:
-    cls_names = [m.cls.__name__ for m in app.user_middleware]
+    cls_names = [getattr(m.cls, "__name__", "") for m in app.user_middleware]
     # Starlette stores outermost first in user_middleware.
     assert cls_names.index("CorrelationIdMiddleware") < cls_names.index(
         "RequestLoggingMiddleware",
@@ -178,6 +179,9 @@ async def test_join_event_locks_event_before_invite() -> None:
         call_order.append("lock_event_for_update")
         return {"id": "11111111-1111-1111-1111-111111111111", "status": "open"}
 
+    def _identity(row: dict[str, Any]) -> dict[str, Any]:
+        return row
+
     with (
         patch.object(events_service, "get_db_connection", _fake_db_cm()),
         patch.object(events_service.events_repo, "get_event_invite_by_hash", side_effect=_get_invite),
@@ -187,7 +191,11 @@ async def test_join_event_locks_event_before_invite() -> None:
             "get_active_member_by_user",
             AsyncMock(return_value={"id": "mem-1"}),
         ),
-        patch.object(events_service, "_validate_invite_row", side_effect=lambda r: r),
+        patch.object(
+            events_service,
+            "_validate_invite_row",
+            side_effect=_identity,
+        ),
     ):
         resp = await events_service.join_event_via_invite(
             user_id="22222222-2222-2222-2222-222222222222",

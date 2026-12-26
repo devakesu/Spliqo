@@ -1,6 +1,7 @@
 """Wave 2 security, money integrity, state-machine, and contract tests."""
 
 import uuid
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -44,7 +45,7 @@ def _fake_db_cm(conn: Any = None) -> Any:
     target_conn.transaction = MagicMock(return_value=tx)
 
     @asynccontextmanager
-    async def _cm() -> Any:
+    async def _cm() -> AsyncGenerator[Any]:
         yield target_conn
 
     return _cm
@@ -138,13 +139,13 @@ async def test_patch_draft_ride_requires_ride_details_for_money_changes() -> Non
             "app.repositories.sessions_repo.lock_session_for_update",
             AsyncMock(return_value=session_row),
         ),
+        pytest.raises(SpliqoBaseError) as exc_info,
     ):
-        with pytest.raises(SpliqoBaseError) as exc_info:
-            await sessions_service.patch_draft(
-                HOST_ID,
-                SESSION_ID,
-                PatchDraftSessionRequest(tax_paise=500, total_paise=50500),
-            )
+        await sessions_service.patch_draft(
+            HOST_ID,
+            SESSION_ID,
+            PatchDraftSessionRequest(tax_paise=500, total_paise=50500),
+        )
     assert exc_info.value.code == "missing_ride_details"
     assert exc_info.value.status_code == 422
 
@@ -158,13 +159,13 @@ async def test_update_ticket_assignments_rejects_food_and_shared_fee() -> None:
             "app.repositories.sessions_repo.lock_session_for_update",
             AsyncMock(return_value={"id": SESSION_ID, "host_id": HOST_ID, "category": "food", "status": "active"}),
         ),
+        pytest.raises(SpliqoBaseError) as exc_info,
     ):
-        with pytest.raises(SpliqoBaseError) as exc_info:
-            await sessions_service.update_ticket_assignments(
-                HOST_ID,
-                SESSION_ID,
-                UpdateTicketAssignmentsRequest(assignments=[]),
-            )
+        await sessions_service.update_ticket_assignments(
+            HOST_ID,
+            SESSION_ID,
+            UpdateTicketAssignmentsRequest(assignments=[]),
+        )
     assert exc_info.value.code == "invalid_category_operation"
 
     with (
@@ -181,15 +182,15 @@ async def test_update_ticket_assignments_rejects_food_and_shared_fee() -> None:
             "app.repositories.sessions_repo.list_participants",
             AsyncMock(return_value=[{"id": HOST_PID, "role": "host"}]),
         ),
+        pytest.raises(SpliqoBaseError) as fee_exc,
     ):
-        with pytest.raises(SpliqoBaseError) as fee_exc:
-            await sessions_service.update_ticket_assignments(
-                HOST_ID,
-                SESSION_ID,
-                UpdateTicketAssignmentsRequest(
-                    assignments=[TicketAssignmentEntry(item_id=uuid.UUID(FEE_ID), participant_ids=[uuid.UUID(HOST_PID)])],
-                ),
-            )
+        await sessions_service.update_ticket_assignments(
+            HOST_ID,
+            SESSION_ID,
+            UpdateTicketAssignmentsRequest(
+                assignments=[TicketAssignmentEntry(item_id=uuid.UUID(FEE_ID), participant_ids=[uuid.UUID(HOST_PID)])],
+            ),
+        )
     assert fee_exc.value.code == "invalid_item_kind"
 
 
@@ -202,13 +203,13 @@ async def test_create_invite_rejects_slot_on_food_and_shared_fee() -> None:
             "app.repositories.sessions_repo.lock_session_for_update",
             AsyncMock(return_value={"id": SESSION_ID, "host_id": HOST_ID, "category": "food", "status": "active"}),
         ),
+        pytest.raises(ConflictError) as exc_info,
     ):
-        with pytest.raises(ConflictError) as exc_info:
-            await participants_service.create_invite(
-                HOST_ID,
-                SESSION_ID,
-                request_data=CreateInviteRequest(target_item_id=uuid.UUID(ITEM_1)),
-            )
+        await participants_service.create_invite(
+            HOST_ID,
+            SESSION_ID,
+            request_data=CreateInviteRequest(target_item_id=uuid.UUID(ITEM_1)),
+        )
     assert exc_info.value.code == "invalid_category_operation"
 
 
@@ -230,16 +231,16 @@ async def test_resolve_unclaimed_rejects_foreign_target_participant() -> None:
             "app.repositories.sessions_repo.list_participants",
             AsyncMock(return_value=[{"id": HOST_PID, "role": "host"}]),
         ),
+        pytest.raises(NotFoundError),
     ):
-        with pytest.raises(NotFoundError):
-            await sessions_service.resolve_unclaimed_items(
-                HOST_ID,
-                SESSION_ID,
-                ResolveUnclaimedRequest(
-                    action="assign_to_participant",
-                    target_participant_id=uuid.UUID(OTHER_PID),
-                ),
-            )
+        await sessions_service.resolve_unclaimed_items(
+            HOST_ID,
+            SESSION_ID,
+            ResolveUnclaimedRequest(
+                action="assign_to_participant",
+                target_participant_id=uuid.UUID(OTHER_PID),
+            ),
+        )
 
 
 @pytest.mark.asyncio
@@ -251,9 +252,9 @@ async def test_mark_payment_pending_rejects_non_finalized_session() -> None:
             "app.repositories.sessions_repo.lock_session_for_share",
             AsyncMock(return_value={"id": SESSION_ID, "host_id": HOST_ID, "status": "reviewing"}),
         ),
+        pytest.raises(ConflictError),
     ):
-        with pytest.raises(ConflictError):
-            await payments_service.mark_payment_pending(GUEST_ID, SESSION_ID)
+        await payments_service.mark_payment_pending(GUEST_ID, SESSION_ID)
 
 
 @pytest.mark.asyncio
@@ -291,6 +292,9 @@ async def test_finalize_session_resyncs_shared_fees_and_auto_marks_zero_balance_
     async def _fake_replace(_c: Any, _s: str, item_id: str, pids: list[str]) -> None:
         claims_state[item_id] = list(pids)
 
+    async def _fake_get_claims(_c: Any, _s: str) -> dict[str, list[str]]:
+        return dict(claims_state)
+
     bulk_mock = AsyncMock()
     with (
         patch("app.services.sessions_service.get_db_connection", _fake_db_cm()),
@@ -302,7 +306,7 @@ async def test_finalize_session_resyncs_shared_fees_and_auto_marks_zero_balance_
         patch("app.repositories.sessions_repo.lock_session_for_update", AsyncMock(return_value={**session_row, "event_id": None})),
         patch("app.repositories.sessions_repo.list_participants", AsyncMock(return_value=participants)),
         patch("app.repositories.sessions_repo.get_session_items", AsyncMock(return_value=items)),
-        patch("app.repositories.claims_repo.get_claims_by_session", AsyncMock(side_effect=lambda _c, _s: dict(claims_state))),
+        patch("app.repositories.claims_repo.get_claims_by_session", AsyncMock(side_effect=_fake_get_claims)),
         patch("app.repositories.claims_repo.replace_item_claims_host", AsyncMock(side_effect=_fake_replace)),
         patch("app.repositories.settlements_repo.bulk_create_settlements", bulk_mock),
         patch("app.services.sessions_service._persist_session_payout_method", AsyncMock(return_value="h***@okaxis")),
@@ -364,19 +368,21 @@ async def test_ride_placeholder_gets_host_assigned_legs_and_draft_user_defers() 
 @pytest.mark.asyncio
 async def test_slot_taken_raises_conflict_and_host_cannot_claim_slot() -> None:
     """H4: Claimed slot raises invite_slot_taken; host cannot absorb placeholder slot."""
-    with patch(
-        "app.repositories.invites_repo.claim_placeholder_participant",
-        AsyncMock(return_value=None),
+    with (
+        patch(
+            "app.repositories.invites_repo.claim_placeholder_participant",
+            AsyncMock(return_value=None),
+        ),
+        pytest.raises(ConflictError) as taken,
     ):
-        with pytest.raises(ConflictError) as taken:
-            await participants_service._resolve_slot_participant(
-                MagicMock(),
-                SESSION_ID,
-                GUEST_ID,
-                "Guest",
-                existing=None,
-                target_participant_id=OTHER_PID,
-            )
+        await participants_service._resolve_slot_participant(
+            MagicMock(),
+            SESSION_ID,
+            GUEST_ID,
+            "Guest",
+            existing=None,
+            target_participant_id=OTHER_PID,
+        )
     assert taken.value.code == "invite_slot_taken"
 
     with pytest.raises(ConflictError) as host_err:

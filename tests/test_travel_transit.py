@@ -1,7 +1,7 @@
 """Tests for Phase 2 Travel (Bus / Metro / Train) backend API, OCR, duplicates, placeholders, and slot invites."""
 
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from io import BytesIO
 from typing import Any
@@ -47,7 +47,7 @@ def _make_jpeg_bytes(color: tuple[int, int, int] = (20, 80, 160), size: int = 40
 
 def _mock_db_conn(conn: MagicMock) -> Any:
     @asynccontextmanager
-    async def _ctx() -> AsyncIterator[MagicMock]:
+    async def _ctx() -> AsyncGenerator[MagicMock]:
         yield conn
 
     return _ctx
@@ -170,7 +170,7 @@ async def test_parse_travel_documents_mock_named_and_unnamed(
 
 
 @asynccontextmanager
-async def _http_client() -> AsyncIterator[AsyncClient]:
+async def _http_client() -> AsyncGenerator[AsyncClient]:
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
@@ -351,6 +351,7 @@ async def test_create_placeholders_skips_existing_and_adds_new_in_same_batch() -
     assert {p["id"] for p in body["participants"]} == {PLACEHOLDER_ID, new_placeholder_id}
     # Only the genuinely new phone number triggered an INSERT.
     add_placeholder_mock.assert_awaited_once()
+    assert audit_mock.await_args is not None
     audit_after = audit_mock.await_args.kwargs["after_state"]
     assert audit_after["added_count"] == 1
     assert audit_after["duplicate_skipped_count"] == 2
@@ -674,6 +675,7 @@ async def test_slot_invite_preview_and_join_upgrades_placeholder() -> None:
             assert jbody["user_id"] == GUEST_ID
             assert jbody["is_placeholder"] is False
             insert_claim_mock.assert_awaited_once()
+            assert insert_claim_mock.await_args is not None
             assert insert_claim_mock.await_args.kwargs["source"] == "host_assigned"
             increment_mock.assert_awaited_once()
 
@@ -824,7 +826,7 @@ async def test_update_draft_allows_active_only_for_travel_and_enforces_item_kind
     from app.services import sessions_service
 
     conn = _make_conn()
-    travel_active = {
+    travel_active: dict[str, Any] = {
         "id": SESSION_ID,
         "host_id": HOST_ID,
         "title": "Train Trip",
@@ -840,7 +842,7 @@ async def test_update_draft_allows_active_only_for_travel_and_enforces_item_kind
         "revision": 1,
         "bill_metadata": {},
     }
-    food_active = {**travel_active, "category": "food"}
+    food_active: dict[str, Any] = {**travel_active, "category": "food"}
 
     ticket_req = UpdateDraftSessionRequest(
         title="Train Trip",

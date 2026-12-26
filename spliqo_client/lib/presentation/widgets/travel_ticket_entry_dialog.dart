@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
@@ -9,7 +9,7 @@ import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
 
-/// Entry method dialog for Travel -> Bus / Metro / Train, mirroring [FoodBillEntryDialog].
+/// Entry method dialog for Travel -> Bus / Metro / Train, mirroring `FoodBillEntryDialog`.
 class TravelTicketEntryDialog extends StatefulWidget {
   const new({this.showManualOption = true, super.key});
 

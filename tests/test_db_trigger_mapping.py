@@ -1,19 +1,13 @@
 """Unit tests for DB trigger SQLSTATE mappings and static migration lint."""
 
 import json
-import sys
-from pathlib import Path
+from typing import Any
 
 import pytest
 from starlette.requests import Request
 
 from app.main import _DB_TRIGGER_STATUS, postgres_exception_handler
-
-_SCRIPTS_DIR = Path(__file__).resolve().parent.parent / "scripts"
-if str(_SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(_SCRIPTS_DIR))
-
-from lint_migrations import lint_migrations  # type: ignore[import-not-found]
+from scripts.lint_migrations import lint_migrations
 
 
 class _FakePostgresError(Exception):
@@ -23,7 +17,7 @@ class _FakePostgresError(Exception):
 
 
 def _make_request() -> Request:
-    scope = {
+    scope: dict[str, Any] = {
         "type": "http",
         "method": "POST",
         "path": "/v1/sessions/test",
@@ -59,5 +53,5 @@ async def test_phase2_trigger_codes_map_safely(
 
 
 def test_static_migration_catalog_lint_passes() -> None:
-    errors = lint_migrations()
+    errors: list[str] = lint_migrations()
     assert errors == [], f"Migration lint errors: {errors}"

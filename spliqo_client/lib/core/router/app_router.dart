@@ -1,6 +1,8 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:spliqo/core/constants/feature_flags.dart';
 import 'package:spliqo/core/router/route_paths.dart';
@@ -62,10 +64,12 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
           location == '/login-callback' || state.uri.host == 'login-callback';
       if (isLoginCallback) {
         final deepLinkUri = state.uri;
-        Future.microtask(
-          () => ref
-              .read(authNotifierProvider.notifier)
-              .handleAuthDeepLink(deepLinkUri),
+        unawaited(
+          Future.microtask(
+            () => ref
+                .read(authNotifierProvider.notifier)
+                .handleAuthDeepLink(deepLinkUri),
+          ),
         );
         if (!authState.isAuthenticated) {
           return authState.pendingOtp != null

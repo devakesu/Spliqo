@@ -102,7 +102,7 @@ async def test_payout_profile_requires_authentication() -> None:
     assert res_put.status_code == 401
 
 
-def _build_fake_payout_store(user_id: str) -> tuple[
+def _build_fake_payout_store() -> tuple[
     MagicMock,
     dict[str, Any],
     list[dict[str, Any]],
@@ -124,7 +124,7 @@ async def test_upsert_and_get_payout_profile_encrypts_and_audits() -> None:
     """PUT /v1/payout-profile FLE-encrypts phone + UPI IDs and audits masked values."""
     encryptor = get_envelope_encryptor()
     user_id = "00000000-0000-0000-0000-000000000022"
-    mock_conn, stored, audit_events = _build_fake_payout_store(user_id)
+    mock_conn, stored, audit_events = _build_fake_payout_store()
 
     @asynccontextmanager
     async def fake_get_db() -> AsyncGenerator[MagicMock]:
@@ -145,8 +145,8 @@ async def test_upsert_and_get_payout_profile_encrypts_and_audits() -> None:
     async def fake_list_upis(_conn: object, _uid: str) -> list[dict[str, Any]]:
         return list(stored["upis"])
 
-    async def fake_replace_upis(**kwargs: object) -> list[dict[str, Any]]:
-        entries = kwargs["entries"]
+    async def fake_replace_upis(**kwargs: Any) -> list[dict[str, Any]]:
+        entries: list[tuple[int, bytes, str]] = kwargs["entries"]
         assert isinstance(entries, list)
         stored["upis"] = [
             {

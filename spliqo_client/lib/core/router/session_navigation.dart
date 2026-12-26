@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Shared route observer attached to [GoRouter] so root tabs such as
 /// `HomeScreen` can refresh live session lists whenever a pushed flow pops
@@ -32,8 +32,6 @@ void replaceSessionRoute(
   if (router != null) {
     unawaited(router.pushReplacement(goRoutePath, extra: extra));
   } else {
-    unawaited(
-      nav.pushReplacement(MaterialPageRoute<void>(builder: fallbackBuilder)),
-    );
+    nav.pushReplacement(MaterialPageRoute<void>(builder: fallbackBuilder));
   }
 }

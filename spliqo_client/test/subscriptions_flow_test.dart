@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:spliqo/core/theme/app_theme.dart';
 import 'package:spliqo/core/utils/receipt_image_service.dart';
 import 'package:spliqo/core/utils/session_terminology.dart';
@@ -850,22 +850,22 @@ void main() {
   test('SubscriptionRealtimeWatcher debounces bursts and coalesces in-flight refresh', () async {
     var calls = 0;
     final gate = Completer<void>();
-    final watcher = SubscriptionRealtimeWatcher(
-      client: null,
-      channelName: 'test_coalesce',
-      debounceDuration: const Duration(milliseconds: 20),
-      onRefresh: () async {
-        calls++;
-        if (calls == 1) {
-          await gate.future;
-        }
-      },
-    )..start();
-
-    watcher
-      ..scheduleRefresh()
-      ..scheduleRefresh()
-      ..scheduleRefresh();
+    final watcher =
+        SubscriptionRealtimeWatcher(
+            client: null,
+            channelName: 'test_coalesce',
+            debounceDuration: const Duration(milliseconds: 20),
+            onRefresh: () async {
+              calls++;
+              if (calls == 1) {
+                await gate.future;
+              }
+            },
+          )
+          ..start()
+          ..scheduleRefresh()
+          ..scheduleRefresh()
+          ..scheduleRefresh();
     await Future<void>.delayed(const Duration(milliseconds: 40));
     expect(calls, 1);
 

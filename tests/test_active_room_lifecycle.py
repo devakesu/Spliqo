@@ -1,6 +1,7 @@
 """Unit tests for invites, joining/resuming, leave, remove participant, and cancel."""
 
 import hashlib
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -73,7 +74,7 @@ def _participant_row(
 
 def _patch_fake_conn(monkeypatch: pytest.MonkeyPatch, module: Any) -> None:
     @asynccontextmanager
-    async def fake_conn() -> Any:
+    async def fake_conn() -> AsyncGenerator[_FakeConnection]:
         yield _FakeConnection()
 
     monkeypatch.setattr(module, "get_db_connection", fake_conn)
@@ -111,6 +112,7 @@ async def test_create_invite_mints_256_bit_hashed_token_and_rotates(
     assert len(resp.invite_token) >= 40
     assert resp.session_id == _SESSION_ID
     revoke_mock.assert_awaited_once()
+    assert create_mock.await_args is not None
     call_kwargs = create_mock.await_args.kwargs
     expected_hash = hashlib.sha256(resp.invite_token.encode("utf-8")).hexdigest()
     assert call_kwargs["token_hash"] == expected_hash
@@ -328,6 +330,7 @@ async def test_leave_session_auto_advances_when_remaining_completed_and_gt_1(
     assert resp.session_status == "reviewing"
     assert resp.removed_claims_count == 2
     status_mock.assert_awaited_once()
+    assert audit_mock.await_args is not None
     assert audit_mock.await_args.kwargs["action"] == "participant_left"
 
 
@@ -499,6 +502,7 @@ async def test_cancel_session_revokes_invites_and_redacts_audit(
     resp = await sessions_service.cancel_session(user_id=_HOST_ID, session_id=_SESSION_ID)
     assert resp.status == "cancelled"
     revoke_mock.assert_awaited_once()
+    assert audit_mock.await_args is not None
     audit_after = audit_mock.await_args.kwargs["after_state"]
     assert audit_after["revoked_invites_count"] == 2
     assert "bill_metadata" not in audit_after
@@ -569,7 +573,7 @@ async def test_lock_session_allows_two_or_more_participants(
             return [{"id": _GUEST_PART_ID, "user_id": _GUEST_ID}]
 
     @asynccontextmanager
-    async def _fake_get_conn() -> Any:
+    async def _fake_get_conn() -> AsyncGenerator[_FakeLockConnection]:
         yield _FakeLockConnection()
 
     monkeypatch.setattr(sessions_service, "get_db_connection", _fake_get_conn)
@@ -608,6 +612,7 @@ async def test_lock_session_allows_two_or_more_participants(
     resp = await sessions_service.lock_session(user_id=_HOST_ID, session_id=_SESSION_ID)
     assert resp.status == "reviewing"
     status_mock.assert_awaited_once()
+    assert audit_mock.await_args is not None
     audit_after = audit_mock.await_args.kwargs["after_state"]
     assert audit_after["forced"] is True
     assert audit_after["forced_participants"] == [_GUEST_PART_ID]
@@ -645,6 +650,7 @@ async def test_preview_invite_returns_session_name_for_active_room(
     assert resp.session_title == "Friday Biryani"
     assert resp.session_status == "active"
     assert resp.already_joined is False
+    assert invite_mock.await_args is not None
     assert invite_mock.await_args.args[1] == expected_hash
 
 

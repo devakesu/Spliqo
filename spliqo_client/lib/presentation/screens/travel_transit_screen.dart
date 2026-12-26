@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
@@ -1238,9 +1238,10 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
       if (realHost != null) {
         _tickets = [
           for (final t in _tickets)
-            t.assignedParticipantId == _localHostTempId
-                ? t.copyWith(assignedParticipantId: realHost.id)
-                : t,
+            if (t.assignedParticipantId == _localHostTempId)
+              t.copyWith(assignedParticipantId: realHost.id)
+            else
+              t,
         ];
       }
       _participants = serverParticipants;
@@ -1450,9 +1451,10 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
             .toList();
         _tickets = [
           for (final t in _tickets)
-            t.assignedParticipantId == participant.id
-                ? t.copyWith(assignedParticipantId: null, autoMatched: false)
-                : t,
+            if (t.assignedParticipantId == participant.id)
+              t.copyWith(assignedParticipantId: null, autoMatched: false)
+            else
+              t,
         ];
       });
     } on Failure catch (f) {
@@ -1776,12 +1778,10 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
     setState(() {
       _tickets = [
         for (final t in _tickets)
-          t.localId == localId
-              ? t.copyWith(
-                  assignedParticipantId: participantId,
-                  autoMatched: false,
-                )
-              : t,
+          if (t.localId == localId)
+            t.copyWith(assignedParticipantId: participantId, autoMatched: false)
+          else
+            t,
       ];
       _dirtyAssignmentLocalIds.add(localId);
     });
@@ -2324,7 +2324,7 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
           _dirtyAssignmentLocalIds.remove(ticket.localId);
           _tickets = [
             for (final x in _tickets)
-              x.localId == ticket.localId ? x.copyWith(farePaise: 0) : x,
+              if (x.localId == ticket.localId) x.copyWith(farePaise: 0) else x,
           ];
         });
         _scheduleLiveSync(immediate: true);
