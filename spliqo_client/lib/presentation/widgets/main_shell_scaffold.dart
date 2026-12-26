@@ -9,6 +9,7 @@ import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/core/utils/payment_assist_service.dart';
 import 'package:spliqo/presentation/widgets/crystal_navbar.dart';
+import 'package:spliqo/state/activity_providers.dart';
 import 'package:spliqo/state/payout_profile_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
 
@@ -24,6 +25,7 @@ class MainShellScaffold extends ConsumerStatefulWidget {
 
 class _MainShellScaffoldState extends ConsumerState<MainShellScaffold>
     with WidgetsBindingObserver {
+  static const int _activityTabIndex = 1;
   static const int _profileTabIndex = 2;
   bool _handlingGuard = false;
 
@@ -83,6 +85,12 @@ class _MainShellScaffoldState extends ConsumerState<MainShellScaffold>
     }
 
     widget.navigationShell.goBranch(index);
+    if (index == _activityTabIndex) {
+      ref.invalidate(activityOverviewProvider);
+      if (ref.read(activityHistoryProvider).hasLoaded) {
+        unawaited(ref.read(activityHistoryProvider.notifier).refresh());
+      }
+    }
   }
 
   Future<void> _handleBackNavigation() async {

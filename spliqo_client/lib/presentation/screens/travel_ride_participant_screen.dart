@@ -17,6 +17,7 @@ import 'package:spliqo/domain/models/travel_ride_models.dart';
 import 'package:spliqo/domain/travel/ride_segment_calculator.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
 import 'package:spliqo/presentation/widgets/animated_paise_counter.dart';
+import 'package:spliqo/presentation/widgets/cancelled_session_scaffold.dart';
 import 'package:spliqo/presentation/widgets/connection_status_pill.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
 import 'package:spliqo/presentation/widgets/spliqo_dialog.dart';
@@ -413,7 +414,11 @@ class _TravelRideParticipantScreenState
       );
     }
 
-    if (state.isCancelled || state.isRemovedFromSession) {
+    if (state.isCancelled && !state.isRemovedFromSession) {
+      return CancelledSessionScaffold(state: state, onBackHome: _goToHome);
+    }
+
+    if (state.isRemovedFromSession) {
       final isCancelled = state.isCancelled;
       return Scaffold(
         backgroundColor: colors.canvas,

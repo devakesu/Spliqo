@@ -19,6 +19,7 @@ import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
 import 'package:spliqo/presentation/widgets/bill_item_tile.dart';
+import 'package:spliqo/presentation/widgets/cancelled_session_scaffold.dart';
 import 'package:spliqo/presentation/widgets/connection_status_pill.dart';
 import 'package:spliqo/presentation/widgets/estimated_share_footer.dart';
 import 'package:spliqo/presentation/widgets/invite_share_sheet.dart';
@@ -377,15 +378,7 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
     }
 
     if (state.isCancelled) {
-      return _TerminalStateScaffold(
-        icon: Icons.cancel_outlined,
-        title: AppStrings.terminalCancelledTitle,
-        subtitle: AppStrings.terminalCancelledSubtitle,
-        accentFg: colors.errorFg,
-        accentBg: colors.errorSoftBg,
-        accentBorder: colors.errorBorder,
-        onBackHome: _goToHome,
-      );
+      return CancelledSessionScaffold(state: state, onBackHome: _goToHome);
     }
 
     if (state.session == null) {

@@ -446,7 +446,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     }
   }
 
-  static const int _kHomeSplitsPreviewLimit = 3;
+  static const int _kHomeSplitsPreviewLimit = 2;
 
   Future<void> _openAllSplits(HomeSplitsListKind kind) async {
     final router = GoRouter.maybeOf(context);
@@ -656,24 +656,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       ],
       if (remainingDraftsCount > 0) ...[
         const SizedBox(height: AppSpacing.sm),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            key: const ValueKey('draft_splits_view_more_btn'),
-            onPressed: () =>
-                unawaited(_openAllSplits(HomeSplitsListKind.drafts)),
-            style: TextButton.styleFrom(
-              foregroundColor: colors.primaryFg,
-              minimumSize: const Size(48, 48),
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm + 4,
-              ),
-            ),
-            icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-            label: Text(
-              '${AppStrings.draftSplitsViewMore} ($remainingDraftsCount)',
-            ),
-          ),
+        _ViewMoreSplitsButton(
+          key: const ValueKey('draft_splits_view_more_btn'),
+          label: AppStrings.draftSplitsViewMore,
+          remainingCount: remainingDraftsCount,
+          bgColor: colors.warningSoftBg,
+          borderColor: colors.warningBorder,
+          fgColor: colors.warningFg,
+          solidAccent: colors.actionWarningBg,
+          onTap: () => unawaited(_openAllSplits(HomeSplitsListKind.drafts)),
         ),
       ],
     ];
@@ -718,24 +709,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         ],
         if (remainingActiveCount > 0) ...[
           const SizedBox(height: AppSpacing.sm),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              key: const ValueKey('active_splits_view_more_btn'),
-              onPressed: () =>
-                  unawaited(_openAllSplits(HomeSplitsListKind.active)),
-              style: TextButton.styleFrom(
-                foregroundColor: colors.primaryFg,
-                minimumSize: const Size(48, 48),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm + 4,
-                ),
-              ),
-              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-              label: Text(
-                '${AppStrings.activeSplitsViewMore} ($remainingActiveCount)',
-              ),
-            ),
+          _ViewMoreSplitsButton(
+            key: const ValueKey('active_splits_view_more_btn'),
+            label: AppStrings.activeSplitsViewMore,
+            remainingCount: remainingActiveCount,
+            bgColor: colors.primarySoftBg,
+            borderColor: colors.primaryBorder,
+            fgColor: colors.primaryFg,
+            solidAccent: colors.actionPrimaryBg,
+            onTap: () => unawaited(_openAllSplits(HomeSplitsListKind.active)),
           ),
         ],
       ],
@@ -992,6 +974,105 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ViewMoreSplitsButton extends StatelessWidget {
+  const new({
+    required this.label,
+    required this.remainingCount,
+    required this.bgColor,
+    required this.borderColor,
+    required this.fgColor,
+    required this.solidAccent,
+    required this.onTap,
+    super.key,
+  });
+
+  final String label;
+  final int remainingCount;
+  final Color bgColor;
+  final Color borderColor;
+  final Color fgColor;
+  final Color solidAccent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Semantics(
+      button: true,
+      label: '$label, $remainingCount more',
+      excludeSemantics: true,
+      child: Material(
+        color: bgColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.roundedMd,
+          side: BorderSide(color: borderColor, width: 1.2),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: AppRadius.roundedMd,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: fgColor,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: solidAccent,
+                      borderRadius: AppRadius.roundedFull,
+                    ),
+                    child: Text(
+                      '+$remainingCount',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: AppColors.white,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: solidAccent,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 14,
+                      color: AppColors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

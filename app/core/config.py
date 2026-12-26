@@ -62,6 +62,7 @@ class Settings(BaseSettings):
     rate_limit_invites: str = "20/minute"
     rate_limit_routing: str = "60/minute"
     rate_limit_subscriptions: str = "30/minute"
+    rate_limit_activity: str = "60/minute"
     redis_url: str | None = None
 
     # --- External Routing Services (Photon autocomplete & OSRM road distances) ---

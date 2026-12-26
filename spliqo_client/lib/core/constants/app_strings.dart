@@ -11,6 +11,38 @@ abstract final class AppStrings {
 
   // Activity Screen
   static const String activityTitle = 'Activity';
+  static const String activitySubtitle = 'Splits, balances & reminders';
+  static const String activityTabAction = 'Action';
+  static const String activityTabAllSplits = 'All Splits';
+  static const String activityYouOwe = 'You Owe';
+  static const String activityToCollect = 'To Collect';
+  static const String activityFinalOnlyCaption = 'From finalised splits';
+  static const String activitySectionConfirmPayments = 'Confirm Payments';
+  static const String activitySectionInvitesAndBills = 'Invites & Bills Due';
+  static const String activitySectionYouOwe = 'You Owe';
+  static const String activitySectionWaitingToCollect = 'Waiting to Collect';
+  static const String activitySectionInProgressUpcoming =
+      'In Progress & Upcoming';
+  static const String activityAllCaughtUpTitle = 'All caught up';
+  static const String activityAllCaughtUpSubtitle =
+      'No pending payments, confirmations, or bills due right now.';
+  static const String activityBrowseHistoryCTA = 'Browse All Splits';
+  static const String activityEmptyTitle = 'No activity yet';
+  static const String activityEmptySubtitle =
+      'Splits, settlements, and recurring bills you host or join will appear here.';
+  static const String activityStartSplitCTA = 'Start a Split';
+  static const String activityNoMatchesTitle = 'No matching splits';
+  static const String activityNoMatchesSubtitle =
+      'Try switching status or category filters to see other splits.';
+  static const String activityClearFiltersCTA = 'Clear Filters';
+  static const String activityLoadError =
+      'Could not load your activity right now.';
+  static const String activityLoadMoreCTA = 'Load more splits';
+  static const String activityStatusPayLater = 'Pay Later';
+  static const String activityStatusSettled = 'Settled';
+  static const String activityStatusCancelled = 'Cancelled';
+  static const String activityStatusUnpaid = 'Unpaid';
+  static const String activityStatusBillDue = 'Bill Due';
 
   // Home Screen
   static const String welcomeBack = 'Hey there!';

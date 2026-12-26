@@ -3,9 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/theme/app_theme.dart';
+import 'package:spliqo/domain/models/activity_models.dart';
 import 'package:spliqo/presentation/screens/activity_screen.dart';
 import 'package:spliqo/presentation/screens/home_screen.dart';
 import 'package:spliqo/presentation/widgets/spliqo_tab_header.dart';
+import 'package:spliqo/state/activity_providers.dart';
+import 'package:spliqo/state/activity_realtime.dart';
 import 'package:spliqo/state/session_providers.dart';
 
 void main() {
@@ -42,14 +45,22 @@ void main() {
       'ActivityScreen renders SpliqoTabHeader with logo in dark mode at 1.3x scale',
       (tester) async {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.darkTheme,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(1.3)),
-              child: child!,
+          ProviderScope(
+            overrides: [
+              activityOverviewProvider.overrideWith(
+                (ref) async => const ActivityOverviewModel(),
+              ),
+              activityRealtimeEnabledProvider.overrideWithValue(false),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.darkTheme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(1.3)),
+                child: child!,
+              ),
+              home: const ActivityScreen(),
             ),
-            home: const ActivityScreen(),
           ),
         );
         await tester.pumpAndSettle();

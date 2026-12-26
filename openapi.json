@@ -148,6 +148,171 @@
         }
       }
     },
+    "/v1/activity/overview": {
+      "get": {
+        "tags": [
+          "Activity"
+        ],
+        "summary": "Get Activity Overview",
+        "description": "Return finalized balances, actionable queues, reminders, and live splits.",
+        "operationId": "get_activity_overview_v1_activity_overview_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityOverviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/activity/history": {
+      "get": {
+        "tags": [
+          "Activity"
+        ],
+        "summary": "Get Activity History",
+        "description": "Return a keyset-paginated chronological ledger of all visible user sessions.",
+        "operationId": "get_activity_history_v1_activity_history_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "unpaid",
+                "live",
+                "settled",
+                "drafts",
+                "cancelled"
+              ],
+              "type": "string",
+              "default": "all",
+              "title": "Status"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "food",
+                "travel",
+                "subscription",
+                "other_purchase",
+                "other_ticket"
+              ],
+              "type": "string",
+              "default": "all",
+              "title": "Category"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityHistoryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/sessions/parse": {
       "post": {
         "tags": [
@@ -5127,6 +5292,171 @@
         }
       }
     },
+    "/api/v1/activity/overview": {
+      "get": {
+        "tags": [
+          "Activity"
+        ],
+        "summary": "Get Activity Overview",
+        "description": "Return finalized balances, actionable queues, reminders, and live splits.",
+        "operationId": "get_activity_overview_api_v1_activity_overview_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityOverviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/activity/history": {
+      "get": {
+        "tags": [
+          "Activity"
+        ],
+        "summary": "Get Activity History",
+        "description": "Return a keyset-paginated chronological ledger of all visible user sessions.",
+        "operationId": "get_activity_history_api_v1_activity_history_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "unpaid",
+                "live",
+                "settled",
+                "drafts",
+                "cancelled"
+              ],
+              "type": "string",
+              "default": "all",
+              "title": "Status"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "all",
+                "food",
+                "travel",
+                "subscription",
+                "other_purchase",
+                "other_ticket"
+              ],
+              "type": "string",
+              "default": "all",
+              "title": "Category"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityHistoryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sessions/parse": {
       "post": {
         "tags": [
@@ -10087,6 +10417,685 @@
   },
   "components": {
     "schemas": {
+      "ActivityBalanceSummary": {
+        "properties": {
+          "you_owe_paise": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "You Owe Paise",
+            "default": 0
+          },
+          "you_owe_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "You Owe Count",
+            "default": 0
+          },
+          "pay_later_paise": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Pay Later Paise",
+            "default": 0
+          },
+          "pay_later_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Pay Later Count",
+            "default": 0
+          },
+          "awaiting_confirmation_outgoing_paise": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Awaiting Confirmation Outgoing Paise",
+            "default": 0
+          },
+          "awaiting_confirmation_outgoing_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Awaiting Confirmation Outgoing Count",
+            "default": 0
+          },
+          "owed_to_you_paise": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Owed To You Paise",
+            "default": 0
+          },
+          "owed_to_you_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Owed To You Count",
+            "default": 0
+          },
+          "pending_confirmations_incoming_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Pending Confirmations Incoming Count",
+            "default": 0
+          },
+          "pending_confirmations_incoming_paise": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Pending Confirmations Incoming Paise",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "ActivityBalanceSummary",
+        "description": "Integer-paise summary of strictly finalized obligations (zero estimates)."
+      },
+      "ActivityHistoryResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ActivitySessionItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "has_more": {
+            "type": "boolean",
+            "title": "Has More",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "ActivityHistoryResponse",
+        "description": "Keyset-paginated chronological ledger of all user sessions."
+      },
+      "ActivityOverviewResponse": {
+        "properties": {
+          "balances": {
+            "$ref": "#/components/schemas/ActivityBalanceSummary"
+          },
+          "pending_confirmations_sessions": {
+            "items": {
+              "$ref": "#/components/schemas/ActivitySessionItem"
+            },
+            "type": "array",
+            "title": "Pending Confirmations Sessions"
+          },
+          "pending_confirmations_transfers": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityTransferItem"
+            },
+            "type": "array",
+            "title": "Pending Confirmations Transfers"
+          },
+          "host_pending_subscriptions": {
+            "items": {
+              "$ref": "#/components/schemas/HostPendingMemberBundleResponse"
+            },
+            "type": "array",
+            "title": "Host Pending Subscriptions"
+          },
+          "unaccepted_invites": {
+            "items": {
+              "$ref": "#/components/schemas/ActivitySessionItem"
+            },
+            "type": "array",
+            "title": "Unaccepted Invites"
+          },
+          "pending_variable_bills": {
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionCycleSummaryResponse"
+            },
+            "type": "array",
+            "title": "Pending Variable Bills"
+          },
+          "host_reviewing_sessions": {
+            "items": {
+              "$ref": "#/components/schemas/ActivitySessionItem"
+            },
+            "type": "array",
+            "title": "Host Reviewing Sessions"
+          },
+          "overdue_subscriptions": {
+            "items": {
+              "$ref": "#/components/schemas/OverdueHostBundleResponse"
+            },
+            "type": "array",
+            "title": "Overdue Subscriptions"
+          },
+          "overdue_subscription_nudges": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "cycle_created",
+                "variable_bill_due",
+                "day_3",
+                "day_7",
+                "manual_host"
+              ]
+            },
+            "type": "object",
+            "title": "Overdue Subscription Nudges"
+          },
+          "pay_later_sessions": {
+            "items": {
+              "$ref": "#/components/schemas/ActivitySessionItem"
+            },
+            "type": "array",
+            "title": "Pay Later Sessions"
+          },
+          "unpaid_sessions": {
+            "items": {
+              "$ref": "#/components/schemas/ActivitySessionItem"
+            },
+            "type": "array",
+            "title": "Unpaid Sessions"
+          },
+          "outgoing_transfers": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityTransferItem"
+            },
+            "type": "array",
+            "title": "Outgoing Transfers"
+          },
+          "awaiting_confirmation_sessions": {
+            "items": {
+              "$ref": "#/components/schemas/ActivitySessionItem"
+            },
+            "type": "array",
+            "title": "Awaiting Confirmation Sessions"
+          },
+          "waiting_to_collect_sessions": {
+            "items": {
+              "$ref": "#/components/schemas/ActivitySessionItem"
+            },
+            "type": "array",
+            "title": "Waiting To Collect Sessions"
+          },
+          "incoming_unpaid_transfers": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityTransferItem"
+            },
+            "type": "array",
+            "title": "Incoming Unpaid Transfers"
+          },
+          "live_sessions": {
+            "items": {
+              "$ref": "#/components/schemas/ActivitySessionItem"
+            },
+            "type": "array",
+            "title": "Live Sessions"
+          },
+          "draft_sessions": {
+            "items": {
+              "$ref": "#/components/schemas/ActivitySessionItem"
+            },
+            "type": "array",
+            "title": "Draft Sessions"
+          },
+          "upcoming_subscriptions": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityUpcomingSubscriptionItem"
+            },
+            "type": "array",
+            "title": "Upcoming Subscriptions"
+          },
+          "total_history_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total History Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "ActivityOverviewResponse",
+        "description": "Consolidated Action view response for the Activity tab."
+      },
+      "ActivitySessionItem": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "food",
+              "travel_transit",
+              "travel_ride",
+              "subscription",
+              "other_purchase",
+              "other_ticket"
+            ],
+            "title": "Category",
+            "default": "food"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "reviewing",
+              "finalized",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "total_paise": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Paise"
+          },
+          "my_role": {
+            "type": "string",
+            "enum": [
+              "host",
+              "participant"
+            ],
+            "title": "My Role"
+          },
+          "is_host": {
+            "type": "boolean",
+            "title": "Is Host"
+          },
+          "my_accepted": {
+            "type": "boolean",
+            "title": "My Accepted",
+            "default": true
+          },
+          "my_selection_completed": {
+            "type": "boolean",
+            "title": "My Selection Completed",
+            "default": false
+          },
+          "participant_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Participant Count",
+            "default": 0
+          },
+          "completed_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Completed Count",
+            "default": 0
+          },
+          "host_display_name": {
+            "type": "string",
+            "title": "Host Display Name",
+            "default": "Host"
+          },
+          "template_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Id"
+          },
+          "cycle_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cycle Key"
+          },
+          "bill_metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Bill Metadata"
+          },
+          "has_transfers": {
+            "type": "boolean",
+            "title": "Has Transfers",
+            "default": false
+          },
+          "my_final_amount_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Final Amount Paise"
+          },
+          "my_pay_preference": {
+            "type": "string",
+            "enum": [
+              "undecided",
+              "pay_to_host",
+              "pay_restaurant",
+              "pay_later"
+            ],
+            "title": "My Pay Preference",
+            "default": "undecided"
+          },
+          "my_pay_status": {
+            "type": "string",
+            "enum": [
+              "unpaid",
+              "pending",
+              "paid"
+            ],
+            "title": "My Pay Status",
+            "default": "unpaid"
+          },
+          "unpaid_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Unpaid Count",
+            "default": 0
+          },
+          "pay_later_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Pay Later Count",
+            "default": 0
+          },
+          "pending_confirmation_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Pending Confirmation Count",
+            "default": 0
+          },
+          "settled_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Settled Count",
+            "default": 0
+          },
+          "outstanding_paise": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Outstanding Paise",
+            "default": 0
+          },
+          "is_settled": {
+            "type": "boolean",
+            "title": "Is Settled",
+            "default": false
+          },
+          "latest_nudge_kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "cycle_created",
+                  "variable_bill_due",
+                  "day_3",
+                  "day_7",
+                  "manual_host"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Nudge Kind"
+          },
+          "latest_nudge_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Nudge At"
+          },
+          "my_assigned_item_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "My Assigned Item Names"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "finalized_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finalized At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "title",
+          "status",
+          "total_paise",
+          "my_role",
+          "is_host"
+        ],
+        "title": "ActivitySessionItem",
+        "description": "Unified session summary projected for the Activity overview & ledger."
+      },
+      "ActivityTransferItem": {
+        "properties": {
+          "transfer_id": {
+            "type": "string",
+            "title": "Transfer Id"
+          },
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "session_title": {
+            "type": "string",
+            "title": "Session Title"
+          },
+          "session_category": {
+            "type": "string",
+            "enum": [
+              "food",
+              "travel_transit",
+              "travel_ride",
+              "subscription",
+              "other_purchase",
+              "other_ticket"
+            ],
+            "title": "Session Category",
+            "default": "other_purchase"
+          },
+          "bill_metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Bill Metadata"
+          },
+          "from_name": {
+            "type": "string",
+            "title": "From Name"
+          },
+          "to_name": {
+            "type": "string",
+            "title": "To Name"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "outgoing",
+              "incoming"
+            ],
+            "title": "Direction"
+          },
+          "amount_paise": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Amount Paise"
+          },
+          "pay_status": {
+            "type": "string",
+            "enum": [
+              "unpaid",
+              "pending",
+              "paid"
+            ],
+            "title": "Pay Status"
+          },
+          "marked_pending_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Marked Pending At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "transfer_id",
+          "session_id",
+          "session_title",
+          "from_name",
+          "to_name",
+          "direction",
+          "amount_paise",
+          "pay_status"
+        ],
+        "title": "ActivityTransferItem",
+        "description": "Standalone multi-payer transfer row projected for the Activity tab."
+      },
+      "ActivityUpcomingSubscriptionItem": {
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "title": "Template Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "icon_key": {
+            "type": "string",
+            "title": "Icon Key",
+            "default": "subscription"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "fixed",
+              "variable"
+            ],
+            "title": "Mode"
+          },
+          "cadence": {
+            "type": "string",
+            "enum": [
+              "monthly",
+              "bimonthly",
+              "quarterly",
+              "yearly"
+            ],
+            "title": "Cadence"
+          },
+          "default_amount_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Amount Paise"
+          },
+          "next_run_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Next Run Date"
+          },
+          "is_host": {
+            "type": "boolean",
+            "title": "Is Host",
+            "default": false
+          },
+          "active_member_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Active Member Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "template_id",
+          "title",
+          "mode",
+          "cadence",
+          "next_run_date"
+        ],
+        "title": "ActivityUpcomingSubscriptionItem",
+        "description": "Upcoming active recurring subscription template due within 30 days."
+      },
       "AddEventMembersRequest": {
         "properties": {
           "members": {

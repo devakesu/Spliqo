@@ -15,6 +15,7 @@ import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
 import 'package:spliqo/presentation/widgets/animated_paise_counter.dart';
+import 'package:spliqo/presentation/widgets/cancelled_session_scaffold.dart';
 import 'package:spliqo/presentation/widgets/connection_status_pill.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
 import 'package:spliqo/presentation/widgets/spliqo_dialog.dart';
@@ -299,7 +300,11 @@ class _TravelParticipantScreenState
       );
     }
 
-    if (state.isRemovedFromSession || state.isCancelled) {
+    if (state.isCancelled && !state.isRemovedFromSession) {
+      return CancelledSessionScaffold(state: state, onBackHome: _goToHome);
+    }
+
+    if (state.isRemovedFromSession) {
       final isRemoved = state.isRemovedFromSession;
       return Scaffold(
         backgroundColor: colors.canvas,

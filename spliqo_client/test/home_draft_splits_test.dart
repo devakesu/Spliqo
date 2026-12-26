@@ -85,7 +85,7 @@ void main() {
     );
 
     testWidgets(
-      'shows up to 3 recent drafts before Active Splits without View more when <= 3',
+      'shows up to 2 recent drafts before Active Splits without View more when <= 2',
       (tester) async {
         tester.view.physicalSize = const Size(430, 1200);
         tester.view.devicePixelRatio = 1.0;
@@ -105,12 +105,6 @@ void main() {
               title: 'MTR Lunch',
               totalPaise: 85000,
               updatedAt: DateTime.now().subtract(const Duration(hours: 2)),
-            ),
-            _makeSession(
-              id: 'd3',
-              title: 'Cafe Coffee',
-              totalPaise: 32000,
-              updatedAt: DateTime.now().subtract(const Duration(hours: 3)),
             ),
           ];
 
@@ -152,8 +146,7 @@ void main() {
         );
         expect(find.text('Goa Road Trip #12'), findsOneWidget);
         expect(find.text('MTR Lunch'), findsOneWidget);
-        expect(find.text('Cafe Coffee'), findsOneWidget);
-        expect(find.text('3 saved'), findsOneWidget);
+        expect(find.text('2 saved'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('draft_splits_view_more_btn')),
           findsNothing,
@@ -171,7 +164,7 @@ void main() {
     );
 
     testWidgets(
-      'shows only 3 drafts inline + View more button that opens full list page with all drafts',
+      'shows only 2 drafts inline + View more button that opens full list page with all drafts',
       (tester) async {
         tester.view.physicalSize = const Size(430, 1200);
         tester.view.devicePixelRatio = 1.0;
@@ -200,7 +193,7 @@ void main() {
 
         expect(find.text('Draft One'), findsOneWidget);
         expect(find.text('Draft Two'), findsOneWidget);
-        expect(find.text('Draft Three'), findsOneWidget);
+        expect(find.text('Draft Three'), findsNothing);
         expect(find.text('Draft Four'), findsNothing);
         expect(find.text('Draft Five'), findsNothing);
         expect(find.text('5 saved'), findsOneWidget);
@@ -209,10 +202,8 @@ void main() {
           const ValueKey('draft_splits_view_more_btn'),
         );
         expect(viewMoreBtn, findsOneWidget);
-        expect(
-          find.text('${AppStrings.draftSplitsViewMore} (2)'),
-          findsOneWidget,
-        );
+        expect(find.text(AppStrings.draftSplitsViewMore), findsOneWidget);
+        expect(find.text('+3'), findsOneWidget);
 
         await tester.tap(viewMoreBtn);
         await tester.pumpAndSettle();
@@ -338,7 +329,6 @@ void main() {
           ..activeSessionSummaries = [
             makeActive('a1', 'Active One'),
             makeActive('a2', 'Active Two'),
-            makeActive('a3', 'Active Three'),
           ];
 
         await tester.pumpWidget(
@@ -354,7 +344,6 @@ void main() {
 
         expect(find.text('Active One'), findsOneWidget);
         expect(find.text('Active Two'), findsOneWidget);
-        expect(find.text('Active Three'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('active_splits_view_more_btn')),
           findsNothing,
@@ -379,8 +368,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Active Item 1'), findsOneWidget);
-        expect(find.text('Active Item 3'), findsOneWidget);
-        expect(find.text('Active Item 4'), findsNothing);
+        expect(find.text('Active Item 2'), findsOneWidget);
+        expect(find.text('Active Item 3'), findsNothing);
         expect(find.text('12 live'), findsOneWidget);
 
         final activeViewMore = find.byKey(
@@ -388,10 +377,8 @@ void main() {
         );
         await tester.ensureVisible(activeViewMore);
         await tester.pumpAndSettle();
-        expect(
-          find.text('${AppStrings.activeSplitsViewMore} (9)'),
-          findsOneWidget,
-        );
+        expect(find.text(AppStrings.activeSplitsViewMore), findsOneWidget);
+        expect(find.text('+10'), findsOneWidget);
 
         await tester.tap(activeViewMore);
         await tester.pumpAndSettle();
