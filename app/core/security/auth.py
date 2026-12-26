@@ -14,6 +14,7 @@ from jwt import PyJWKClient
 
 from app.core.config import settings
 from app.core.errors import UnauthorizedError
+from app.core.infra.correlation import bind_actor_id
 
 _jwk_client: PyJWKClient | None = None
 
@@ -59,7 +60,9 @@ def get_current_user_id(
         user_id = payload.get("sub")
         if not user_id:
             raise UnauthorizedError("Token missing subject (sub) claim.")
-        return str(user_id)
+        actor_id = str(user_id)
+        bind_actor_id(actor_id)
+        return actor_id
     except jwt.ExpiredSignatureError as err:
         raise UnauthorizedError("Authentication token has expired.") from err
     except jwt.PyJWTError as err:

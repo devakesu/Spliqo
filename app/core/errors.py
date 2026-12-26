@@ -161,6 +161,13 @@ async def spliqo_exception_handler(
 ) -> JSONResponse:
     """Handle domain exceptions."""
     request_id = resolve_request_id(request)
+    if exc.status_code >= status.HTTP_500_INTERNAL_SERVER_ERROR:
+        from app.core.infra.logging import capture_exception_safe
+
+        capture_exception_safe(
+            exc,
+            tags={"layer": "domain", "error_code": exc.code},
+        )
     content = format_error_response(
         code=exc.code,
         message=exc.message,

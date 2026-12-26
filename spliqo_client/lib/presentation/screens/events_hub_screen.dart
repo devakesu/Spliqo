@@ -382,68 +382,76 @@ class _EventsHubScreenState extends ConsumerState<EventsHubScreen> {
               ref.invalidate(eventsHubProvider);
               await ref.read(eventsHubProvider.future);
             },
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.md,
-                AppSpacing.md,
-                100,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppLayout.maxContentWidth,
+                ),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppLayout.pageHorizontalPadding,
+                    AppSpacing.md,
+                    AppLayout.pageHorizontalPadding,
+                    100,
+                  ),
+                  children: [
+                    if (hub.settlingEvents.isNotEmpty) ...[
+                      _sectionHeader(
+                        'Settling Now',
+                        hub.settlingEvents.length,
+                        colors.warningFg,
+                        theme,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      for (final ev in hub.settlingEvents) ...[
+                        _EventCard(
+                          event: ev,
+                          colors: colors,
+                          onTap: () => unawaited(_openEventDetail(ev.id)),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                      ],
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (hub.openEvents.isNotEmpty) ...[
+                      _sectionHeader(
+                        'Open Events',
+                        hub.openEvents.length,
+                        colors.berryFg,
+                        theme,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      for (final ev in hub.openEvents) ...[
+                        _EventCard(
+                          event: ev,
+                          colors: colors,
+                          onTap: () => unawaited(_openEventDetail(ev.id)),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                      ],
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (hub.settledEvents.isNotEmpty) ...[
+                      _sectionHeader(
+                        'Settled',
+                        hub.settledEvents.length,
+                        colors.successFg,
+                        theme,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      for (final ev in hub.settledEvents) ...[
+                        _EventCard(
+                          event: ev,
+                          colors: colors,
+                          onTap: () => unawaited(_openEventDetail(ev.id)),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                      ],
+                    ],
+                  ],
+                ),
               ),
-              children: [
-                if (hub.settlingEvents.isNotEmpty) ...[
-                  _sectionHeader(
-                    'Settling Now',
-                    hub.settlingEvents.length,
-                    colors.warningFg,
-                    theme,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  for (final ev in hub.settlingEvents) ...[
-                    _EventCard(
-                      event: ev,
-                      colors: colors,
-                      onTap: () => unawaited(_openEventDetail(ev.id)),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                  ],
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                if (hub.openEvents.isNotEmpty) ...[
-                  _sectionHeader(
-                    'Open Events',
-                    hub.openEvents.length,
-                    colors.berryFg,
-                    theme,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  for (final ev in hub.openEvents) ...[
-                    _EventCard(
-                      event: ev,
-                      colors: colors,
-                      onTap: () => unawaited(_openEventDetail(ev.id)),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                  ],
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                if (hub.settledEvents.isNotEmpty) ...[
-                  _sectionHeader(
-                    'Settled',
-                    hub.settledEvents.length,
-                    colors.successFg,
-                    theme,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  for (final ev in hub.settledEvents) ...[
-                    _EventCard(
-                      event: ev,
-                      colors: colors,
-                      onTap: () => unawaited(_openEventDetail(ev.id)),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                  ],
-                ],
-              ],
             ),
           );
         },

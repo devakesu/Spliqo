@@ -528,51 +528,59 @@ class _RideStopRouteCardState extends State<RideStopRouteCard> {
                 ),
               ),
             ),
-            if (widget.stops.length > 2) ...[
-              if (index > 0)
-                IconButton(
-                  tooltip: 'Move stop up',
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints(
-                    minWidth: 36,
-                    minHeight: 40,
-                  ),
-                  icon: Icon(
-                    Icons.arrow_upward_rounded,
-                    size: 16,
-                    color: colors.textMuted,
-                  ),
-                  onPressed: () => widget.onMoveStopUp(index),
-                ),
-              if (!isLast)
-                IconButton(
-                  tooltip: 'Move stop down',
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints(
-                    minWidth: 36,
-                    minHeight: 40,
-                  ),
-                  icon: Icon(
-                    Icons.arrow_downward_rounded,
-                    size: 16,
-                    color: colors.textMuted,
-                  ),
-                  onPressed: () => widget.onMoveStopDown(index),
-                ),
-              IconButton(
-                tooltip: 'Remove stop',
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
-                icon: Icon(
-                  Icons.close_rounded,
-                  size: 18,
-                  color: colors.errorFg,
-                ),
-                onPressed: () => widget.onRemoveStop(index),
-              ),
-            ],
           ],
         ),
+        if (widget.stops.length > 2)
+          Padding(
+            padding: const EdgeInsets.only(left: 32),
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 0,
+              children: [
+                if (index > 0)
+                  IconButton(
+                    tooltip: 'Move stop up',
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    icon: Icon(
+                      Icons.arrow_upward_rounded,
+                      size: 18,
+                      color: colors.textMuted,
+                    ),
+                    onPressed: () => widget.onMoveStopUp(index),
+                  ),
+                if (!isLast)
+                  IconButton(
+                    tooltip: 'Move stop down',
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    icon: Icon(
+                      Icons.arrow_downward_rounded,
+                      size: 18,
+                      color: colors.textMuted,
+                    ),
+                    onPressed: () => widget.onMoveStopDown(index),
+                  ),
+                IconButton(
+                  tooltip: 'Remove stop',
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: colors.errorFg,
+                  ),
+                  onPressed: () => widget.onRemoveStop(index),
+                ),
+              ],
+            ),
+          ),
         if (isShowingSuggestions)
           Padding(
             padding: const EdgeInsets.only(left: 32, top: AppSpacing.xs),

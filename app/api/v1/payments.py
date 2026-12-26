@@ -68,11 +68,14 @@ async def upsert_payout_profile(
 @router.get(
     "/sessions/{session_id}/payment-intent", response_model=PaymentIntentResponse,
 )
+@limiter.limit(settings.rate_limit_payments)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def get_payment_intent(
+    request: Request,
     session_id: uuid.UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> PaymentIntentResponse:
     """Fetch host's decrypted payout UPI IDs & mobile number for a finalized session."""
+    _ = request
     return await payments_service.get_payment_intent(
         user_id=user_id,
         session_id=str(session_id),
@@ -82,12 +85,15 @@ async def get_payment_intent(
 @router.patch(
     "/sessions/{session_id}/payment-preference", response_model=SettlementResponse,
 )
+@limiter.limit(settings.rate_limit_payments)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def update_payment_preference(
+    request: Request,
     session_id: uuid.UUID,
     data: UpdatePayPreferenceRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> SettlementResponse:
     """Participant sets their payment preference (pay_to_host, pay_restaurant, pay_later)."""
+    _ = request
     return await payments_service.update_payment_preference(
         user_id=user_id,
         session_id=str(session_id),
@@ -98,12 +104,15 @@ async def update_payment_preference(
 @router.post(
     "/sessions/{session_id}/payment-pending", response_model=SettlementResponse,
 )
+@limiter.limit(settings.rate_limit_payments)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def mark_payment_pending(
+    request: Request,
     session_id: uuid.UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> SettlementResponse:
     """Participant marks 'I have paid' for host confirmation."""
+    _ = request
     return await payments_service.mark_payment_pending(
         user_id=user_id,
         session_id=str(session_id),
@@ -114,13 +123,16 @@ async def mark_payment_pending(
 @router.post(
     "/sessions/{session_id}/payment-confirm", response_model=SettlementResponse,
 )
+@limiter.limit(settings.rate_limit_payments)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def confirm_payment(
+    request: Request,
     session_id: uuid.UUID,
     data: ConfirmPaymentRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> SettlementResponse:
     """Host confirms or rejects participant payment."""
+    _ = request
     return await payments_service.confirm_payment(
         user_id=user_id,
         session_id=str(session_id),

@@ -24,6 +24,7 @@ from app.core.errors import (
     NotFoundError,
     SpliqoBaseError,
 )
+from app.core.infra.logging import capture_invariant_violation
 from app.core.security.fle import compute_blind_index, get_envelope_encryptor
 from app.domain.subscriptions import (
     calculate_subscription_split,
@@ -534,11 +535,28 @@ async def spawn_cycle_for_template(
             (str(p["id"]), str(m["rule"]), int(m["share_value"]))
             for p, m in zip(participants, active_members, strict=True)
         ]
-        final_amounts = calculate_subscription_split(
-            total_paise=total_paise,
-            split_rule=split_rule,
-            member_shares=member_shares,
-        )
+        try:
+            final_amounts = calculate_subscription_split(
+                total_paise=total_paise,
+                split_rule=split_rule,
+                member_shares=member_shares,
+            )
+        except RuntimeError as exc:
+            capture_invariant_violation(
+                "spawn_subscription_cycle",
+                session_id=session_id,
+                details={
+                    "error": str(exc),
+                    "total_paise": total_paise,
+                    "split_rule": split_rule,
+                    "member_count": len(member_shares),
+                },
+            )
+            raise SpliqoBaseError(
+                message="Request could not be processed.",
+                code="internal_error",
+                status_code=500,
+            ) from exc
         await claims_repo.bulk_insert_host_claims(
             conn,
             session_id,
@@ -1144,11 +1162,28 @@ async def finalize_variable_cycle(
             tpl,
             override_map,
         )
-        final_amounts = calculate_subscription_split(
-            total_paise=data.total_paise,
-            split_rule=effective_rule,
-            member_shares=member_shares,
-        )
+        try:
+            final_amounts = calculate_subscription_split(
+                total_paise=data.total_paise,
+                split_rule=effective_rule,
+                member_shares=member_shares,
+            )
+        except RuntimeError as exc:
+            capture_invariant_violation(
+                "finalize_variable_cycle",
+                session_id=session_id,
+                details={
+                    "error": str(exc),
+                    "total_paise": data.total_paise,
+                    "split_rule": effective_rule,
+                    "member_count": len(member_shares),
+                },
+            )
+            raise SpliqoBaseError(
+                message="Request could not be processed.",
+                code="internal_error",
+                status_code=500,
+            ) from exc
 
         # Update session totals & status draft -> finalized
         import json

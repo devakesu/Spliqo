@@ -7,8 +7,10 @@ require_events_feature_enabled.
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query, status
+from fastapi import APIRouter, Depends, Header, Query, Request, status
 
+from app.core.config import settings
+from app.core.infra.limiter import limiter
 from app.core.security.auth import get_current_user_id
 from app.schemas.events import (
     AddEventMembersRequest,
@@ -60,18 +62,24 @@ async def create_event(
 
 
 @router.get("/invites/preview", response_model=EventInvitePreviewResponse)
+@limiter.limit(settings.rate_limit_join)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def preview_event_invite(
+    request: Request,
     token: Annotated[str, Query(min_length=16, max_length=128)],
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> EventInvitePreviewResponse:
+    _ = request
     return await events_service.preview_event_invite(user_id=user_id, token=token)
 
 
 @router.post("/join", response_model=JoinEventResponse)
+@limiter.limit(settings.rate_limit_join)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def join_event(
+    request: Request,
     data: JoinEventRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> JoinEventResponse:
+    _ = request
     return await events_service.join_event_via_invite(user_id=user_id, data=data)
 
 
@@ -134,10 +142,13 @@ async def remove_event_member(
 
 
 @router.post("/{event_id}/invites", response_model=EventInviteResponse)
+@limiter.limit(settings.rate_limit_invites)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def create_event_invite(
+    request: Request,
     event_id: uuid.UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> EventInviteResponse:
+    _ = request
     return await events_service.create_event_invite(
         user_id=user_id,
         event_id=str(event_id),
@@ -195,11 +206,14 @@ async def reopen_event(
     "/{event_id}/settlements/{settlement_id}/payment-intent",
     response_model=EventPaymentIntentResponse,
 )
+@limiter.limit(settings.rate_limit_payments)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def get_event_settlement_payment_intent(
+    request: Request,
     event_id: uuid.UUID,
     settlement_id: uuid.UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> EventPaymentIntentResponse:
+    _ = request
     return await events_service.get_event_settlement_payment_intent(
         user_id=user_id,
         event_id=str(event_id),
@@ -211,11 +225,14 @@ async def get_event_settlement_payment_intent(
     "/{event_id}/settlements/{settlement_id}/mark-paid",
     response_model=EventSettlementResponse,
 )
+@limiter.limit(settings.rate_limit_payments)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def mark_event_settlement_paid(
+    request: Request,
     event_id: uuid.UUID,
     settlement_id: uuid.UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> EventSettlementResponse:
+    _ = request
     return await events_service.mark_event_settlement_paid(
         user_id=user_id,
         event_id=str(event_id),
@@ -227,12 +244,15 @@ async def mark_event_settlement_paid(
     "/{event_id}/settlements/{settlement_id}/confirm",
     response_model=EventSettlementResponse,
 )
+@limiter.limit(settings.rate_limit_payments)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def confirm_event_settlement(
+    request: Request,
     event_id: uuid.UUID,
     settlement_id: uuid.UUID,
     data: EventSettlementConfirmRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> EventSettlementResponse:
+    _ = request
     return await events_service.confirm_event_settlement(
         user_id=user_id,
         event_id=str(event_id),

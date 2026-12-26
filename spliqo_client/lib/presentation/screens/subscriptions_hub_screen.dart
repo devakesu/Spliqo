@@ -359,230 +359,252 @@ class _SubscriptionsHubScreenState
         hub.templates.isNotEmpty;
 
     if (!hasAnySection) {
-      return ListView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          AppSpacing.lg,
-          AppSpacing.md,
-          104,
-        ),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.xl),
-            decoration: BoxDecoration(
-              color: colors.surface,
-              borderRadius: AppRadius.roundedXl,
-              border: Border.all(color: colors.border),
-              boxShadow: isDark ? null : AppShadows.softCard,
+      return Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: AppLayout.maxContentWidth,
+          ),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              AppLayout.pageHorizontalPadding,
+              AppSpacing.lg,
+              AppLayout.pageHorizontalPadding,
+              104,
             ),
-            child: Column(
-              children: [
-                Container(
-                  width: 68,
-                  height: 68,
-                  decoration: const BoxDecoration(
-                    gradient: AppGradients.categorySubscriptions,
-                    borderRadius: AppRadius.roundedLg,
-                  ),
-                  child: const Icon(
-                    Icons.autorenew_rounded,
-                    color: AppColors.white,
-                    size: 34,
-                  ),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: AppRadius.roundedXl,
+                  border: Border.all(color: colors.border),
+                  boxShadow: isDark ? null : AppShadows.softCard,
                 ),
-                const SizedBox(height: AppSpacing.md + 4),
-                Text(
-                  AppStrings.subscriptionsEmptyTitle,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs + 2),
-                Text(
-                  AppStrings.subscriptionsEmptySubtitle,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.textSecondary,
-                    height: 1.45,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
+                child: Column(
                   children: [
-                    SubscriptionStatusPill(
-                      label: 'Fixed Auto-Split',
-                      bg: colors.primarySoftBg,
-                      fg: colors.primaryFg,
-                      borderColor: colors.primaryBorder,
-                      icon: Icons.lock_clock_rounded,
+                    Container(
+                      width: 68,
+                      height: 68,
+                      decoration: const BoxDecoration(
+                        gradient: AppGradients.categorySubscriptions,
+                        borderRadius: AppRadius.roundedLg,
+                      ),
+                      child: const Icon(
+                        Icons.autorenew_rounded,
+                        color: AppColors.white,
+                        size: 34,
+                      ),
                     ),
-                    SubscriptionStatusPill(
-                      label: 'Variable Bill Scan',
-                      bg: colors.infoSoftBg,
-                      fg: colors.infoFg,
-                      borderColor: colors.infoBorder,
-                      icon: Icons.document_scanner_rounded,
+                    const SizedBox(height: AppSpacing.md + 4),
+                    Text(
+                      AppStrings.subscriptionsEmptyTitle,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: colors.textPrimary,
+                      ),
                     ),
-                    SubscriptionStatusPill(
-                      label: 'Combined Pay',
-                      bg: colors.warningSoftBg,
-                      fg: colors.warningFg,
-                      borderColor: colors.warningBorder,
-                      icon: Icons.layers_rounded,
+                    const SizedBox(height: AppSpacing.xs + 2),
+                    Text(
+                      AppStrings.subscriptionsEmptySubtitle,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.textSecondary,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        SubscriptionStatusPill(
+                          label: 'Fixed Auto-Split',
+                          bg: colors.primarySoftBg,
+                          fg: colors.primaryFg,
+                          borderColor: colors.primaryBorder,
+                          icon: Icons.lock_clock_rounded,
+                        ),
+                        SubscriptionStatusPill(
+                          label: 'Variable Bill Scan',
+                          bg: colors.infoSoftBg,
+                          fg: colors.infoFg,
+                          borderColor: colors.infoBorder,
+                          icon: Icons.document_scanner_rounded,
+                        ),
+                        SubscriptionStatusPill(
+                          label: 'Combined Pay',
+                          bg: colors.warningSoftBg,
+                          fg: colors.warningFg,
+                          borderColor: colors.warningBorder,
+                          icon: Icons.layers_rounded,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    ElevatedButton.icon(
+                      onPressed: () => unawaited(_openCreateForm()),
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(50),
+                        backgroundColor: colors.actionPrimaryBg,
+                        foregroundColor: AppColors.white,
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: AppRadius.roundedLg,
+                        ),
+                      ),
+                      icon: const Icon(Icons.add_rounded),
+                      label: const Text(
+                        AppStrings.subscriptionsNewCTA,
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.lg),
-                ElevatedButton.icon(
-                  onPressed: () => unawaited(_openCreateForm()),
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(50),
-                    backgroundColor: colors.actionPrimaryBg,
-                    foregroundColor: AppColors.white,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: AppRadius.roundedLg,
-                    ),
-                  ),
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text(
-                    AppStrings.subscriptionsNewCTA,
-                    style: TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md,
-        108,
-      ),
-      children: [
-        if (hub.overdueByHost.isNotEmpty) ...[
-          SubscriptionSectionCard(
-            icon: Icons.payments_rounded,
-            iconColor: colors.warningFg,
-            title: AppStrings.subscriptionsPayAllOverdueTitle,
-            child: Column(
-              children: [
-                for (var i = 0; i < hub.overdueByHost.length; i++) ...[
-                  _OverdueBundleCard(
-                    bundle: hub.overdueByHost[i],
-                    onPayAll: () async {
-                      final done = await CombinedOverdueSheet.show(
-                        context,
-                        bundle: hub.overdueByHost[i],
-                      );
-                      if (done == true && mounted) {
-                        ref.invalidate(subscriptionsHubProvider);
-                      }
-                    },
-                  ),
-                  if (i < hub.overdueByHost.length - 1)
-                    const SizedBox(height: AppSpacing.sm),
-                ],
-              ],
-            ),
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: AppLayout.maxContentWidth),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            AppLayout.pageHorizontalPadding,
+            AppSpacing.md,
+            AppLayout.pageHorizontalPadding,
+            108,
           ),
-          const SizedBox(height: AppSpacing.md),
-        ],
-        if (hub.pendingVariableDrafts.isNotEmpty) ...[
-          SubscriptionSectionCard(
-            icon: Icons.document_scanner_rounded,
-            iconColor: colors.infoFg,
-            title: AppStrings.subscriptionsActionNeededTitle,
-            child: Column(
-              children: [
-                for (var i = 0; i < hub.pendingVariableDrafts.length; i++) ...[
-                  _VariableDraftActionCard(
-                    draft: hub.pendingVariableDrafts[i],
-                    onTap: () => unawaited(
-                      _openVariableCycle(
-                        hub.pendingVariableDrafts[i].sessionId,
-                        hostId: hub.pendingVariableDrafts[i].hostId,
-                        hostDisplayName:
-                            hub.pendingVariableDrafts[i].hostDisplayName,
-                      ),
-                    ),
-                  ),
-                  if (i < hub.pendingVariableDrafts.length - 1)
-                    const SizedBox(height: AppSpacing.sm),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
-        if (hub.hostPendingByMember.isNotEmpty) ...[
-          SubscriptionSectionCard(
-            icon: Icons.fact_check_rounded,
-            iconColor: colors.tealFg,
-            title: AppStrings.subscriptionsHostPendingTitle,
-            child: Column(
-              children: [
-                for (var i = 0; i < hub.hostPendingByMember.length; i++) ...[
-                  _HostPendingCard(
-                    bundle: hub.hostPendingByMember[i],
-                    isBusy:
-                        _confirmingMemberKey ==
-                        (hub.hostPendingByMember[i].memberUserId ??
-                            hub.hostPendingByMember[i].memberDisplayName),
-                    onConfirmAll: () => unawaited(
-                      _confirmMemberBatch(hub.hostPendingByMember[i]),
-                    ),
-                  ),
-                  if (i < hub.hostPendingByMember.length - 1)
-                    const SizedBox(height: AppSpacing.sm),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
-        SubscriptionSectionCard(
-          icon: Icons.autorenew_rounded,
-          iconColor: colors.primaryFg,
-          title: AppStrings.subscriptionsYourPlansTitle,
-          trailing: hub.templates.isEmpty
-              ? null
-              : SubscriptionStatusPill(
-                  label: '${hub.templates.length}',
-                  bg: colors.primarySoftBg,
-                  fg: colors.primaryFg,
-                ),
-          child: hub.templates.isEmpty
-              ? Text(
-                  'No templates yet. Tap + New Subscription to add Netflix, WiFi, Rent, or Utilities.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.textSecondary,
-                  ),
-                )
-              : Column(
+          children: [
+            if (hub.overdueByHost.isNotEmpty) ...[
+              SubscriptionSectionCard(
+                icon: Icons.payments_rounded,
+                iconColor: colors.warningFg,
+                title: AppStrings.subscriptionsPayAllOverdueTitle,
+                child: Column(
                   children: [
-                    for (var i = 0; i < hub.templates.length; i++) ...[
-                      _TemplateCard(
-                        template: hub.templates[i],
-                        onTap: () =>
-                            unawaited(_openTemplateCard(hub.templates[i])),
+                    for (var i = 0; i < hub.overdueByHost.length; i++) ...[
+                      _OverdueBundleCard(
+                        bundle: hub.overdueByHost[i],
+                        onPayAll: () async {
+                          final done = await CombinedOverdueSheet.show(
+                            context,
+                            bundle: hub.overdueByHost[i],
+                          );
+                          if (done == true && mounted) {
+                            ref.invalidate(subscriptionsHubProvider);
+                          }
+                        },
                       ),
-                      if (i < hub.templates.length - 1)
+                      if (i < hub.overdueByHost.length - 1)
                         const SizedBox(height: AppSpacing.sm),
                     ],
                   ],
                 ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            if (hub.pendingVariableDrafts.isNotEmpty) ...[
+              SubscriptionSectionCard(
+                icon: Icons.document_scanner_rounded,
+                iconColor: colors.infoFg,
+                title: AppStrings.subscriptionsActionNeededTitle,
+                child: Column(
+                  children: [
+                    for (
+                      var i = 0;
+                      i < hub.pendingVariableDrafts.length;
+                      i++
+                    ) ...[
+                      _VariableDraftActionCard(
+                        draft: hub.pendingVariableDrafts[i],
+                        onTap: () => unawaited(
+                          _openVariableCycle(
+                            hub.pendingVariableDrafts[i].sessionId,
+                            hostId: hub.pendingVariableDrafts[i].hostId,
+                            hostDisplayName:
+                                hub.pendingVariableDrafts[i].hostDisplayName,
+                          ),
+                        ),
+                      ),
+                      if (i < hub.pendingVariableDrafts.length - 1)
+                        const SizedBox(height: AppSpacing.sm),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            if (hub.hostPendingByMember.isNotEmpty) ...[
+              SubscriptionSectionCard(
+                icon: Icons.fact_check_rounded,
+                iconColor: colors.tealFg,
+                title: AppStrings.subscriptionsHostPendingTitle,
+                child: Column(
+                  children: [
+                    for (
+                      var i = 0;
+                      i < hub.hostPendingByMember.length;
+                      i++
+                    ) ...[
+                      _HostPendingCard(
+                        bundle: hub.hostPendingByMember[i],
+                        isBusy:
+                            _confirmingMemberKey ==
+                            (hub.hostPendingByMember[i].memberUserId ??
+                                hub.hostPendingByMember[i].memberDisplayName),
+                        onConfirmAll: () => unawaited(
+                          _confirmMemberBatch(hub.hostPendingByMember[i]),
+                        ),
+                      ),
+                      if (i < hub.hostPendingByMember.length - 1)
+                        const SizedBox(height: AppSpacing.sm),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            SubscriptionSectionCard(
+              icon: Icons.autorenew_rounded,
+              iconColor: colors.primaryFg,
+              title: AppStrings.subscriptionsYourPlansTitle,
+              trailing: hub.templates.isEmpty
+                  ? null
+                  : SubscriptionStatusPill(
+                      label: '${hub.templates.length}',
+                      bg: colors.primarySoftBg,
+                      fg: colors.primaryFg,
+                    ),
+              child: hub.templates.isEmpty
+                  ? Text(
+                      'No templates yet. Tap + New Subscription to add Netflix, WiFi, Rent, or Utilities.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    )
+                  : Column(
+                      children: [
+                        for (var i = 0; i < hub.templates.length; i++) ...[
+                          _TemplateCard(
+                            template: hub.templates[i],
+                            onTap: () =>
+                                unawaited(_openTemplateCard(hub.templates[i])),
+                          ),
+                          if (i < hub.templates.length - 1)
+                            const SizedBox(height: AppSpacing.sm),
+                        ],
+                      ],
+                    ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

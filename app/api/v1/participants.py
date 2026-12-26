@@ -54,12 +54,15 @@ async def create_invite(
     response_model=CreatePlaceholdersResponse,
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit(settings.rate_limit_mutations)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def create_placeholder_participants(
+    request: Request,
     session_id: uuid.UUID,
     data: CreatePlaceholdersRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> CreatePlaceholdersResponse:
     """Host action to add named placeholder participants (display name only)."""
+    _ = request
     return await participants_service.create_placeholders(
         user_id=user_id,
         session_id=str(session_id),
@@ -129,11 +132,14 @@ async def join_session(
     response_model=ParticipantResponse,
     status_code=status.HTTP_200_OK,
 )
+@limiter.limit(settings.rate_limit_mutations)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def accept_invitation(
+    request: Request,
     session_id: uuid.UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> ParticipantResponse:
     """Participant action to accept a host-added split invitation."""
+    _ = request
     return await participants_service.accept_invitation(
         user_id=user_id,
         session_id=str(session_id),
@@ -145,11 +151,14 @@ async def accept_invitation(
     response_model=LeaveSessionResponse,
     status_code=status.HTTP_200_OK,
 )
+@limiter.limit(settings.rate_limit_mutations)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def leave_session(
+    request: Request,
     session_id: uuid.UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> LeaveSessionResponse:
     """Non-host participant action to leave an active session."""
+    _ = request
     return await participants_service.leave_session(
         user_id=user_id,
         session_id=str(session_id),
@@ -161,12 +170,15 @@ async def leave_session(
     response_model=RemoveParticipantResponse,
     status_code=status.HTTP_200_OK,
 )
+@limiter.limit(settings.rate_limit_mutations)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def remove_participant(
+    request: Request,
     session_id: uuid.UUID,
     participant_id: uuid.UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> RemoveParticipantResponse:
     """Host action to remove a non-host participant from an active session."""
+    _ = request
     return await participants_service.remove_participant(
         user_id=user_id,
         session_id=str(session_id),

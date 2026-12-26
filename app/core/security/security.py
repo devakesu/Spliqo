@@ -4,7 +4,6 @@ Enforces HTTP Security Headers (CSP, HSTS, X-Frame-Options, Permissions-Policy)
 and enforces a 10MB payload size limit on incoming request bodies to prevent Denial-of-Service.
 """
 
-import logging
 from typing import ClassVar
 
 from fastapi import HTTPException, Request, Response
@@ -14,8 +13,9 @@ from starlette.types import Message
 
 from app.core.errors import format_error_response
 from app.core.infra.correlation import get_request_id
+from app.core.infra.logging import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 # 10 MB maximum request payload size limit
 MAX_REQUEST_BODY_SIZE = 10 * 1024 * 1024

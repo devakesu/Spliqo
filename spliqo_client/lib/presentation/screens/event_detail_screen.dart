@@ -551,328 +551,348 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
               _refresh();
               await ref.read(eventDetailProvider(widget.eventId).future);
             },
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.md,
-                AppSpacing.md,
-                AppSpacing.xl,
-              ),
-              children: [
-                // Hero card
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  decoration: BoxDecoration(
-                    color: colors.surface,
-                    borderRadius: AppRadius.roundedXl,
-                    border: Border.all(color: colors.berryBorder),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppLayout.maxContentWidth,
+                ),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppLayout.pageHorizontalPadding,
+                    AppSpacing.md,
+                    AppLayout.pageHorizontalPadding,
+                    AppSpacing.xl,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: colors.berrySoftBg,
-                              borderRadius: AppRadius.roundedMd,
-                            ),
-                            child: Icon(
-                              eventIconForKey(ev.iconKey),
-                              color: colors.berryFg,
-                              size: 26,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm + 4),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  ev.title,
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.w900,
-                                    color: colors.textPrimary,
-                                  ),
-                                ),
-                                Text(
-                                  '${ev.sessions.length} expenses · ${ev.members.length} members',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (ev.status == EventStatus.open)
-                            IconButton.filledTonal(
-                              tooltip: 'Invite QR',
-                              onPressed: () => EventInviteSheet.show(
-                                context,
-                                eventId: ev.id,
-                                eventTitle: ev.title,
-                              ),
-                              style: IconButton.styleFrom(
-                                minimumSize: const Size(48, 48),
-                                backgroundColor: colors.berrySoftBg,
-                                foregroundColor: colors.berryFg,
-                              ),
-                              icon: const Icon(Icons.qr_code_2_rounded),
-                            ),
-                        ],
+                  children: [
+                    // Hero card
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: colors.surface,
+                        borderRadius: AppRadius.roundedXl,
+                        border: Border.all(color: colors.berryBorder),
                       ),
-                      const SizedBox(height: AppSpacing.md),
-                      Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          AnimatedPaiseCounter(
-                            amountPaise: ev.totalSpendPaise,
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w900,
-                              color: colors.textPrimary,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                          const Spacer(),
-                          SubscriptionStatusPill(
-                            label: ev.status.name.toUpperCase(),
-                            bg: ev.status == EventStatus.settled
-                                ? colors.successSoftBg
-                                : colors.berrySoftBg,
-                            fg: ev.status == EventStatus.settled
-                                ? colors.successFg
-                                : colors.berryFg,
-                          ),
-                        ],
-                      ),
-                      if (ev.status == EventStatus.open) ...[
-                        const SizedBox(height: AppSpacing.sm + 4),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: ElevatedButton.icon(
-                                onPressed: () => unawaited(_openAddExpense(ev)),
-                                style: ElevatedButton.styleFrom(
-                                  minimumSize: const Size.fromHeight(44),
-                                  backgroundColor: colors.actionBerryBg,
-                                  foregroundColor: AppColors.white,
-                                  shape: const RoundedRectangleBorder(
-                                    borderRadius: AppRadius.roundedMd,
-                                  ),
+                          Row(
+                            children: [
+                              Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  color: colors.berrySoftBg,
+                                  borderRadius: AppRadius.roundedMd,
                                 ),
-                                icon: const Icon(Icons.add_rounded, size: 18),
-                                label: const Text(
-                                  'Add Expense',
-                                  style: TextStyle(fontWeight: FontWeight.w800),
+                                child: Icon(
+                                  eventIconForKey(ev.iconKey),
+                                  color: colors.berryFg,
+                                  size: 26,
                                 ),
                               ),
-                            ),
-                            if (ev.isOrganizer) ...[
-                              const SizedBox(width: AppSpacing.xs + 2),
-                              OutlinedButton.icon(
-                                onPressed: () => unawaited(_addMembers(ev)),
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(48, 44),
-                                  shape: const RoundedRectangleBorder(
-                                    borderRadius: AppRadius.roundedMd,
+                              const SizedBox(width: AppSpacing.sm + 4),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      ev.title,
+                                      style: theme.textTheme.titleLarge
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w900,
+                                            color: colors.textPrimary,
+                                          ),
+                                    ),
+                                    Text(
+                                      '${ev.sessions.length} expenses · ${ev.members.length} members',
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: colors.textSecondary,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (ev.status == EventStatus.open)
+                                IconButton.filledTonal(
+                                  tooltip: 'Invite QR',
+                                  onPressed: () => EventInviteSheet.show(
+                                    context,
+                                    eventId: ev.id,
+                                    eventTitle: ev.title,
                                   ),
+                                  style: IconButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                    backgroundColor: colors.berrySoftBg,
+                                    foregroundColor: colors.berryFg,
+                                  ),
+                                  icon: const Icon(Icons.qr_code_2_rounded),
                                 ),
-                                icon: const Icon(
-                                  Icons.person_add_alt_1_rounded,
-                                  size: 18,
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          Row(
+                            children: [
+                              AnimatedPaiseCounter(
+                                amountPaise: ev.totalSpendPaise,
+                                style: theme.textTheme.headlineSmall?.copyWith(
+                                  fontWeight: FontWeight.w900,
+                                  color: colors.textPrimary,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
-                                label: const Text('Add'),
+                              ),
+                              const Spacer(),
+                              SubscriptionStatusPill(
+                                label: ev.status.name.toUpperCase(),
+                                bg: ev.status == EventStatus.settled
+                                    ? colors.successSoftBg
+                                    : colors.berrySoftBg,
+                                fg: ev.status == EventStatus.settled
+                                    ? colors.successFg
+                                    : colors.berryFg,
                               ),
                             ],
-                          ],
-                        ),
-                      ],
-                      if (ev.status == EventStatus.settling &&
-                          ev.isOrganizer) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            onPressed: () => unawaited(_reopenEvent(ev)),
-                            icon: const Icon(Icons.undo_rounded, size: 16),
-                            label: const Text('Reopen Event'),
                           ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                // TRUST UX: Net Balance Cards right above transfers
-                SubscriptionSectionCard(
-                  icon: Icons.account_balance_rounded,
-                  iconColor: colors.primaryFg,
-                  title: 'Net Balances',
-                  trailing: SubscriptionStatusPill(
-                    label: ev.status == EventStatus.open
-                        ? 'Estimated'
-                        : 'Final',
-                    bg: ev.status == EventStatus.open
-                        ? colors.warningSoftBg
-                        : colors.successSoftBg,
-                    fg: ev.status == EventStatus.open
-                        ? colors.warningFg
-                        : colors.successFg,
-                  ),
-                  child: Column(
-                    children: [
-                      for (final nb in ev.netBalances) ...[
-                        _NetBalanceRow(nb: nb, colors: colors),
-                        if (nb != ev.netBalances.last)
-                          const SizedBox(height: AppSpacing.xs + 2),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                // Transfers (Final when settling/settled, Preview when open)
-                if (ev.status == EventStatus.open &&
-                    ev.previewTransfers.isNotEmpty) ...[
-                  SubscriptionSectionCard(
-                    icon: Icons.hub_rounded,
-                    iconColor: colors.berryFg,
-                    title: ev.simplifyDebts
-                        ? 'Preview · ${ev.previewTransfers.length} Simplified Transfer(s)'
-                        : 'Preview · ${ev.previewTransfers.length} Pairwise Transfer(s)',
-                    child: Column(
-                      children: [
-                        for (final t in ev.previewTransfers) ...[
-                          ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              '${t.fromName} → ${t.toName}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            trailing: Text(
-                              CurrencyFormatter.formatPaise(t.amountPaise),
-                              style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: colors.berryFg,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                if (ev.status != EventStatus.open &&
-                    ev.settlements.isNotEmpty) ...[
-                  SubscriptionSectionCard(
-                    icon: Icons.swap_horiz_rounded,
-                    iconColor: colors.warningFg,
-                    title: ev.simplifyDebts
-                        ? 'Simplified Transfers (${ev.settlements.length})'
-                        : 'Direct Transfers (${ev.settlements.length})',
-                    child: Column(
-                      children: [
-                        for (final es in ev.settlements) ...[
-                          _EventSettlementTile(
-                            es: es,
-                            currentUid: currentUid,
-                            isOrganizer: ev.isOrganizer,
-                            colors: colors,
-                            onPay: () => unawaited(_payTransfer(es)),
-                            onConfirm: () =>
-                                unawaited(_confirmTransfer(es, 'confirm_paid')),
-                            onReject: () => unawaited(
-                              _confirmTransfer(es, 'reject_unpaid'),
-                            ),
-                          ),
-                          if (es != ev.settlements.last)
-                            const SizedBox(height: AppSpacing.sm),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-
-                // Linked Expenses
-                SubscriptionSectionCard(
-                  icon: Icons.receipt_long_rounded,
-                  iconColor: colors.infoFg,
-                  title: 'Expenses (${ev.sessions.length})',
-                  child: ev.sessions.isEmpty
-                      ? Text(
-                          'No expenses logged yet. Tap Add Expense above.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.textSecondary,
-                          ),
-                        )
-                      : Column(
-                          children: [
-                            for (final s in ev.sessions) ...[
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: Container(
-                                  width: 38,
-                                  height: 38,
-                                  decoration: BoxDecoration(
-                                    color: colors.infoSoftBg,
-                                    borderRadius: AppRadius.roundedSm,
-                                  ),
-                                  child: Icon(
-                                    SessionTerminology(
-                                      s.category,
-                                      billMetadata: s.billMetadata,
-                                    ).categoryIcon,
-                                    color: colors.infoFg,
-                                    size: 20,
+                          if (ev.status == EventStatus.open) ...[
+                            const SizedBox(height: AppSpacing.sm + 4),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: ElevatedButton.icon(
+                                    onPressed: () =>
+                                        unawaited(_openAddExpense(ev)),
+                                    style: ElevatedButton.styleFrom(
+                                      minimumSize: const Size.fromHeight(44),
+                                      backgroundColor: colors.actionBerryBg,
+                                      foregroundColor: AppColors.white,
+                                      shape: const RoundedRectangleBorder(
+                                        borderRadius: AppRadius.roundedMd,
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.add_rounded,
+                                      size: 18,
+                                    ),
+                                    label: const Text(
+                                      'Add Expense',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
                                   ),
                                 ),
+                                if (ev.isOrganizer) ...[
+                                  const SizedBox(width: AppSpacing.xs + 2),
+                                  OutlinedButton.icon(
+                                    onPressed: () => unawaited(_addMembers(ev)),
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(48, 44),
+                                      shape: const RoundedRectangleBorder(
+                                        borderRadius: AppRadius.roundedMd,
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.person_add_alt_1_rounded,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Add'),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ],
+                          if (ev.status == EventStatus.settling &&
+                              ev.isOrganizer) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton.icon(
+                                onPressed: () => unawaited(_reopenEvent(ev)),
+                                icon: const Icon(Icons.undo_rounded, size: 16),
+                                label: const Text('Reopen Event'),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+
+                    // TRUST UX: Net Balance Cards right above transfers
+                    SubscriptionSectionCard(
+                      icon: Icons.account_balance_rounded,
+                      iconColor: colors.primaryFg,
+                      title: 'Net Balances',
+                      trailing: SubscriptionStatusPill(
+                        label: ev.status == EventStatus.open
+                            ? 'Estimated'
+                            : 'Final',
+                        bg: ev.status == EventStatus.open
+                            ? colors.warningSoftBg
+                            : colors.successSoftBg,
+                        fg: ev.status == EventStatus.open
+                            ? colors.warningFg
+                            : colors.successFg,
+                      ),
+                      child: Column(
+                        children: [
+                          for (final nb in ev.netBalances) ...[
+                            _NetBalanceRow(nb: nb, colors: colors),
+                            if (nb != ev.netBalances.last)
+                              const SizedBox(height: AppSpacing.xs + 2),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+
+                    // Transfers (Final when settling/settled, Preview when open)
+                    if (ev.status == EventStatus.open &&
+                        ev.previewTransfers.isNotEmpty) ...[
+                      SubscriptionSectionCard(
+                        icon: Icons.hub_rounded,
+                        iconColor: colors.berryFg,
+                        title: ev.simplifyDebts
+                            ? 'Preview · ${ev.previewTransfers.length} Simplified Transfer(s)'
+                            : 'Preview · ${ev.previewTransfers.length} Pairwise Transfer(s)',
+                        child: Column(
+                          children: [
+                            for (final t in ev.previewTransfers) ...[
+                              ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
                                 title: Text(
-                                  s.title,
+                                  '${t.fromName} → ${t.toName}',
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                                subtitle: Text(
-                                  'Paid by ${s.hostDisplayName} · ${s.status.name.toUpperCase()}',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.textSecondary,
-                                  ),
-                                ),
                                 trailing: Text(
-                                  CurrencyFormatter.formatPaise(s.totalPaise),
-                                  style: const TextStyle(
+                                  CurrencyFormatter.formatPaise(t.amountPaise),
+                                  style: TextStyle(
                                     fontWeight: FontWeight.w800,
+                                    color: colors.berryFg,
                                   ),
                                 ),
-                                onTap: () async {
-                                  await pushSessionDestination(
-                                    context,
-                                    sessionDestinationRoute(
-                                      sessionId: s.sessionId,
-                                      category: s.category,
-                                      status: s.status,
-                                      isHost: s.hostId == currentUid,
-                                    ),
-                                  );
-                                  if (mounted) {
-                                    _refresh();
-                                  }
-                                },
                               ),
                             ],
                           ],
                         ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (ev.status != EventStatus.open &&
+                        ev.settlements.isNotEmpty) ...[
+                      SubscriptionSectionCard(
+                        icon: Icons.swap_horiz_rounded,
+                        iconColor: colors.warningFg,
+                        title: ev.simplifyDebts
+                            ? 'Simplified Transfers (${ev.settlements.length})'
+                            : 'Direct Transfers (${ev.settlements.length})',
+                        child: Column(
+                          children: [
+                            for (final es in ev.settlements) ...[
+                              _EventSettlementTile(
+                                es: es,
+                                currentUid: currentUid,
+                                isOrganizer: ev.isOrganizer,
+                                colors: colors,
+                                onPay: () => unawaited(_payTransfer(es)),
+                                onConfirm: () => unawaited(
+                                  _confirmTransfer(es, 'confirm_paid'),
+                                ),
+                                onReject: () => unawaited(
+                                  _confirmTransfer(es, 'reject_unpaid'),
+                                ),
+                              ),
+                              if (es != ev.settlements.last)
+                                const SizedBox(height: AppSpacing.sm),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+
+                    // Linked Expenses
+                    SubscriptionSectionCard(
+                      icon: Icons.receipt_long_rounded,
+                      iconColor: colors.infoFg,
+                      title: 'Expenses (${ev.sessions.length})',
+                      child: ev.sessions.isEmpty
+                          ? Text(
+                              'No expenses logged yet. Tap Add Expense above.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.textSecondary,
+                              ),
+                            )
+                          : Column(
+                              children: [
+                                for (final s in ev.sessions) ...[
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: Container(
+                                      width: 38,
+                                      height: 38,
+                                      decoration: BoxDecoration(
+                                        color: colors.infoSoftBg,
+                                        borderRadius: AppRadius.roundedSm,
+                                      ),
+                                      child: Icon(
+                                        SessionTerminology(
+                                          s.category,
+                                          billMetadata: s.billMetadata,
+                                        ).categoryIcon,
+                                        color: colors.infoFg,
+                                        size: 20,
+                                      ),
+                                    ),
+                                    title: Text(
+                                      s.title,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      'Paid by ${s.hostDisplayName} · ${s.status.name.toUpperCase()}',
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: colors.textSecondary,
+                                          ),
+                                    ),
+                                    trailing: Text(
+                                      CurrencyFormatter.formatPaise(
+                                        s.totalPaise,
+                                      ),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    onTap: () async {
+                                      await pushSessionDestination(
+                                        context,
+                                        sessionDestinationRoute(
+                                          sessionId: s.sessionId,
+                                          category: s.category,
+                                          status: s.status,
+                                          isHost: s.hostId == currentUid,
+                                        ),
+                                      );
+                                      if (mounted) {
+                                        _refresh();
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ],
+                            ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         );

@@ -577,44 +577,51 @@ class _TravelRideParticipantScreenState
               onRefresh: notifier.refresh,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildDistanceChoiceCard(
-                      theme: theme,
-                      colors: colors,
-                      legs: legs,
-                      stops: stops,
-                      notifier: notifier,
-                      isLocked: isLocked,
-                      isSelectionLocked: isSelectionLocked,
-                      hasHostAssigned: hasHostAssigned,
-                      isFullSelected: isFullSelected,
-                      displayBoard: displayBoard,
-                      displayDrop: displayDrop,
-                      stopName: stopName,
+                padding: const EdgeInsets.all(AppLayout.pageHorizontalPadding),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AppLayout.maxContentWidth,
                     ),
-                    const SizedBox(height: AppSpacing.md),
-                    _buildLegBreakdownCard(
-                      theme: theme,
-                      colors: colors,
-                      state: state,
-                      legs: legs,
-                      stops: stops,
-                      distanceMode: rideDetails?.distanceMode,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildDistanceChoiceCard(
+                          theme: theme,
+                          colors: colors,
+                          legs: legs,
+                          stops: stops,
+                          notifier: notifier,
+                          isLocked: isLocked,
+                          isSelectionLocked: isSelectionLocked,
+                          hasHostAssigned: hasHostAssigned,
+                          isFullSelected: isFullSelected,
+                          displayBoard: displayBoard,
+                          displayDrop: displayDrop,
+                          stopName: stopName,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        _buildLegBreakdownCard(
+                          theme: theme,
+                          colors: colors,
+                          state: state,
+                          legs: legs,
+                          stops: stops,
+                          distanceMode: rideDetails?.distanceMode,
+                        ),
+                        if (hasAnyCharge) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          _buildChargesSummaryCard(
+                            theme: theme,
+                            colors: colors,
+                            session: session,
+                            state: state,
+                            hasMyClaim: hasMyClaim,
+                          ),
+                        ],
+                      ],
                     ),
-                    if (hasAnyCharge) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      _buildChargesSummaryCard(
-                        theme: theme,
-                        colors: colors,
-                        session: session,
-                        state: state,
-                        hasMyClaim: hasMyClaim,
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -757,11 +764,7 @@ class _TravelRideParticipantScreenState
                             currentDrop: displayDrop,
                           ),
                     icon: const Icon(Icons.trip_origin_rounded, size: 16),
-                    label: Text(
-                      stopName(displayBoard),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    label: Text(stopName(displayBoard)),
                   ),
                 ),
                 const Padding(
@@ -782,11 +785,7 @@ class _TravelRideParticipantScreenState
                             currentDrop: displayDrop,
                           ),
                     icon: const Icon(Icons.location_on_rounded, size: 16),
-                    label: Text(
-                      stopName(displayDrop),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    label: Text(stopName(displayDrop)),
                   ),
                 ),
               ],

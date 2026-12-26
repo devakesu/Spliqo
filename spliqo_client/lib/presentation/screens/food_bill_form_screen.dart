@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/errors/failures.dart';
+import 'package:spliqo/core/logging/app_logger.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
@@ -782,13 +783,14 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
         _isScanning = false;
         _scanError = f.message;
       });
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'food_bill_process_receipt');
       if (!mounted) {
         return;
       }
       setState(() {
         _isScanning = false;
-        _scanError = 'Could not process receipt: $e';
+        _scanError = 'Could not process receipt. Please try again.';
       });
     }
   }
@@ -1111,11 +1113,12 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
           return false;
         }
         _syncError = f.message;
-      } on Object catch (e) {
+      } on Object catch (e, st) {
+        AppLogger.recordError(e, st, context: 'food_bill_save_draft');
         if (!mounted || _isDisposing) {
           return false;
         }
-        _syncError = 'Failed to save draft: $e';
+        _syncError = 'Failed to save draft. Please try again.';
       } finally {
         _finalizeSyncCycle(completer);
       }
@@ -1176,11 +1179,12 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
       } else {
         _syncError = f.message;
       }
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'food_bill_save_changes');
       if (!mounted || _isDisposing) {
         return false;
       }
-      _syncError = 'Failed to save changes: $e';
+      _syncError = 'Failed to save changes. Please try again.';
     } finally {
       _finalizeSyncCycle(completer);
     }
@@ -1274,11 +1278,12 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
         return;
       }
       _syncError = f.message;
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'food_bill_reload_draft');
       if (!mounted || _isDisposing) {
         return;
       }
-      _syncError = 'Could not reload draft: $e';
+      _syncError = 'Could not reload draft. Please try again.';
     } finally {
       _finalizeSyncCycle(completer);
     }
@@ -1368,13 +1373,14 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
         _isContinuing = false;
         _formError = f.message;
       });
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'food_bill_start_split');
       if (!mounted || _isDisposing) {
         return;
       }
       setState(() {
         _isContinuing = false;
-        _formError = 'Could not start split: $e';
+        _formError = 'Could not start split. Please try again.';
       });
     }
   }
@@ -1475,13 +1481,14 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
         _isDeleting = false;
         _formError = f.message;
       });
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'food_bill_delete_draft');
       if (!mounted || _isDisposing) {
         return;
       }
       setState(() {
         _isDeleting = false;
-        _formError = 'Could not delete draft: $e';
+        _formError = 'Could not delete draft. Please try again.';
       });
     }
   }
@@ -1751,7 +1758,9 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
             bottom: false,
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
+                constraints: const BoxConstraints(
+                  maxWidth: AppLayout.maxContentWidth,
+                ),
                 child: Form(
                   key: _formKey,
                   autovalidateMode: _hasAttemptedValidation
@@ -3686,7 +3695,7 @@ class _GstSlabSegment extends StatelessWidget {
                 ? Duration.zero
                 : const Duration(milliseconds: 160),
             curve: Curves.easeOutCubic,
-            constraints: const BoxConstraints(minHeight: 40),
+            constraints: const BoxConstraints(minHeight: 48),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: selected
@@ -3752,7 +3761,7 @@ class _GstModeButton extends StatelessWidget {
           onTap: onTap,
           borderRadius: AppRadius.roundedMd,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 42),
+            constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.sm + 2,

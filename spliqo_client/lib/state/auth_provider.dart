@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spliqo/core/errors/failures.dart';
+import 'package:spliqo/core/logging/app_logger.dart';
 import 'package:spliqo/core/storage/secure_storage_service.dart';
 import 'package:spliqo/core/validation/auth_validators.dart';
 import 'package:spliqo/data/datasources/supabase_client_provider.dart';
@@ -150,6 +151,13 @@ final Provider<AuthRouterRefreshNotifier> authRouterRefreshProvider =
       final notifier = AuthRouterRefreshNotifier();
       ref
         ..listen<AppAuthState>(authNotifierProvider, (prev, next) {
+          final nextUserId = next.isAuthenticated ? next.user?.id : null;
+          final prevUserId = prev?.isAuthenticated == true
+              ? prev?.user?.id
+              : null;
+          if (nextUserId != prevUserId) {
+            AppLogger.setUser(nextUserId);
+          }
           if (prev?.isAuthenticated != next.isAuthenticated ||
               prev?.isInitializing != next.isInitializing ||
               prev?.needsProfileCompletion != next.needsProfileCompletion ||
@@ -186,6 +194,9 @@ class AuthNotifier extends Notifier<AppAuthState> {
   }
 
   void _handleSupabaseAuthError(Object error, StackTrace stackTrace) {
+    if (!ref.mounted) {
+      return;
+    }
     if (error is supa.AuthRetryableFetchException) {
       // Ignore transient offline token-refresh failures while already signed in.
       if (state.isAuthenticated) {
@@ -206,9 +217,10 @@ class AuthNotifier extends Notifier<AppAuthState> {
       return;
     }
 
+    AppLogger.recordError(error, stackTrace, context: 'auth_stream_error');
     state = state.copyWith(
       isLoading: false,
-      deepLinkErrorMessage: 'Authentication error: $error',
+      deepLinkErrorMessage: 'Authentication failed. Please try again.',
     );
   }
 
@@ -226,25 +238,41 @@ class AuthNotifier extends Notifier<AppAuthState> {
     );
     try {
       await _authRepository.handleAuthDeepLink(uri);
+      if (!ref.mounted) {
+        return;
+      }
       // Session events (signedIn / passwordRecovery) arrive via onAuthStateChange.
       if (state.isLoading) {
         state = state.copyWith(isLoading: false);
       }
     } on Failure catch (f) {
+      if (!ref.mounted) {
+        return;
+      }
       state = state.copyWith(isLoading: false, deepLinkErrorMessage: f.message);
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      if (!ref.mounted) {
+        return;
+      }
+      AppLogger.recordError(e, st, context: 'auth_deep_link');
       state = state.copyWith(
         isLoading: false,
-        deepLinkErrorMessage: 'Could not verify email link: $e',
+        deepLinkErrorMessage: 'Could not verify email link. Please try again.',
       );
     }
   }
 
   Future<void> _handleSupabaseAuthEvent(supa.AuthState authEvent) async {
+    if (!ref.mounted) {
+      return;
+    }
     final session = authEvent.session;
     if (authEvent.event == supa.AuthChangeEvent.signedOut || session == null) {
       if (state.isAuthenticated) {
         await _secureStorage.clearAll();
+        if (!ref.mounted) {
+          return;
+        }
         state = const AppAuthState();
       }
       return;
@@ -293,6 +321,9 @@ class AuthNotifier extends Notifier<AppAuthState> {
         );
         final pendingUserId = await _secureStorage
             .getPendingProfileSetupUserId();
+        if (!ref.mounted) {
+          return;
+        }
         state = AppAuthState(
           user: UserModel(id: savedUserId, displayName: savedName ?? ''),
           authToken: savedToken,
@@ -306,9 +337,18 @@ class AuthNotifier extends Notifier<AppAuthState> {
         await _secureStorage.clearAll();
       }
 
+      if (!ref.mounted) {
+        return;
+      }
       state = const AppAuthState();
-    } on Object catch (e) {
-      state = AppAuthState(errorMessage: 'Auth initialization error: $e');
+    } on Object catch (e, st) {
+      if (!ref.mounted) {
+        return;
+      }
+      AppLogger.recordError(e, st, context: 'auth_init');
+      state = const AppAuthState(
+        errorMessage: 'Could not restore your session. Please sign in again.',
+      );
     }
   }
 
@@ -354,6 +394,9 @@ class AuthNotifier extends Notifier<AppAuthState> {
       }
     }
 
+    if (!ref.mounted) {
+      return;
+    }
     state = state.copyWith(
       user: UserModel(
         id: supaUser.id,
@@ -385,12 +428,18 @@ class AuthNotifier extends Notifier<AppAuthState> {
         displayName: resolvedName.isNotEmpty ? resolvedName : 'Spliqo User',
         phoneNumber: phoneE164ToSync,
       );
+      if (!ref.mounted) {
+        return;
+      }
       if (profile != null && state.user != null) {
         final syncedName = AuthValidators.normalizeDisplayName(
           (profile['display_name'] as String?) ?? '',
         );
         if (syncedName.isNotEmpty) {
           await _secureStorage.saveUserDisplayName(syncedName);
+          if (!ref.mounted) {
+            return;
+          }
         }
         state = state.copyWith(
           user: state.user!.copyWith(
@@ -408,6 +457,9 @@ class AuthNotifier extends Notifier<AppAuthState> {
       }
     } else {
       final result = await _authRepository.fetchUserProfileDetailed();
+      if (!ref.mounted) {
+        return;
+      }
       final existing = result.profile;
       if (existing != null && state.user != null) {
         final backendName = AuthValidators.normalizeDisplayName(
@@ -415,6 +467,9 @@ class AuthNotifier extends Notifier<AppAuthState> {
         );
         if (backendName.isNotEmpty) {
           await _secureStorage.saveUserDisplayName(backendName);
+          if (!ref.mounted) {
+            return;
+          }
         }
         state = state.copyWith(
           user: state.user!.copyWith(
@@ -433,12 +488,18 @@ class AuthNotifier extends Notifier<AppAuthState> {
         final created = await _authRepository.syncUserProfile(
           displayName: resolvedName,
         );
+        if (!ref.mounted) {
+          return;
+        }
         if (created != null && state.user != null) {
           final createdName = AuthValidators.normalizeDisplayName(
             (created['display_name'] as String?) ?? '',
           );
           if (createdName.isNotEmpty) {
             await _secureStorage.saveUserDisplayName(createdName);
+            if (!ref.mounted) {
+              return;
+            }
           }
           state = state.copyWith(
             user: state.user!.copyWith(
@@ -518,10 +579,11 @@ class AuthNotifier extends Notifier<AppAuthState> {
       }
       state = state.copyWith(isLoading: false, errorMessage: f.message);
       return false;
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'auth_sign_in_email');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Sign in failed: $e',
+        errorMessage: 'Sign in failed. Please try again.',
       );
       return false;
     }
@@ -580,10 +642,11 @@ class AuthNotifier extends Notifier<AppAuthState> {
     } on Failure catch (f) {
       state = state.copyWith(isLoading: false, errorMessage: f.message);
       return false;
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'auth_sign_up_email');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Registration failed: $e',
+        errorMessage: 'Registration failed. Please try again.',
       );
       return false;
     }
@@ -606,10 +669,11 @@ class AuthNotifier extends Notifier<AppAuthState> {
     } on Failure catch (f) {
       state = state.copyWith(isLoading: false, errorMessage: f.message);
       return false;
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'auth_send_login_otp');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Could not send email code: $e',
+        errorMessage: 'Could not send email code. Please try again.',
       );
       return false;
     }
@@ -632,10 +696,11 @@ class AuthNotifier extends Notifier<AppAuthState> {
     } on Failure catch (f) {
       state = state.copyWith(isLoading: false, errorMessage: f.message);
       return false;
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'auth_send_reset_otp');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Could not send reset code: $e',
+        errorMessage: 'Could not send reset code. Please try again.',
       );
       return false;
     }
@@ -683,10 +748,11 @@ class AuthNotifier extends Notifier<AppAuthState> {
     } on Failure catch (f) {
       state = state.copyWith(isLoading: false, errorMessage: f.message);
       return null;
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'auth_verify_otp');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Verification failed: $e',
+        errorMessage: 'Verification failed. Please try again.',
       );
       return null;
     }
@@ -717,10 +783,11 @@ class AuthNotifier extends Notifier<AppAuthState> {
     } on Failure catch (f) {
       state = state.copyWith(isLoading: false, errorMessage: f.message);
       return false;
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'auth_resend_otp');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Could not resend code: $e',
+        errorMessage: 'Could not resend code. Please try again.',
       );
       return false;
     }
@@ -757,10 +824,11 @@ class AuthNotifier extends Notifier<AppAuthState> {
     } on Failure catch (f) {
       state = state.copyWith(isLoading: false, errorMessage: f.message);
       return false;
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'auth_save_mobile');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Could not save mobile number: $e',
+        errorMessage: 'Could not save mobile number. Please try again.',
       );
       return false;
     }
@@ -780,10 +848,11 @@ class AuthNotifier extends Notifier<AppAuthState> {
     } on Failure catch (f) {
       state = state.copyWith(isLoading: false, errorMessage: f.message);
       return false;
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'auth_update_password');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Could not update password: $e',
+        errorMessage: 'Could not update password. Please try again.',
       );
       return false;
     }
@@ -827,10 +896,11 @@ class AuthNotifier extends Notifier<AppAuthState> {
     } on Failure catch (f) {
       state = state.copyWith(isLoading: false, errorMessage: f.message);
       return false;
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'auth_google_sign_in');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Google Sign-In failed: $e',
+        errorMessage: 'Google Sign-In failed. Please try again.',
       );
       return false;
     }
@@ -871,8 +941,11 @@ class AuthNotifier extends Notifier<AppAuthState> {
       if (state.user != null) {
         await _authRepository.syncUserProfile(displayName: cleanName);
       }
-    } on Object catch (e) {
-      state = state.copyWith(errorMessage: 'Could not sync display name: $e');
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'auth_sync_display_name');
+      state = state.copyWith(
+        errorMessage: 'Could not sync display name. Please try again.',
+      );
     }
   }
 

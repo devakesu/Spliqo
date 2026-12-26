@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
+import 'package:spliqo/core/errors/failures.dart';
+import 'package:spliqo/core/logging/app_logger.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
@@ -367,10 +369,19 @@ class _UpiPaymentSheetState extends ConsumerState<UpiPaymentSheet> {
       if (mounted) {
         Navigator.of(context).pop(true);
       }
-    } on Object catch (e) {
+    } on Failure catch (f) {
       if (mounted) {
         setState(() => _isSubmitting = false);
-        _showToast('Could not notify host: $e', type: SpliqoToastType.error);
+        _showToast(f.message, type: SpliqoToastType.error);
+      }
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'upi_payment_notify_host');
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+        _showToast(
+          'Could not notify host. Please try again.',
+          type: SpliqoToastType.error,
+        );
       }
     }
   }

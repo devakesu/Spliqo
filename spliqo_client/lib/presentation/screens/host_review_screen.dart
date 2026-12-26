@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
+import 'package:spliqo/core/errors/failures.dart';
+import 'package:spliqo/core/logging/app_logger.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/router/session_destination.dart';
 import 'package:spliqo/core/router/session_navigation.dart';
@@ -141,11 +143,19 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen>
             ),
           );
         }
-      } on Object catch (e) {
+      } on Failure catch (f) {
         if (mounted) {
           setState(() {
             _isReopening = false;
-            _errorMessage = 'Could not reopen room: $e';
+            _errorMessage = f.message;
+          });
+        }
+      } on Object catch (e, st) {
+        AppLogger.recordError(e, st, context: 'host_review_reopen');
+        if (mounted) {
+          setState(() {
+            _isReopening = false;
+            _errorMessage = 'Could not reopen room. Please try again.';
           });
         }
       }
@@ -449,74 +459,74 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen>
       body: Column(
         children: [
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.md,
-                AppSpacing.md,
-                AppSpacing.lg,
-              ),
-              children: [
-                // 1. Session Summary Hero Card (overflow-safe)
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  decoration: BoxDecoration(
-                    color: colors.surface,
-                    borderRadius: AppRadius.roundedLg,
-                    border: Border.all(
-                      color: hasUnclaimed
-                          ? colors.warningBorder
-                          : colors.primaryBorder,
-                    ),
-                    boxShadow: isDark ? null : AppShadows.softCard,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppLayout.maxContentWidth,
+                ),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppLayout.pageHorizontalPadding,
+                    AppSpacing.md,
+                    AppLayout.pageHorizontalPadding,
+                    AppSpacing.lg,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                  children: [
+                    // 1. Session Summary Hero Card (overflow-safe)
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: colors.surface,
+                        borderRadius: AppRadius.roundedLg,
+                        border: Border.all(
+                          color: hasUnclaimed
+                              ? colors.warningBorder
+                              : colors.primaryBorder,
+                        ),
+                        boxShadow: isDark ? null : AppShadows.softCard,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            width: 42,
-                            height: 42,
-                            decoration: BoxDecoration(
-                              color: hasUnclaimed
-                                  ? colors.warningSoftBg
-                                  : colors.successSoftBg,
-                              borderRadius: AppRadius.roundedMd,
-                              border: Border.all(
-                                color: hasUnclaimed
-                                    ? colors.warningBorder
-                                    : colors.successBorder,
-                              ),
-                            ),
-                            child: Icon(
-                              hasUnclaimed
-                                  ? Icons.pending_actions_rounded
-                                  : Icons.verified_rounded,
-                              size: 22,
-                              color: hasUnclaimed
-                                  ? colors.warningFg
-                                  : colors.successFg,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm + 4),
-                          Expanded(
-                            child: Text(
-                              session.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: colors.textPrimary,
-                                letterSpacing: -0.2,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Container(
+                          Builder(
+                            builder: (context) {
+                              final isLargeText =
+                                  MediaQuery.textScalerOf(context).scale(1) >
+                                  1.2;
+                              final iconBox = Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: hasUnclaimed
+                                      ? colors.warningSoftBg
+                                      : colors.successSoftBg,
+                                  borderRadius: AppRadius.roundedMd,
+                                  border: Border.all(
+                                    color: hasUnclaimed
+                                        ? colors.warningBorder
+                                        : colors.successBorder,
+                                  ),
+                                ),
+                                child: Icon(
+                                  hasUnclaimed
+                                      ? Icons.pending_actions_rounded
+                                      : Icons.verified_rounded,
+                                  size: 22,
+                                  color: hasUnclaimed
+                                      ? colors.warningFg
+                                      : colors.successFg,
+                                ),
+                              );
+                              final titleText = Text(
+                                session.title,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: colors.textPrimary,
+                                  letterSpacing: -0.2,
+                                ),
+                              );
+                              final statusBadge = Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: AppSpacing.sm + 2,
                                   vertical: 4,
@@ -543,11 +553,12 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen>
                                         : colors.successFg,
                                   ),
                                 ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
+                              );
+                              final totalText = Text(
                                 '${terms.totalPrefixLabel} ${CurrencyFormatter.formatPaise(session.totalPaise)}',
-                                textAlign: TextAlign.end,
+                                textAlign: isLargeText
+                                    ? TextAlign.start
+                                    : TextAlign.end,
                                 style: theme.textTheme.labelMedium?.copyWith(
                                   fontWeight: FontWeight.w800,
                                   color: colors.textPrimary,
@@ -555,308 +566,362 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen>
                                     FontFeature.tabularFigures(),
                                   ],
                                 ),
+                              );
+
+                              if (isLargeText) {
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        iconBox,
+                                        const SizedBox(
+                                          width: AppSpacing.sm + 4,
+                                        ),
+                                        Expanded(child: titleText),
+                                      ],
+                                    ),
+                                    const SizedBox(height: AppSpacing.sm),
+                                    Wrap(
+                                      spacing: AppSpacing.sm,
+                                      runSpacing: AppSpacing.xs,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [statusBadge, totalText],
+                                    ),
+                                  ],
+                                );
+                              }
+
+                              return Row(
+                                children: [
+                                  iconBox,
+                                  const SizedBox(width: AppSpacing.sm + 4),
+                                  Expanded(child: titleText),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      statusBadge,
+                                      const SizedBox(height: 6),
+                                      totalText,
+                                    ],
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          // Allocation progress bar
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '$claimedCount/$itemCount ${itemCount == 1 ? terms.itemSingular : terms.itemPlural} ${terms.progressVerbPast}',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: hasUnclaimed
+                                        ? colors.textSecondary
+                                        : colors.successFg,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '${(progress * 100).round()}%',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: hasUnclaimed
+                                      ? colors.warningFg
+                                      : colors.successFg,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          SpliqoLinearProgress(
+                            value: progress,
+                            height: 7,
+                            color: hasUnclaimed
+                                ? colors.warningFg
+                                : colors.successFg,
+                          ),
+                          const SizedBox(height: AppSpacing.sm + 4),
+                          // Separated Allocated / Unallocated / Adjustments metrics (STANDARDS.md §15.3.4)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _MetricTile(
+                                  label: 'Allocated',
+                                  amountPaise: allocatedSubtotalPaise,
+                                  bgColor: colors.successSoftBg,
+                                  fgColor: colors.successFg,
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.xs + 2),
+                              Expanded(
+                                child: _MetricTile(
+                                  label: 'Unallocated',
+                                  amountPaise: unclaimedSubtotalPaise,
+                                  bgColor: hasUnclaimed
+                                      ? colors.warningSoftBg
+                                      : colors.surfaceVariant,
+                                  fgColor: hasUnclaimed
+                                      ? colors.warningFg
+                                      : colors.textMuted,
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.xs + 2),
+                              Expanded(
+                                child: _MetricTile(
+                                  label: 'Tax & Adj.',
+                                  amountPaise: adjustmentsPaise,
+                                  bgColor: colors.infoSoftBg,
+                                  fgColor: colors.infoFg,
+                                ),
                               ),
                             ],
                           ),
                         ],
                       ),
-                      const SizedBox(height: AppSpacing.md),
-                      // Allocation progress bar
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '$claimedCount/$itemCount ${itemCount == 1 ? terms.itemSingular : terms.itemPlural} ${terms.progressVerbPast}',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: hasUnclaimed
-                                    ? colors.textSecondary
-                                    : colors.successFg,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '${(progress * 100).round()}%',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: hasUnclaimed
-                                  ? colors.warningFg
-                                  : colors.successFg,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
+                    ),
+
+                    const SizedBox(height: AppSpacing.md),
+
+                    // 2. Unclaimed Items Banner (colored action button with icon)
+                    if (hasUnclaimed) ...[
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: colors.warningSoftBg,
+                          borderRadius: AppRadius.roundedLg,
+                          border: Border.all(color: colors.warningBorder),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: colors.surface,
+                                    borderRadius: AppRadius.roundedSm,
+                                    border: Border.all(
+                                      color: colors.warningBorder,
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    Icons.warning_amber_rounded,
+                                    color: colors.warningFg,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm + 2),
+                                Expanded(
+                                  child: Text(
+                                    '${terms.unresolvedHeaderPrefix} (${unclaimedItems.length})',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: colors.warningFg,
+                                    ),
+                                  ),
+                                ),
                               ],
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      SpliqoLinearProgress(
-                        value: progress,
-                        height: 7,
-                        color: hasUnclaimed
-                            ? colors.warningFg
-                            : colors.successFg,
-                      ),
-                      const SizedBox(height: AppSpacing.sm + 4),
-                      // Separated Allocated / Unallocated / Adjustments metrics (STANDARDS.md §15.3.4)
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _MetricTile(
-                              label: 'Allocated',
-                              amountPaise: allocatedSubtotalPaise,
-                              bgColor: colors.successSoftBg,
-                              fgColor: colors.successFg,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.xs + 2),
-                          Expanded(
-                            child: _MetricTile(
-                              label: 'Unallocated',
-                              amountPaise: unclaimedSubtotalPaise,
-                              bgColor: hasUnclaimed
-                                  ? colors.warningSoftBg
-                                  : colors.surfaceVariant,
-                              fgColor: hasUnclaimed
-                                  ? colors.warningFg
-                                  : colors.textMuted,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.xs + 2),
-                          Expanded(
-                            child: _MetricTile(
-                              label: 'Tax & Adj.',
-                              amountPaise: adjustmentsPaise,
-                              bgColor: colors.infoSoftBg,
-                              fgColor: colors.infoFg,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: AppSpacing.md),
-
-                // 2. Unclaimed Items Banner (colored action button with icon)
-                if (hasUnclaimed) ...[
-                  Container(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: colors.warningSoftBg,
-                      borderRadius: AppRadius.roundedLg,
-                      border: Border.all(color: colors.warningBorder),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(
-                                color: colors.surface,
-                                borderRadius: AppRadius.roundedSm,
-                                border: Border.all(color: colors.warningBorder),
-                              ),
-                              child: Icon(
-                                Icons.warning_amber_rounded,
-                                color: colors.warningFg,
-                                size: 20,
+                            const SizedBox(height: AppSpacing.xs + 2),
+                            Text(
+                              isRide
+                                  ? 'You cannot finalise the ride until all routes are assigned. Choose how to distribute ${CurrencyFormatter.formatPaise(unclaimedSubtotalPaise)}.'
+                                  : (isTravel
+                                        ? 'You cannot finalise the trip until all tickets are assigned. Choose how to distribute ${CurrencyFormatter.formatPaise(unclaimedSubtotalPaise)}.'
+                                        : 'You cannot finalise the bill until all items are allocated. Choose how to distribute ${CurrencyFormatter.formatPaise(unclaimedSubtotalPaise)}.'),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.textPrimary,
+                                height: 1.4,
                               ),
                             ),
-                            const SizedBox(width: AppSpacing.sm + 2),
-                            Expanded(
-                              child: Text(
-                                '${terms.unresolvedHeaderPrefix} (${unclaimedItems.length})',
-                                style: theme.textTheme.titleSmall?.copyWith(
+                            const SizedBox(height: AppSpacing.sm + 4),
+                            ElevatedButton.icon(
+                              onPressed: () => _openResolveModal(
+                                unclaimedItems,
+                                state.participants,
+                                state.currentParticipantId,
+                                isTravel: isTravel,
+                                isRide: isRide,
+                              ),
+                              icon: const Icon(
+                                Icons.auto_fix_high_rounded,
+                                size: 19,
+                              ),
+                              label: Text(
+                                terms.resolveUnclaimedCta,
+                                style: const TextStyle(
                                   fontWeight: FontWeight.w800,
-                                  color: colors.warningFg,
+                                ),
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(48),
+                                backgroundColor: AppColors.terracotta,
+                                foregroundColor: AppColors.white,
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: AppRadius.roundedMd,
                                 ),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: AppSpacing.xs + 2),
-                        Text(
-                          isRide
-                              ? 'You cannot finalise the ride until all routes are assigned. Choose how to distribute ${CurrencyFormatter.formatPaise(unclaimedSubtotalPaise)}.'
-                              : (isTravel
-                                    ? 'You cannot finalise the trip until all tickets are assigned. Choose how to distribute ${CurrencyFormatter.formatPaise(unclaimedSubtotalPaise)}.'
-                                    : 'You cannot finalise the bill until all items are allocated. Choose how to distribute ${CurrencyFormatter.formatPaise(unclaimedSubtotalPaise)}.'),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.textPrimary,
-                            height: 1.4,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.sm + 4),
-                        ElevatedButton.icon(
-                          onPressed: () => _openResolveModal(
-                            unclaimedItems,
-                            state.participants,
-                            state.currentParticipantId,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+
+                    // 3. Participant Allocation Preview
+                    _SectionHeader(
+                      icon: Icons.groups_rounded,
+                      title: terms.allocationPreviewTitle,
+                      trailing:
+                          '${state.participants.length} ${terms.peoplePlural}',
+                      iconBg: colors.primarySoftBg,
+                      iconFg: colors.primaryFg,
+                      iconBorder: colors.primaryBorder,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    for (var i = 0; i < state.participants.length; i++) ...[
+                      if (i > 0) const SizedBox(height: AppSpacing.xs + 2),
+                      Builder(
+                        builder: (context) {
+                          final participant = state.participants[i];
+                          final isYou =
+                              participant.id == state.currentParticipantId;
+                          final claimedCount = session.items
+                              .where(
+                                (item) =>
+                                    (!isTravel || !item.isSharedFee) &&
+                                    state.claims.any(
+                                      (c) =>
+                                          c.itemId == item.id &&
+                                          c.participantId == participant.id,
+                                    ),
+                              )
+                              .length;
+                          final estSharePaise = _estimateFor(
+                            itemsPaiseByParticipant[participant.id] ?? 0,
+                            session,
+                          );
+                          return _ParticipantPreviewCard(
+                            participant: participant,
+                            isYou: isYou,
+                            claimedCount: claimedCount,
+                            estimatedSharePaise: estSharePaise,
                             isTravel: isTravel,
                             isRide: isRide,
-                          ),
-                          icon: const Icon(
-                            Icons.auto_fix_high_rounded,
-                            size: 19,
-                          ),
-                          label: Text(
-                            terms.resolveUnclaimedCta,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(48),
-                            backgroundColor: AppColors.terracotta,
-                            foregroundColor: AppColors.white,
-                            shape: const RoundedRectangleBorder(
-                              borderRadius: AppRadius.roundedMd,
+                            onTap: () => _openParticipantItemsSheet(
+                              participant: participant,
+                              isYou: isYou,
+                              session: session,
+                              claims: state.claims,
+                              estimatedSharePaise: estSharePaise,
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-
-                // 3. Participant Allocation Preview
-                _SectionHeader(
-                  icon: Icons.groups_rounded,
-                  title: terms.allocationPreviewTitle,
-                  trailing:
-                      '${state.participants.length} ${terms.peoplePlural}',
-                  iconBg: colors.primarySoftBg,
-                  iconFg: colors.primaryFg,
-                  iconBorder: colors.primaryBorder,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                for (var i = 0; i < state.participants.length; i++) ...[
-                  if (i > 0) const SizedBox(height: AppSpacing.xs + 2),
-                  Builder(
-                    builder: (context) {
-                      final participant = state.participants[i];
-                      final isYou =
-                          participant.id == state.currentParticipantId;
-                      final claimedCount = session.items
-                          .where(
-                            (item) =>
-                                (!isTravel || !item.isSharedFee) &&
-                                state.claims.any(
-                                  (c) =>
-                                      c.itemId == item.id &&
-                                      c.participantId == participant.id,
-                                ),
-                          )
-                          .length;
-                      final estSharePaise = _estimateFor(
-                        itemsPaiseByParticipant[participant.id] ?? 0,
-                        session,
-                      );
-                      return _ParticipantPreviewCard(
-                        participant: participant,
-                        isYou: isYou,
-                        claimedCount: claimedCount,
-                        estimatedSharePaise: estSharePaise,
-                        isTravel: isTravel,
-                        isRide: isRide,
-                        onTap: () => _openParticipantItemsSheet(
-                          participant: participant,
-                          isYou: isYou,
-                          session: session,
-                          claims: state.claims,
-                          estimatedSharePaise: estSharePaise,
-                        ),
-                      );
-                    },
-                  ),
-                ],
-
-                const SizedBox(height: AppSpacing.lg),
-
-                // 4. Bill Reconciliation / Trip Summary Card
-                _SectionHeader(
-                  icon: isRide
-                      ? Icons.route_rounded
-                      : Icons.receipt_long_rounded,
-                  title: terms.summarySectionTitle,
-                  iconBg: colors.infoSoftBg,
-                  iconFg: colors.infoFg,
-                  iconBorder: colors.infoBorder,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  decoration: BoxDecoration(
-                    color: colors.surface,
-                    borderRadius: AppRadius.roundedLg,
-                    border: Border.all(color: colors.border),
-                  ),
-                  child: Column(
-                    children: [
-                      _buildRow(context, 'Subtotal', session.subtotalPaise),
-                      _buildRow(context, 'Tax / GST', session.taxPaise),
-                      _buildRow(
-                        context,
-                        terms.serviceChargeRowLabel,
-                        session.serviceChargePaise,
-                      ),
-                      _buildRow(context, 'Discount', -session.discountPaise),
-                      _buildRow(context, 'Round Off', session.roundOffPaise),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.sm,
-                        ),
-                        child: Divider(height: 1, color: colors.border),
-                      ),
-                      _buildRow(
-                        context,
-                        'Final Payable Total',
-                        session.totalPaise,
-                        isBold: true,
+                          );
+                        },
                       ),
                     ],
-                  ),
-                ),
 
-                if (_errorMessage != null) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  Container(
-                    padding: const EdgeInsets.all(AppSpacing.sm + 4),
-                    decoration: BoxDecoration(
-                      color: colors.errorSoftBg,
-                      borderRadius: AppRadius.roundedMd,
-                      border: Border.all(color: colors.errorBorder),
+                    const SizedBox(height: AppSpacing.lg),
+
+                    // 4. Bill Reconciliation / Trip Summary Card
+                    _SectionHeader(
+                      icon: isRide
+                          ? Icons.route_rounded
+                          : Icons.receipt_long_rounded,
+                      title: terms.summarySectionTitle,
+                      iconBg: colors.infoSoftBg,
+                      iconFg: colors.infoFg,
+                      iconBorder: colors.infoBorder,
                     ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.error_outline_rounded,
-                          color: colors.errorFg,
-                          size: 18,
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            _errorMessage!,
-                            style: TextStyle(
-                              color: colors.errorFg,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: colors.surface,
+                        borderRadius: AppRadius.roundedLg,
+                        border: Border.all(color: colors.border),
+                      ),
+                      child: Column(
+                        children: [
+                          _buildRow(context, 'Subtotal', session.subtotalPaise),
+                          _buildRow(context, 'Tax / GST', session.taxPaise),
+                          _buildRow(
+                            context,
+                            terms.serviceChargeRowLabel,
+                            session.serviceChargePaise,
                           ),
-                        ),
-                      ],
+                          _buildRow(
+                            context,
+                            'Discount',
+                            -session.discountPaise,
+                          ),
+                          _buildRow(
+                            context,
+                            'Round Off',
+                            session.roundOffPaise,
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.sm,
+                            ),
+                            child: Divider(height: 1, color: colors.border),
+                          ),
+                          _buildRow(
+                            context,
+                            'Final Payable Total',
+                            session.totalPaise,
+                            isBold: true,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ],
+
+                    if (_errorMessage != null) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.sm + 4),
+                        decoration: BoxDecoration(
+                          color: colors.errorSoftBg,
+                          borderRadius: AppRadius.roundedMd,
+                          border: Border.all(color: colors.errorBorder),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.error_outline_rounded,
+                              color: colors.errorFg,
+                              size: 18,
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: Text(
+                                _errorMessage!,
+                                style: TextStyle(
+                                  color: colors.errorFg,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
 
@@ -872,68 +937,77 @@ class _HostReviewScreenState extends ConsumerState<HostReviewScreen>
             ),
             child: SafeArea(
               top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md + 4,
-                  AppSpacing.sm + 4,
-                  AppSpacing.md + 4,
-                  AppSpacing.md,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (hasUnclaimed)
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: AppSpacing.xs + 2,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.info_outline_rounded,
-                              size: 14,
-                              color: colors.warningFg,
-                            ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                isRide
-                                    ? 'Assign ${unclaimedItems.length} remaining ${unclaimedItems.length == 1 ? "route" : "routes"} to enable finalisation'
-                                    : (isTravel
-                                          ? 'Assign ${unclaimedItems.length} remaining ${unclaimedItems.length == 1 ? "ticket" : "tickets"} to enable finalisation'
-                                          : 'Resolve ${unclaimedItems.length} unclaimed ${unclaimedItems.length == 1 ? "item" : "items"} to enable finalisation'),
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colors.warningFg,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ElevatedButton.icon(
-                      onPressed: hasUnclaimed ? null : _finalizeBill,
-                      style: ElevatedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                        backgroundColor: AppColors.brandPrimary,
-                        foregroundColor: AppColors.white,
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: AppRadius.roundedLg,
-                        ),
-                      ),
-                      icon: const Icon(Icons.verified_rounded, size: 20),
-                      label: Text(
-                        terms.finalizeCtaLabel,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
-                        ),
-                      ),
+              child: Align(
+                alignment: Alignment.topCenter,
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppLayout.maxContentWidth,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppLayout.pageHorizontalPadding,
+                      AppSpacing.sm + 4,
+                      AppLayout.pageHorizontalPadding,
+                      AppSpacing.md,
                     ),
-                  ],
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (hasUnclaimed)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: AppSpacing.xs + 2,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.info_outline_rounded,
+                                  size: 14,
+                                  color: colors.warningFg,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    isRide
+                                        ? 'Assign ${unclaimedItems.length} remaining ${unclaimedItems.length == 1 ? "route" : "routes"} to enable finalisation'
+                                        : (isTravel
+                                              ? 'Assign ${unclaimedItems.length} remaining ${unclaimedItems.length == 1 ? "ticket" : "tickets"} to enable finalisation'
+                                              : 'Resolve ${unclaimedItems.length} unclaimed ${unclaimedItems.length == 1 ? "item" : "items"} to enable finalisation'),
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: colors.warningFg,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ElevatedButton.icon(
+                          onPressed: hasUnclaimed ? null : _finalizeBill,
+                          style: ElevatedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52),
+                            backgroundColor: AppColors.brandPrimary,
+                            foregroundColor: AppColors.white,
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: AppRadius.roundedLg,
+                            ),
+                          ),
+                          icon: const Icon(Icons.verified_rounded, size: 20),
+                          label: Text(
+                            terms.finalizeCtaLabel,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -1085,25 +1159,30 @@ class _MetricTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: fgColor,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: fgColor,
+              ),
             ),
           ),
           const SizedBox(height: 2),
-          Text(
-            CurrencyFormatter.formatPaise(amountPaise),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: fgColor,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          // MONEY: Never truncate payable/summary amounts; scale down cleanly if tight.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              CurrencyFormatter.formatPaise(amountPaise),
+              style: theme.textTheme.labelMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: fgColor,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],

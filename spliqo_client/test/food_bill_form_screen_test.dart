@@ -317,7 +317,10 @@ void main() {
       tester,
     ) async {
       final fakeRepo = FakeSessionRepository(session: sampleParsedSession)
-        ..parseError = Exception('Parser temporarily down.');
+        ..parseError = const Failure(
+          code: 'parse_failed',
+          message: 'Parser temporarily down.',
+        );
 
       final captureService = ReceiptCaptureService(
         pickPdfDelegate: () async => ReceiptDocumentFile(

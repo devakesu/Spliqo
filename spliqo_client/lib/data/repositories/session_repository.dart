@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:spliqo/core/errors/failures.dart';
+import 'package:spliqo/core/logging/app_logger.dart';
 import 'package:spliqo/core/utils/receipt_image_service.dart';
 import 'package:spliqo/data/datasources/api_client.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
@@ -721,10 +722,13 @@ class SessionRepository {
       return SessionModel.fromJson(fullData);
     } on Failure {
       rethrow;
-    } catch (e) {
-      throw Failure(
+    } on Object catch (e, st) {
+      _throwMappedSupabaseFailure(
+        e,
+        st,
         code: 'session_fetch_failed',
-        message: 'Could not fetch session: $e',
+        fallbackMessage: 'Could not load session. Please try again.',
+        context: 'session_fetch_failed',
       );
     }
   }
@@ -741,10 +745,13 @@ class SessionRepository {
       return (rows as List<dynamic>)
           .map((r) => ParticipantModel.fromJson(r as Map<String, dynamic>))
           .toList();
-    } catch (e) {
-      throw Failure(
+    } on Object catch (e, st) {
+      _throwMappedSupabaseFailure(
+        e,
+        st,
         code: 'participants_fetch_failed',
-        message: 'Could not fetch participants: $e',
+        fallbackMessage: 'Could not load participants. Please try again.',
+        context: 'participants_fetch_failed',
       );
     }
   }
@@ -760,10 +767,13 @@ class SessionRepository {
       return (rows as List<dynamic>)
           .map((r) => ClaimModel.fromJson(r as Map<String, dynamic>))
           .toList();
-    } catch (e) {
-      throw Failure(
+    } on Object catch (e, st) {
+      _throwMappedSupabaseFailure(
+        e,
+        st,
         code: 'claims_fetch_failed',
-        message: 'Could not fetch claims: $e',
+        fallbackMessage: 'Could not load item selections. Please try again.',
+        context: 'claims_fetch_failed',
       );
     }
   }
@@ -779,10 +789,13 @@ class SessionRepository {
       return (rows as List<dynamic>)
           .map((r) => SettlementModel.fromJson(r as Map<String, dynamic>))
           .toList();
-    } catch (e) {
-      throw Failure(
+    } on Object catch (e, st) {
+      _throwMappedSupabaseFailure(
+        e,
+        st,
         code: 'settlements_fetch_failed',
-        message: 'Could not fetch settlements: $e',
+        fallbackMessage: 'Could not load settlements. Please try again.',
+        context: 'settlements_fetch_failed',
       );
     }
   }
@@ -801,18 +814,24 @@ class SessionRepository {
         'item_id': itemId,
         'participant_id': participantId,
       });
-    } on PostgrestException catch (e) {
+    } on PostgrestException catch (e, st) {
       if (e.code == '23505') {
         return;
       }
-      throw Failure(
+      _throwMappedSupabaseFailure(
+        e,
+        st,
         code: 'claim_rejected',
-        message: 'Claim could not be saved: ${e.message}',
+        fallbackMessage: 'Claim could not be saved. Please try again.',
+        context: 'claim_rejected',
       );
-    } catch (e) {
-      throw Failure(
+    } on Object catch (e, st) {
+      _throwMappedSupabaseFailure(
+        e,
+        st,
         code: 'claim_rejected',
-        message: 'Claim could not be saved: $e',
+        fallbackMessage: 'Claim could not be saved. Please try again.',
+        context: 'claim_rejected',
       );
     }
   }
@@ -829,10 +848,13 @@ class SessionRepository {
         'item_id': itemId,
         'participant_id': participantId,
       });
-    } catch (e) {
-      throw Failure(
+    } on Object catch (e, st) {
+      _throwMappedSupabaseFailure(
+        e,
+        st,
         code: 'unclaim_rejected',
-        message: 'Claim removal could not be saved: $e',
+        fallbackMessage: 'Claim removal could not be saved. Please try again.',
+        context: 'unclaim_rejected',
       );
     }
   }
@@ -844,11 +866,42 @@ class SessionRepository {
         'complete_my_selection',
         params: {'p_session_id': sessionId},
       );
-    } catch (e) {
-      throw Failure(
+    } on Object catch (e, st) {
+      _throwMappedSupabaseFailure(
+        e,
+        st,
         code: 'complete_selection_failed',
-        message: 'Could not complete selection: $e',
+        fallbackMessage: 'Could not complete selection. Please try again.',
+        context: 'complete_selection_failed',
       );
     }
+  }
+
+  // SECURITY (STANDARDS.md §15.4): Log scrubbed diagnostics internally and
+  // map known Postgres codes to safe user-facing messages — never leak raw DB errors.
+  Never _throwMappedSupabaseFailure(
+    Object error,
+    StackTrace stackTrace, {
+    required String code,
+    required String fallbackMessage,
+    required String context,
+  }) {
+    final pgCode = error is PostgrestException ? error.code : null;
+    AppLogger.recordError(
+      error,
+      stackTrace,
+      context: context,
+      extras: pgCode != null
+          ? <String, Object?>{'pg_code': pgCode}
+          : const <String, Object?>{},
+    );
+    final message = switch (pgCode) {
+      'P0001' => 'Your selection is locked.',
+      'P0008' => 'You have already finished selecting.',
+      'P0009' => 'Shared fees are split automatically.',
+      '42501' => 'You do not have permission for this action.',
+      _ => fallbackMessage,
+    };
+    throw Failure(code: code, message: message);
   }
 }

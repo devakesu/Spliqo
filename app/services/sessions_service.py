@@ -14,6 +14,7 @@ from app.core.errors import (
     SpliqoBaseError,
     UnresolvedItemsError,
 )
+from app.core.infra.logging import capture_invariant_violation
 from app.core.security.fle import compute_blind_index, get_envelope_encryptor
 from app.domain.allocation import calculate_split
 from app.domain.debt_simplifier import simplify_debts
@@ -1378,13 +1379,31 @@ async def _compute_and_store_final_settlements(
     if unclaimed:
         raise UnresolvedItemsError(unclaimed)
 
-    final_amounts = calculate_split(
-        items=items_dict,
-        claims=claims_dict,
-        participants=[str(p["id"]) for p in participants],
-        subtotal_paise=int(session_row["subtotal_paise"]),
-        total_paise=int(session_row["total_paise"]),
-    )
+    try:
+        final_amounts = calculate_split(
+            items=items_dict,
+            claims=claims_dict,
+            participants=[str(p["id"]) for p in participants],
+            subtotal_paise=int(session_row["subtotal_paise"]),
+            total_paise=int(session_row["total_paise"]),
+        )
+    except (AssertionError, RuntimeError) as exc:
+        capture_invariant_violation(
+            "finalize_session",
+            session_id=session_id,
+            details={
+                "error": str(exc),
+                "subtotal_paise": int(session_row["subtotal_paise"]),
+                "total_paise": int(session_row["total_paise"]),
+                "participant_count": len(participants),
+                "item_count": len(items_dict),
+            },
+        )
+        raise SpliqoBaseError(
+            message="Request could not be processed.",
+            code="internal_error",
+            status_code=500,
+        ) from exc
     host_p = next(p for p in participants if p["role"] == "host")
     auto_paid_ids = {
         str(host_p["id"]),

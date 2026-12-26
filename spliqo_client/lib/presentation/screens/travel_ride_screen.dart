@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/errors/failures.dart';
+import 'package:spliqo/core/logging/app_logger.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/router/session_navigation.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
@@ -1066,9 +1067,10 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
       if (mounted) {
         SpliqoToast.error(context, f.message);
       }
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'travel_ride_sync');
       if (mounted) {
-        SpliqoToast.error(context, 'Could not sync ride: $e');
+        SpliqoToast.error(context, 'Could not sync ride. Please try again.');
       }
     } finally {
       if (mounted) {
@@ -1175,9 +1177,10 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
       if (mounted) {
         SpliqoToast.error(context, f.message);
       }
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'travel_ride_add_riders');
       if (mounted) {
-        SpliqoToast.error(context, 'Could not add riders: $e');
+        SpliqoToast.error(context, 'Could not add riders. Please try again.');
       }
     } finally {
       if (mounted) {
@@ -1220,9 +1223,13 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
       if (mounted) {
         SpliqoToast.error(context, f.message);
       }
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'travel_ride_share_invite');
       if (mounted) {
-        SpliqoToast.error(context, 'Could not share invite link: $e');
+        SpliqoToast.error(
+          context,
+          'Could not share invite link. Please try again.',
+        );
       }
     }
   }
@@ -1281,9 +1288,10 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
       if (mounted) {
         SpliqoToast.error(context, f.message);
       }
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'travel_ride_remove_rider');
       if (mounted) {
-        SpliqoToast.error(context, 'Could not remove rider: $e');
+        SpliqoToast.error(context, 'Could not remove rider. Please try again.');
       }
     }
   }
@@ -1343,10 +1351,11 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
         setState(() => _isDeleting = false);
         SpliqoToast.error(context, f.message);
       }
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'travel_ride_delete');
       if (mounted) {
         setState(() => _isDeleting = false);
-        SpliqoToast.error(context, 'Could not delete ride: $e');
+        SpliqoToast.error(context, 'Could not delete ride. Please try again.');
       }
     }
   }
@@ -1402,9 +1411,13 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
       if (mounted) {
         SpliqoToast.error(context, f.message);
       }
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'travel_ride_proceed_review');
       if (mounted) {
-        SpliqoToast.error(context, 'Could not proceed to review: $e');
+        SpliqoToast.error(
+          context,
+          'Could not proceed to review. Please try again.',
+        );
       }
     } finally {
       if (mounted) {
@@ -1482,70 +1495,82 @@ class _TravelRideScreenState extends ConsumerState<TravelRideScreen>
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: const EdgeInsets.fromLTRB(
+                        AppLayout.pageHorizontalPadding,
                         AppSpacing.md,
-                        AppSpacing.sm + 4,
-                        AppSpacing.md,
+                        AppLayout.pageHorizontalPadding,
                         AppSpacing.xl,
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _buildVehicleSelector(colors),
-                          const SizedBox(height: AppSpacing.md),
-                          TextField(
-                            key: const ValueKey('ride_title_input'),
-                            controller: _titleController,
-                            maxLength: 80,
-                            textInputAction: TextInputAction.next,
-                            onChanged: (v) {
-                              _userEditedTitle = true;
-                              if (_titleError != null && v.trim().isNotEmpty) {
-                                setState(() => _titleError = null);
-                              }
-                              _scheduleLiveSync();
-                            },
-                            buildCounter: (
-                              _, {
-                              required currentLength,
-                              required isFocused,
-                              required maxLength,
-                            }) => null,
-                            decoration: InputDecoration(
-                              labelText: 'Ride Name',
-                              hintText: 'e.g. Airport Cab or Goa Road Trip',
-                              errorText: _titleError,
-                              prefixIcon: const Icon(Icons.edit_note_rounded),
-                              border: OutlineInputBorder(
-                                borderRadius: AppRadius.roundedMd,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: AppLayout.maxContentWidth,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildVehicleSelector(colors),
+                              const SizedBox(height: AppSpacing.md),
+                              TextField(
+                                key: const ValueKey('ride_title_input'),
+                                controller: _titleController,
+                                maxLength: 80,
+                                textInputAction: TextInputAction.next,
+                                onChanged: (v) {
+                                  _userEditedTitle = true;
+                                  if (_titleError != null &&
+                                      v.trim().isNotEmpty) {
+                                    setState(() => _titleError = null);
+                                  }
+                                  _scheduleLiveSync();
+                                },
+                                buildCounter: (
+                                  _, {
+                                  required currentLength,
+                                  required isFocused,
+                                  required maxLength,
+                                }) => null,
+                                decoration: InputDecoration(
+                                  labelText: 'Ride Name',
+                                  hintText: 'e.g. Airport Cab or Goa Road Trip',
+                                  errorText: _titleError,
+                                  prefixIcon: const Icon(
+                                    Icons.edit_note_rounded,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: AppRadius.roundedMd,
+                                  ),
+                                ),
                               ),
-                            ),
+                              const SizedBox(height: AppSpacing.md),
+                              RideStopRouteCard(
+                                stops: _stops,
+                                distanceMode: _distanceMode,
+                                legPricesPaise: legPrices,
+                                isFetchingRoute: _isFetchingRoute,
+                                routeDegraded: _routeDegraded,
+                                onStopLabelChanged: _handleStopLabelChanged,
+                                onStopSuggestionSelected:
+                                    _handleStopSuggestionSelected,
+                                onAddStop: _handleAddStop,
+                                onRemoveStop: _handleRemoveStop,
+                                onMoveStopUp: (i) => _handleMoveStop(i, i - 1),
+                                onMoveStopDown: (i) =>
+                                    _handleMoveStop(i, i + 1),
+                                onDistanceModeChanged:
+                                    _handleDistanceModeChanged,
+                                onLegDistanceChanged: _handleLegDistanceChanged,
+                                onRefreshRoute: _fetchOsrmDistances,
+                                searchPlaces: (q) => ref
+                                    .read(sessionRepositoryProvider)
+                                    .searchPlaces(query: q),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              _buildChargesCard(theme, colors),
+                              const SizedBox(height: AppSpacing.md),
+                              _buildRidersCard(theme, colors, estimates),
+                            ],
                           ),
-                          const SizedBox(height: AppSpacing.md),
-                          RideStopRouteCard(
-                            stops: _stops,
-                            distanceMode: _distanceMode,
-                            legPricesPaise: legPrices,
-                            isFetchingRoute: _isFetchingRoute,
-                            routeDegraded: _routeDegraded,
-                            onStopLabelChanged: _handleStopLabelChanged,
-                            onStopSuggestionSelected:
-                                _handleStopSuggestionSelected,
-                            onAddStop: _handleAddStop,
-                            onRemoveStop: _handleRemoveStop,
-                            onMoveStopUp: (i) => _handleMoveStop(i, i - 1),
-                            onMoveStopDown: (i) => _handleMoveStop(i, i + 1),
-                            onDistanceModeChanged: _handleDistanceModeChanged,
-                            onLegDistanceChanged: _handleLegDistanceChanged,
-                            onRefreshRoute: _fetchOsrmDistances,
-                            searchPlaces: (q) => ref
-                                .read(sessionRepositoryProvider)
-                                .searchPlaces(query: q),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          _buildChargesCard(theme, colors),
-                          const SizedBox(height: AppSpacing.md),
-                          _buildRidersCard(theme, colors, estimates),
-                        ],
+                        ),
                       ),
                     ),
                   ),

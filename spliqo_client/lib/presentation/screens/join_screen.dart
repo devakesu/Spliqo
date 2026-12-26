@@ -14,6 +14,7 @@ import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
+import 'package:spliqo/presentation/widgets/spliqo_tab_header.dart';
 import 'package:spliqo/state/auth_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
 import 'package:spliqo/state/subscription_providers.dart';
@@ -147,8 +148,11 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
     final isDark = theme.brightness == Brightness.dark;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_isDeepLink ? 'Split Invitation' : AppStrings.joinTitle),
+      appBar: SpliqoTabHeader(
+        title: _isDeepLink ? 'Split Invitation' : AppStrings.joinTitle,
+        subtitle: _isDeepLink
+            ? 'Accept to join split room'
+            : 'Enter invite code or scan QR',
       ),
       body: Center(
         child: SingleChildScrollView(

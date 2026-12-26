@@ -583,264 +583,282 @@ class _SubscriptionVariableCycleScreenState
                 label: Text(_loadError!),
               ),
             )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.md,
-                AppSpacing.md,
-                AppSpacing.xl,
-              ),
-              children: [
-                SubscriptionSectionCard(
-                  icon: Icons.document_scanner_rounded,
-                  iconColor: colors.infoFg,
-                  title: 'Smart Bill Scan',
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Scan a paper bill, select a photo, or import a PDF to auto-extract the payable total.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm + 2),
-                      ElevatedButton.icon(
-                        onPressed: _isScanning
-                            ? null
-                            : () => unawaited(_scanBill()),
-                        style: ElevatedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(48),
-                          backgroundColor: colors.actionInfoBg,
-                          foregroundColor: AppColors.white,
-                          shape: const RoundedRectangleBorder(
-                            borderRadius: AppRadius.roundedMd,
-                          ),
-                        ),
-                        icon: _isScanning
-                            ? const SpliqoProgressIndicator.compact(
-                                size: 17,
-                                color: AppColors.white,
-                              )
-                            : const Icon(Icons.document_scanner_rounded),
-                        label: Text(
-                          _isScanning
-                              ? 'Reading bill…'
-                              : AppStrings.subscriptionsScanBillCTA,
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ],
-                  ),
+          : Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppLayout.maxContentWidth,
                 ),
-                const SizedBox(height: AppSpacing.md),
-                SubscriptionSectionCard(
-                  icon: Icons.currency_rupee_rounded,
-                  iconColor: colors.primaryFg,
-                  title: 'Bill Total',
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      AmountCalculatorField(
-                        controller: _amountController,
-                        calculatorTitle: 'Bill Total',
-                        calculatorIcon: Icons.currency_rupee_rounded,
-                        calculatorIconColor: colors.primaryFg,
-                        allowZero: false,
-                        allowEmpty: false,
-                        decoration: InputDecoration(
-                          labelText: 'Total bill amount (₹)',
-                          hintText: '1842.00',
-                          filled: true,
-                          fillColor: colors.inputFill,
-                          prefixIcon: Icon(
-                            Icons.currency_rupee_rounded,
-                            color: colors.primaryFg,
-                            size: 19,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.md,
+                    AppSpacing.md,
+                    AppSpacing.xl,
+                  ),
+                  children: [
+                    SubscriptionSectionCard(
+                      icon: Icons.document_scanner_rounded,
+                      iconColor: colors.infoFg,
+                      title: 'Smart Bill Scan',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Scan a paper bill, select a photo, or import a PDF to auto-extract the payable total.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.textSecondary,
+                            ),
                           ),
-                          border: OutlineInputBorder(
-                            borderRadius: AppRadius.roundedMd,
-                            borderSide: BorderSide(color: colors.border),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: AppRadius.roundedMd,
-                            borderSide: BorderSide(color: colors.border),
-                          ),
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                      if (_billMetadata.isNotEmpty) ...[
-                        const SizedBox(height: AppSpacing.sm + 2),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            for (final entry in _billMetadata.entries)
-                              SubscriptionStatusPill(
-                                label: '${entry.key}: ${entry.value}',
-                                bg: colors.surfaceVariant,
-                                fg: colors.textSecondary,
-                                borderColor: colors.border,
+                          const SizedBox(height: AppSpacing.sm + 2),
+                          ElevatedButton.icon(
+                            onPressed: _isScanning
+                                ? null
+                                : () => unawaited(_scanBill()),
+                            style: ElevatedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                              backgroundColor: colors.actionInfoBg,
+                              foregroundColor: AppColors.white,
+                              shape: const RoundedRectangleBorder(
+                                borderRadius: AppRadius.roundedMd,
                               ),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                SubscriptionSectionCard(
-                  icon: Icons.groups_rounded,
-                  iconColor: colors.primaryFg,
-                  title: 'Members & Split (${_participants.length})',
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Material(
-                        color: _useWeightOverrides
-                            ? colors.infoSoftBg
-                            : colors.surfaceVariant,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: AppRadius.roundedMd,
-                          side: BorderSide(
-                            color: _useWeightOverrides
-                                ? colors.infoBorder
-                                : colors.border,
-                          ),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: SwitchListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm + 4,
-                          ),
-                          title: const Text(
-                            'Override split weights',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
+                            ),
+                            icon: _isScanning
+                                ? const SpliqoProgressIndicator.compact(
+                                    size: 17,
+                                    color: AppColors.white,
+                                  )
+                                : const Icon(Icons.document_scanner_rounded),
+                            label: Text(
+                              _isScanning
+                                  ? 'Reading bill…'
+                                  : AppStrings.subscriptionsScanBillCTA,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
-                          subtitle: const Text(
-                            'Proportional ratio or days stayed (e.g. 2:1 or 15 vs 30 days) — does not need to total 100.',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          value: _useWeightOverrides,
-                          onChanged: (v) =>
-                              setState(() => _useWeightOverrides = v),
-                        ),
+                        ],
                       ),
-                      const SizedBox(height: AppSpacing.sm + 2),
-                      for (var i = 0; i < _participants.length; i++) ...[
-                        _buildParticipantRow(
-                          _participants[i],
-                          previews[_participants[i].id],
-                        ),
-                        if (i < _participants.length - 1)
-                          const SizedBox(height: AppSpacing.xs + 2),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                SubscriptionSectionCard(
-                  icon: Icons.account_balance_wallet_rounded,
-                  iconColor: colors.tealFg,
-                  title: 'Payout & Payer',
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Material(
-                        color: _payoutValue != null
-                            ? colors.tealSoftBg
-                            : colors.surfaceVariant,
-                        borderRadius: AppRadius.roundedMd,
-                        child: InkWell(
-                          onTap: () => unawaited(_pickPayout()),
-                          borderRadius: AppRadius.roundedMd,
-                          child: Container(
-                            constraints: const BoxConstraints(minHeight: 56),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.sm + 4,
-                              vertical: AppSpacing.sm,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    SubscriptionSectionCard(
+                      icon: Icons.currency_rupee_rounded,
+                      iconColor: colors.primaryFg,
+                      title: 'Bill Total',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          AmountCalculatorField(
+                            controller: _amountController,
+                            calculatorTitle: 'Bill Total',
+                            calculatorIcon: Icons.currency_rupee_rounded,
+                            calculatorIconColor: colors.primaryFg,
+                            allowZero: false,
+                            allowEmpty: false,
+                            decoration: InputDecoration(
+                              labelText: 'Total bill amount (₹)',
+                              hintText: '1842.00',
+                              filled: true,
+                              fillColor: colors.inputFill,
+                              prefixIcon: Icon(
+                                Icons.currency_rupee_rounded,
+                                color: colors.primaryFg,
+                                size: 19,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: AppRadius.roundedMd,
+                                borderSide: BorderSide(color: colors.border),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: AppRadius.roundedMd,
+                                borderSide: BorderSide(color: colors.border),
+                              ),
                             ),
-                            decoration: BoxDecoration(
+                            onChanged: (_) => setState(() {}),
+                          ),
+                          if (_billMetadata.isNotEmpty) ...[
+                            const SizedBox(height: AppSpacing.sm + 2),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                for (final entry in _billMetadata.entries)
+                                  SubscriptionStatusPill(
+                                    label: '${entry.key}: ${entry.value}',
+                                    bg: colors.surfaceVariant,
+                                    fg: colors.textSecondary,
+                                    borderColor: colors.border,
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    SubscriptionSectionCard(
+                      icon: Icons.groups_rounded,
+                      iconColor: colors.primaryFg,
+                      title: 'Members & Split (${_participants.length})',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Material(
+                            color: _useWeightOverrides
+                                ? colors.infoSoftBg
+                                : colors.surfaceVariant,
+                            shape: RoundedRectangleBorder(
                               borderRadius: AppRadius.roundedMd,
-                              border: Border.all(
-                                color: _payoutValue != null
-                                    ? colors.tealBorder
+                              side: BorderSide(
+                                color: _useWeightOverrides
+                                    ? colors.infoBorder
                                     : colors.border,
                               ),
                             ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 38,
-                                  height: 38,
-                                  decoration: BoxDecoration(
-                                    color: colors.tealSoftBg,
-                                    borderRadius: AppRadius.roundedSm,
-                                  ),
-                                  child: Icon(
-                                    Icons.account_balance_wallet_outlined,
-                                    color: colors.tealFg,
-                                    size: 20,
-                                  ),
+                            clipBehavior: Clip.antiAlias,
+                            child: SwitchListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.sm + 4,
+                              ),
+                              title: const Text(
+                                'Override split weights',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
                                 ),
-                                const SizedBox(width: AppSpacing.sm + 2),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        _payoutValue ?? 'Select payout UPI',
-                                        style: theme.textTheme.bodyMedium
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                              color: colors.textPrimary,
-                                            ),
-                                      ),
-                                      Text(
-                                        _payoutValue != null
-                                            ? 'Tap to change payout UPI'
-                                            : 'Uses your saved UPI when selected',
-                                        style: theme.textTheme.labelSmall
-                                            ?.copyWith(
-                                              color: colors.textSecondary,
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: colors.tealFg,
-                                ),
-                              ],
+                              ),
+                              subtitle: const Text(
+                                'Proportional ratio or days stayed (e.g. 2:1 or 15 vs 30 days) — does not need to total 100.',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                              value: _useWeightOverrides,
+                              onChanged: (v) =>
+                                  setState(() => _useWeightOverrides = v),
                             ),
                           ),
-                        ),
+                          const SizedBox(height: AppSpacing.sm + 2),
+                          for (var i = 0; i < _participants.length; i++) ...[
+                            _buildParticipantRow(
+                              _participants[i],
+                              previews[_participants[i].id],
+                            ),
+                            if (i < _participants.length - 1)
+                              const SizedBox(height: AppSpacing.xs + 2),
+                          ],
+                        ],
                       ),
-                      if (_participants.any(
-                        (p) =>
-                            p.role != ParticipantRole.host && p.userId != null,
-                      )) ...[
-                        const SizedBox(height: AppSpacing.xs + 2),
-                        TextButton.icon(
-                          onPressed: _isFinalizing
-                              ? null
-                              : () => unawaited(_overridePayer()),
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size.fromHeight(48),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    SubscriptionSectionCard(
+                      icon: Icons.account_balance_wallet_rounded,
+                      iconColor: colors.tealFg,
+                      title: 'Payout & Payer',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Material(
+                            color: _payoutValue != null
+                                ? colors.tealSoftBg
+                                : colors.surfaceVariant,
+                            borderRadius: AppRadius.roundedMd,
+                            child: InkWell(
+                              onTap: () => unawaited(_pickPayout()),
+                              borderRadius: AppRadius.roundedMd,
+                              child: Container(
+                                constraints: const BoxConstraints(
+                                  minHeight: 56,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.sm + 4,
+                                  vertical: AppSpacing.sm,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: AppRadius.roundedMd,
+                                  border: Border.all(
+                                    color: _payoutValue != null
+                                        ? colors.tealBorder
+                                        : colors.border,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 38,
+                                      height: 38,
+                                      decoration: BoxDecoration(
+                                        color: colors.tealSoftBg,
+                                        borderRadius: AppRadius.roundedSm,
+                                      ),
+                                      child: Icon(
+                                        Icons.account_balance_wallet_outlined,
+                                        color: colors.tealFg,
+                                        size: 20,
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm + 2),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            _payoutValue ?? 'Select payout UPI',
+                                            style: theme.textTheme.bodyMedium
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                  color: colors.textPrimary,
+                                                ),
+                                          ),
+                                          Text(
+                                            _payoutValue != null
+                                                ? 'Tap to change payout UPI'
+                                                : 'Uses your saved UPI when selected',
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color: colors.textSecondary,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Icon(
+                                      Icons.chevron_right_rounded,
+                                      color: colors.tealFg,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
-                          icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                          label: const Text('Someone else paid this cycle?'),
-                        ),
-                      ],
-                    ],
-                  ),
+                          if (_participants.any(
+                            (p) =>
+                                p.role != ParticipantRole.host &&
+                                p.userId != null,
+                          )) ...[
+                            const SizedBox(height: AppSpacing.xs + 2),
+                            TextButton.icon(
+                              onPressed: _isFinalizing
+                                  ? null
+                                  : () => unawaited(_overridePayer()),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size.fromHeight(48),
+                              ),
+                              icon: const Icon(
+                                Icons.swap_horiz_rounded,
+                                size: 18,
+                              ),
+                              label: const Text(
+                                'Someone else paid this cycle?',
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
     );
   }

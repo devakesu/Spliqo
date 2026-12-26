@@ -54,11 +54,16 @@ print("✓ openapi.json is in exact parity with app schema.")
 '
 echo -e "${GREEN}✓ OpenAPI drift check passed.${NC}"
 
-# 5. Database pgTAP Assertions (if DB container is reachable)
-echo -e "\n${YELLOW}[5/7] Running Supabase pgTAP database assertions...${NC}"
+# 5. Database Migration Static Lint & pgTAP Assertions
+echo -e "\n${YELLOW}[5/7] Running migration static lint and Supabase pgTAP assertions...${NC}"
+.venv/bin/python scripts/lint_migrations.py
+echo -e "${GREEN}✓ Migration static lint passed.${NC}"
 if docker ps --format '{{.Names}}' | grep -q 'supabase_db_Spliqo'; then
-  docker exec -i supabase_db_Spliqo psql -U postgres -d postgres < supabase/tests/00001_core_test.sql
-  echo -e "${GREEN}✓ Database pgTAP tests passed (22/22 assertions).${NC}"
+  for test_file in supabase/tests/*.sql; do
+    echo -e "  Running ${test_file}..."
+    docker exec -i supabase_db_Spliqo psql -v ON_ERROR_STOP=1 -U postgres -d postgres < "${test_file}"
+  done
+  echo -e "${GREEN}✓ All database pgTAP tests passed.${NC}"
 else
   echo -e "${YELLOW}Notice: supabase_db_Spliqo container not running, skipping live pgTAP run.${NC}"
 fi

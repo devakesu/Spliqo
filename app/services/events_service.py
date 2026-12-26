@@ -26,6 +26,7 @@ from app.core.errors import (
     NotFoundError,
     SpliqoBaseError,
 )
+from app.core.infra.logging import capture_invariant_violation
 from app.core.security.fle import compute_blind_index, get_envelope_encryptor
 from app.domain.debt_simplifier import (
     compute_pairwise_transfers,
@@ -59,6 +60,7 @@ from app.schemas.events import (
     SettleEventResponse,
     UpdateEventRequest,
 )
+from app.services.payments_service import _format_indian_upi_phone
 from app.services.sessions_service import _parse_bill_metadata
 
 
@@ -910,6 +912,20 @@ async def join_event_via_invite(
 ) -> JoinEventResponse:
     token_hash = hashlib.sha256(data.token.encode("utf-8")).hexdigest()
     async with get_db_connection() as conn, conn.transaction():
+        # Global lock order: events -> event_invites (STANDARDS.md §8.7).
+        # Peek without locking first to learn event_id, then lock event BEFORE invite.
+        invite_peek = _validate_invite_row(
+            await events_repo.get_event_invite_by_hash(
+                conn,
+                token_hash,
+                for_update=False,
+            ),
+        )
+        eid = str(invite_peek["event_id"])
+        event_row = await events_repo.lock_event_for_update(conn, eid)
+        if not event_row or event_row["status"] != "open":
+            raise ConflictError("This event is no longer open for joining.")
+
         invite = _validate_invite_row(
             await events_repo.get_event_invite_by_hash(
                 conn,
@@ -917,10 +933,6 @@ async def join_event_via_invite(
                 for_update=True,
             ),
         )
-        eid = str(invite["event_id"])
-        event_row = await events_repo.lock_event_for_update(conn, eid)
-        if not event_row or event_row["status"] != "open":
-            raise ConflictError("This event is no longer open for joining.")
 
         existing = await events_repo.get_active_member_by_user(conn, eid, user_id)
         if existing is not None:
@@ -1145,11 +1157,28 @@ async def _compute_event_settlement_rows(
     if sum(net.values()) != 0:
         raise ConflictError("Event ledger is unbalanced and cannot be settled.")
 
-    transfers = (
-        simplify_debts(net)
-        if event_row["simplify_debts"]
-        else compute_pairwise_transfers(session_nets)
-    )
+    try:
+        transfers = (
+            simplify_debts(net)
+            if event_row["simplify_debts"]
+            else compute_pairwise_transfers(session_nets)
+        )
+    except RuntimeError as exc:
+        capture_invariant_violation(
+            "settle_event",
+            session_id=str(event_row["id"]),
+            details={
+                "error": str(exc),
+                "simplify_debts": bool(event_row["simplify_debts"]),
+                "member_count": len(net),
+                "session_count": len(sessions),
+            },
+        )
+        raise SpliqoBaseError(
+            message="Request could not be processed.",
+            code="internal_error",
+            status_code=500,
+        ) from exc
     return [
         {
             "from_member_id": t.from_id,
@@ -1347,9 +1376,11 @@ async def get_event_settlement_payment_intent(
                     "Payee has not configured a payout UPI method yet.",
                     code="payee_payout_not_configured",
                 )
-            value = await encryptor.decrypt(
-                payload=bytes(user_row["phone_number_encrypted"]),
-                associated_data=aad,
+            value = _format_indian_upi_phone(
+                await encryptor.decrypt(
+                    payload=bytes(user_row["phone_number_encrypted"]),
+                    associated_data=aad,
+                ),
             )
             method_type = "upi_phone"
 

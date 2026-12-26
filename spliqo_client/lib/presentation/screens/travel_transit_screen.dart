@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/errors/failures.dart';
+import 'package:spliqo/core/logging/app_logger.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/router/session_navigation.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
@@ -736,7 +737,7 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
       if (mounted) {
         unawaited(_refreshParticipantsAndClaims(session.id));
       }
-    } on Object catch (e) {
+    } on Failure catch (f) {
       if (!mounted) {
         return;
       }
@@ -744,7 +745,17 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
         _isBusy = false;
         _busyMessage = null;
       });
-      SpliqoToast.error(context, 'Could not open QR invite: $e');
+      SpliqoToast.error(context, f.message);
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'travel_transit_open_qr');
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isBusy = false;
+        _busyMessage = null;
+      });
+      SpliqoToast.error(context, 'Could not open QR invite. Please try again.');
     }
   }
 
@@ -913,7 +924,17 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
           'Waitlisted or cancelled row detected — swipe to remove or mark ₹0.',
         );
       }
-    } on Object catch (e) {
+    } on Failure catch (f) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isBusy = false;
+        _busyMessage = null;
+      });
+      SpliqoToast.error(context, f.message);
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'travel_transit_parse_ticket');
       if (!mounted) {
         return;
       }
@@ -923,7 +944,7 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
       });
       SpliqoToast.error(
         context,
-        'Could not parse ticket: $e. You can enter fares manually.',
+        'Could not parse ticket. You can enter fares manually.',
       );
     }
   }
@@ -932,15 +953,14 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
     List<TravelDuplicateWarningModel> warnings,
   ) {
     final colors = AppSemanticColors.of(context);
-    return showDialog<bool>(
+    return showSpliqoDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: colors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.roundedXl,
-          side: BorderSide(color: colors.warningBorder),
-        ),
-        title: const Text(AppStrings.travelDuplicateTitle),
+      builder: (ctx) => SpliqoDialog(
+        title: AppStrings.travelDuplicateTitle,
+        icon: Icons.warning_amber_rounded,
+        iconColor: colors.warningFg,
+        iconBgColor: colors.warningSoftBg,
+        iconBorderColor: colors.warningBorder,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1362,7 +1382,8 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
             : '';
         SpliqoToast.success(context, '$base$skippedNote');
       }
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'travel_transit_add_people');
       if (!mounted) {
         return;
       }
@@ -1370,7 +1391,7 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
         _isBusy = false;
         _busyMessage = null;
       });
-      SpliqoToast.error(context, 'Could not add people: $e');
+      SpliqoToast.error(context, 'Could not add people. Please try again.');
     }
   }
 
@@ -1434,9 +1455,21 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
                 : t,
         ];
       });
-    } on Object catch (e) {
+    } on Failure catch (f) {
       if (mounted) {
-        SpliqoToast.error(context, 'Could not remove participant: $e');
+        SpliqoToast.error(context, f.message);
+      }
+    } on Object catch (e, st) {
+      AppLogger.recordError(
+        e,
+        st,
+        context: 'travel_transit_remove_participant',
+      );
+      if (mounted) {
+        SpliqoToast.error(
+          context,
+          'Could not remove participant. Please try again.',
+        );
       }
     }
   }
@@ -1497,7 +1530,8 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
       final msg =
           '${_hostDisplayName()} saved your ticket ($ticketText · $amountText) on Spliqo!\n\nClaim it here: $link';
       await SharePlus.instance.share(ShareParams(text: msg));
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'travel_transit_share_ticket');
       if (!mounted) {
         return;
       }
@@ -1505,7 +1539,10 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
         _isBusy = false;
         _busyMessage = null;
       });
-      SpliqoToast.error(context, 'Could not share ticket link: $e');
+      SpliqoToast.error(
+        context,
+        'Could not share ticket link. Please try again.',
+      );
     }
   }
 
@@ -1581,7 +1618,8 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
         goRoutePath: AppRoutes.review(session.id),
         fallbackBuilder: (_) => HostReviewScreen(sessionId: session.id),
       );
-    } on Object catch (e) {
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'travel_transit_proceed_review');
       if (!mounted) {
         return;
       }
@@ -1589,7 +1627,10 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
         _isBusy = false;
         _busyMessage = null;
       });
-      SpliqoToast.error(context, 'Could not proceed to review: $e');
+      SpliqoToast.error(
+        context,
+        'Could not proceed to review. Please try again.',
+      );
     }
   }
 
@@ -1909,122 +1950,136 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
           ),
           body: Stack(
             children: [
-              ListView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  AppSpacing.md + 4,
-                  AppSpacing.md,
-                  160,
-                ),
-                children: [
-                  // Trip title field
-                  TextField(
-                    controller: _titleController,
-                    maxLength: 80,
-                    onChanged: (_) => _scheduleLiveSync(),
-                    decoration: InputDecoration(
-                      labelText: 'Trip Name',
-                      hintText: _isTrain
-                          ? 'e.g. Vande Bharat to Kochi'
-                          : 'e.g. Evening Metro / KSRTC',
-                      counterText: '',
-                      prefixIcon: const Icon(Icons.route_rounded),
-                      filled: true,
-                      fillColor: colors.surface,
-                      border: OutlineInputBorder(
-                        borderRadius: AppRadius.roundedMd,
-                        borderSide: BorderSide(color: colors.border),
-                      ),
-                    ),
+              Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppLayout.maxContentWidth,
                   ),
-                  const SizedBox(height: AppSpacing.md),
+                  child: ListView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(
+                      AppLayout.pageHorizontalPadding,
+                      AppSpacing.md,
+                      AppLayout.pageHorizontalPadding,
+                      160,
+                    ),
+                    children: [
+                      // Trip title field
+                      TextField(
+                        controller: _titleController,
+                        maxLength: 80,
+                        onChanged: (_) => _scheduleLiveSync(),
+                        decoration: InputDecoration(
+                          labelText: 'Trip Name',
+                          hintText: _isTrain
+                              ? 'e.g. Vande Bharat to Kochi'
+                              : 'e.g. Evening Metro / KSRTC',
+                          counterText: '',
+                          prefixIcon: const Icon(Icons.route_rounded),
+                          filled: true,
+                          fillColor: colors.surface,
+                          border: OutlineInputBorder(
+                            borderRadius: AppRadius.roundedMd,
+                            borderSide: BorderSide(color: colors.border),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
 
-                  // People roster card
-                  _buildPeopleRosterCard(theme, colors, effectiveParticipants),
-                  const SizedBox(height: AppSpacing.md),
-
-                  if (_tickets.isEmpty)
-                    _buildEmptyTicketsCard(theme, colors)
-                  else ...[
-                    if (namedTickets.isNotEmpty) ...[
-                      _sectionLabel(
+                      // People roster card
+                      _buildPeopleRosterCard(
                         theme,
                         colors,
-                        'Named Tickets (${namedTickets.length})',
+                        effectiveParticipants,
                       ),
-                      const SizedBox(height: AppSpacing.sm),
-                      for (var i = 0; i < namedTickets.length; i++) ...[
-                        _buildNamedTicketCard(
-                          ticket: namedTickets[i],
-                          ticketNumber: i + 1,
-                          participants: effectiveParticipants,
-                        ),
-                        const SizedBox(height: AppSpacing.sm + 2),
-                      ],
-                    ],
-                    if (unnamedBuckets.isNotEmpty) ...[
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _sectionLabel(
-                              theme,
-                              colors,
-                              'Tickets (${unnamedBuckets.length})',
-                            ),
-                          ),
-                          if (unnamedBuckets.length > 1)
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  AppStrings.travelMultiTicketToggle,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: colors.textSecondary,
-                                  ),
-                                ),
-                                Switch.adaptive(
-                                  value: _allowMultiPerPerson,
-                                  activeTrackColor: colors.infoFg,
-                                  onChanged: (v) =>
-                                      setState(() => _allowMultiPerPerson = v),
-                                ),
-                              ],
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      for (var i = 0; i < unnamedBuckets.length; i++) ...[
-                        _buildFareBucketCard(
-                          bucket: unnamedBuckets[i],
-                          participants: effectiveParticipants,
-                          assignedByBucket: assignedByBucket,
-                          hasMultipleBuckets: unnamedBuckets.length > 1,
-                        ),
-                        const SizedBox(height: AppSpacing.sm + 2),
-                      ],
-                    ],
-                    _buildAddMoreTicketsButton(colors),
-                  ],
+                      const SizedBox(height: AppSpacing.md),
 
-                  const SizedBox(height: AppSpacing.md),
-                  TravelFeeControlsCard(
-                    feeMode: _feeMode,
-                    onFeeModeChanged: (m) {
-                      setState(() => _feeMode = m);
-                      _scheduleLiveSync(immediate: true);
-                    },
-                    flatFeesController: _flatFeesController,
-                    pgChargesController: _pgChargesController,
-                    gstController: _gstController,
-                    discountController: _discountController,
-                    onAmountChanged: () {
-                      setState(() {});
-                      _scheduleLiveSync();
-                    },
+                      if (_tickets.isEmpty)
+                        _buildEmptyTicketsCard(theme, colors)
+                      else ...[
+                        if (namedTickets.isNotEmpty) ...[
+                          _sectionLabel(
+                            theme,
+                            colors,
+                            'Named Tickets (${namedTickets.length})',
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          for (var i = 0; i < namedTickets.length; i++) ...[
+                            _buildNamedTicketCard(
+                              ticket: namedTickets[i],
+                              ticketNumber: i + 1,
+                              participants: effectiveParticipants,
+                            ),
+                            const SizedBox(height: AppSpacing.sm + 2),
+                          ],
+                        ],
+                        if (unnamedBuckets.isNotEmpty) ...[
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _sectionLabel(
+                                  theme,
+                                  colors,
+                                  'Tickets (${unnamedBuckets.length})',
+                                ),
+                              ),
+                              if (unnamedBuckets.length > 1)
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      AppStrings.travelMultiTicketToggle,
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: colors.textSecondary,
+                                          ),
+                                    ),
+                                    Switch.adaptive(
+                                      value: _allowMultiPerPerson,
+                                      activeTrackColor: colors.infoFg,
+                                      onChanged: (v) => setState(
+                                        () => _allowMultiPerPerson = v,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          for (var i = 0; i < unnamedBuckets.length; i++) ...[
+                            _buildFareBucketCard(
+                              bucket: unnamedBuckets[i],
+                              participants: effectiveParticipants,
+                              assignedByBucket: assignedByBucket,
+                              hasMultipleBuckets: unnamedBuckets.length > 1,
+                            ),
+                            const SizedBox(height: AppSpacing.sm + 2),
+                          ],
+                        ],
+                        _buildAddMoreTicketsButton(colors),
+                      ],
+
+                      const SizedBox(height: AppSpacing.md),
+                      TravelFeeControlsCard(
+                        feeMode: _feeMode,
+                        onFeeModeChanged: (m) {
+                          setState(() => _feeMode = m);
+                          _scheduleLiveSync(immediate: true);
+                        },
+                        flatFeesController: _flatFeesController,
+                        pgChargesController: _pgChargesController,
+                        gstController: _gstController,
+                        discountController: _discountController,
+                        onAmountChanged: () {
+                          setState(() {});
+                          _scheduleLiveSync();
+                        },
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
 
               // Sticky bottom dock
@@ -2391,12 +2446,19 @@ class _TravelTransitScreenState extends ConsumerState<TravelTransitScreen>
       unawaited(HapticFeedbackService.impact());
       SpliqoToast.info(context, AppStrings.foodBillDeletedSnackbar);
       Navigator.of(context).pop();
-    } on Object catch (e) {
+    } on Failure catch (f) {
       if (!mounted) {
         return;
       }
       setState(() => _isDeleting = false);
-      SpliqoToast.error(context, 'Could not delete draft: $e');
+      SpliqoToast.error(context, f.message);
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'travel_transit_delete_draft');
+      if (!mounted) {
+        return;
+      }
+      setState(() => _isDeleting = false);
+      SpliqoToast.error(context, 'Could not delete draft. Please try again.');
     }
   }
 

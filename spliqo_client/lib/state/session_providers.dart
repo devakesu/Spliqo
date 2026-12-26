@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spliqo/core/errors/failures.dart';
+import 'package:spliqo/core/logging/app_logger.dart';
 import 'package:spliqo/core/storage/secure_storage_service.dart';
 import 'package:spliqo/core/utils/payment_assist_service.dart';
 import 'package:spliqo/data/datasources/api_client.dart';
@@ -13,6 +15,7 @@ import 'package:spliqo/domain/allocation/allocation.dart';
 import 'package:spliqo/domain/models/event_ticket_models.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/widgets/connection_status_pill.dart';
+import 'package:spliqo/state/auth_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
@@ -23,7 +26,7 @@ import 'package:uuid/uuid.dart';
 final Provider<ApiClient> apiClientProvider = Provider<ApiClient>((ref) {
   final supabase = ref.watch(supabaseClientProvider);
   final secureStorage = ref.watch(secureStorageServiceProvider);
-  return ApiClient(
+  final client = ApiClient(
     tokenProvider: () async {
       final supabaseToken = supabase.auth.currentSession?.accessToken;
       if (supabaseToken != null && supabaseToken.isNotEmpty) {
@@ -31,7 +34,18 @@ final Provider<ApiClient> apiClientProvider = Provider<ApiClient>((ref) {
       }
       return await secureStorage.getAuthToken();
     },
+    onTokenExpired: () async {
+      final refreshed = await supabase.auth.refreshSession();
+      final token = refreshed.session?.accessToken;
+      if (token != null && token.isNotEmpty) {
+        await secureStorage.saveAuthToken(token);
+        return token;
+      }
+      return null;
+    },
   );
+  ref.onDispose(client.close);
+  return client;
 });
 
 final Provider<SessionRepository> sessionRepositoryProvider =
@@ -50,6 +64,9 @@ final Provider<PaymentRepository> paymentRepositoryProvider =
 /// Host's own draft sessions (status == draft), ordered most recently updated first.
 final FutureProvider<List<SessionModel>> hostDraftSessionsProvider =
     FutureProvider<List<SessionModel>>((ref) async {
+      // SECURITY: Key cache to authenticated user id so account switches never
+      // surface stale cross-account data.
+      ref.watch(authNotifierProvider.select((s) => s.user?.id));
       final repo = ref.watch(sessionRepositoryProvider);
       final drafts = await repo.fetchHostDraftSessions();
       return drafts.where((s) => s.status == SessionStatus.draft).toList();
@@ -58,6 +75,9 @@ final FutureProvider<List<SessionModel>> hostDraftSessionsProvider =
 /// Active/reviewing sessions the signed-in user belongs to (host or participant).
 final FutureProvider<List<ActiveSessionSummary>> activeSessionsProvider =
     FutureProvider<List<ActiveSessionSummary>>((ref) async {
+      // SECURITY: Key cache to authenticated user id so account switches never
+      // surface stale cross-account data.
+      ref.watch(authNotifierProvider.select((s) => s.user?.id));
       final repo = ref.watch(sessionRepositoryProvider);
       return await repo.fetchActiveSessions();
     });
@@ -343,6 +363,19 @@ class _LocalClaimIntent {
   bool inFlight;
 }
 
+class _RoomLifecycleObserver with WidgetsBindingObserver {
+  new({required this._onResume});
+
+  final VoidCallback _onResume;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _onResume();
+    }
+  }
+}
+
 class SessionRoomNotifier extends Notifier<SessionRoomState> {
   new(this.sessionId);
 
@@ -350,6 +383,8 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
   static const Uuid _uuid = Uuid();
   RealtimeChannel? _channel;
   Timer? _debounceTimer;
+  _RoomLifecycleObserver? _lifecycleObserver;
+  bool _observerRegistered = false;
   bool _hadDisconnect = false;
   bool _isDisposed = false;
   bool _sawParticipantDelete = false;
@@ -373,9 +408,29 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
   SessionRoomState build() {
     _isDisposed = false;
     final client = supabaseClient;
+    final observer = _RoomLifecycleObserver(
+      onResume: () {
+        if (!_isDisposed && state.session != null) {
+          unawaited(_reReadThroughRLS());
+        }
+      },
+    );
+    _lifecycleObserver = observer;
+    try {
+      WidgetsBinding.instance.addObserver(observer);
+      _observerRegistered = true;
+    } on Object {
+      // Pure Dart ProviderContainer tests run without a WidgetsBinding.
+      _observerRegistered = false;
+    }
+
     ref.onDispose(() {
       _isDisposed = true;
       _debounceTimer?.cancel();
+      if (_observerRegistered && _lifecycleObserver != null) {
+        WidgetsBinding.instance.removeObserver(_lifecycleObserver!);
+        _observerRegistered = false;
+      }
       if (_channel != null) {
         unawaited(client.removeChannel(_channel!));
       }
@@ -429,25 +484,6 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
       final participants = results[1] as List<ParticipantModel>;
       final claims = results[2] as List<ClaimModel>;
       final settlements = results[3] as List<SettlementModel>;
-      List<SessionPayerModel> payers = const [];
-      List<SessionTransferModel> transfers = const [];
-      if (session.eventId == null &&
-          session.status == SessionStatus.finalized) {
-        try {
-          transfers = await ref
-              .read(othersRepositoryProvider)
-              .fetchSessionTransfers(sessionId);
-        } on Object {
-          transfers = const [];
-        }
-      }
-      try {
-        payers = await ref
-            .read(othersRepositoryProvider)
-            .fetchSessionPayers(sessionId);
-      } on Object {
-        payers = const [];
-      }
 
       if (_isDisposed) {
         return;
@@ -464,22 +500,61 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
         participants: participants,
         claims: mergedClaims,
         settlements: settlements,
-        payers: payers,
-        transfers: transfers,
         currentParticipantId: currentId,
         isRemovedFromSession: removed,
         isLoading: false,
         errorMessage: null,
       );
       _cancelNotificationIfConfirmedPaid();
-    } on Object catch (e) {
+      unawaited(_refreshSupplementaryOthersData(session));
+    } on Failure catch (f) {
       if (_isDisposed) {
         return;
       }
+      state = state.copyWith(isLoading: false, errorMessage: f.message);
+    } on Object catch (e, st) {
+      if (_isDisposed) {
+        return;
+      }
+      AppLogger.recordError(e, st, context: 'session_room_initial_load');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: 'Failed to load session: $e',
+        errorMessage: 'Could not load session. Please try again.',
       );
+    }
+  }
+
+  Future<void> _refreshSupplementaryOthersData(SessionModel session) async {
+    final shouldFetchTransfers =
+        session.eventId == null && session.status == SessionStatus.finalized;
+    final shouldFetchPayers =
+        session.category.isOther ||
+        session.status == SessionStatus.reviewing ||
+        session.status == SessionStatus.finalized;
+
+    if (shouldFetchTransfers) {
+      try {
+        final tList = await ref
+            .read(othersRepositoryProvider)
+            .fetchSessionTransfers(sessionId);
+        if (!_isDisposed) {
+          state = state.copyWith(transfers: tList);
+        }
+      } on Object {
+        // Keep existing transfers on transient error
+      }
+    }
+    if (shouldFetchPayers) {
+      try {
+        final pList = await ref
+            .read(othersRepositoryProvider)
+            .fetchSessionPayers(sessionId);
+        if (!_isDisposed) {
+          state = state.copyWith(payers: pList);
+        }
+      } on Object {
+        // Keep existing payers on transient error
+      }
     }
   }
 
@@ -579,13 +654,41 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
           callback: (_) => _onInvalidationSignal(),
         )
         .onPostgresChanges(
-          event: PostgresChangeEvent.all,
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'session_payers',
+          filter: sessionFilter,
+          callback: (_) => _onInvalidationSignal(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'session_payers',
+          filter: sessionFilter,
+          callback: (_) => _onInvalidationSignal(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.delete,
           schema: 'public',
           table: 'session_payers',
           callback: (_) => _onInvalidationSignal(),
         )
         .onPostgresChanges(
-          event: PostgresChangeEvent.all,
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'session_transfers',
+          filter: sessionFilter,
+          callback: (_) => _onInvalidationSignal(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'session_transfers',
+          filter: sessionFilter,
+          callback: (_) => _onInvalidationSignal(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.delete,
           schema: 'public',
           table: 'session_transfers',
           callback: (_) => _onInvalidationSignal(),
@@ -662,7 +765,7 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
   /// Single-flight, parallel, epoch-fenced RLS reconciliation.
   /// Any overlapping invalidation sets [_rlsResyncNeeded] so at most one
   /// follow-up read runs after the active fetch finishes. Any local claim
-  /// intent still in flight or committed after [fetchStartEpoch] is preserved
+  /// intent still in flight or committed after the snapshot started is preserved
   /// as an overlay so a stale snapshot never reverts or flickers user taps.
   Future<void> _reReadThroughRLS() async {
     if (_rlsFetchInFlight) {
@@ -735,29 +838,7 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
           isRemovedFromSession: removed,
           connectionStatus: RealtimeConnectionStatus.live,
         );
-        if (session.eventId == null &&
-            session.status == SessionStatus.finalized) {
-          try {
-            final tList = await ref
-                .read(othersRepositoryProvider)
-                .fetchSessionTransfers(sessionId);
-            if (!_isDisposed) {
-              state = state.copyWith(transfers: tList);
-            }
-          } on Object {
-            // Keep existing transfers on transient error
-          }
-        }
-        try {
-          final pList = await ref
-              .read(othersRepositoryProvider)
-              .fetchSessionPayers(sessionId);
-          if (!_isDisposed) {
-            state = state.copyWith(payers: pList);
-          }
-        } on Object {
-          // Keep existing payers on transient error
-        }
+        await _refreshSupplementaryOthersData(session);
         _cancelNotificationIfConfirmedPaid();
       } on Failure catch (f) {
         _rlsResyncNeeded = false;
@@ -851,13 +932,14 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
       }
       state = state.copyWith(isInviteLoading: false, errorMessage: f.message);
       return null;
-    } on Object catch (e) {
+    } on Object catch (e, st) {
       if (_isDisposed) {
         return null;
       }
+      AppLogger.recordError(e, st, context: 'session_room_create_invite');
       state = state.copyWith(
         isInviteLoading: false,
-        errorMessage: 'Could not create invite link: $e',
+        errorMessage: 'Could not create invite link. Please try again.',
       );
       return null;
     }
@@ -1100,10 +1182,15 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
       if (!_isDisposed) {
         state = state.copyWith(errorMessage: f.message);
       }
-    } on Object catch (e) {
+    } on Object catch (e, st) {
       if (!_isDisposed) {
+        AppLogger.recordError(
+          e,
+          st,
+          context: 'session_room_complete_selection',
+        );
         state = state.copyWith(
-          errorMessage: 'Could not complete selection: $e',
+          errorMessage: 'Could not complete selection. Please try again.',
         );
       }
     } finally {
@@ -1132,9 +1219,12 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
       if (!_isDisposed) {
         state = state.copyWith(errorMessage: f.message);
       }
-    } on Object catch (e) {
+    } on Object catch (e, st) {
       if (!_isDisposed) {
-        state = state.copyWith(errorMessage: 'Could not lock room: $e');
+        AppLogger.recordError(e, st, context: 'session_room_lock');
+        state = state.copyWith(
+          errorMessage: 'Could not lock room. Please try again.',
+        );
       }
     } finally {
       if (!_isDisposed) {
@@ -1162,9 +1252,12 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
       if (!_isDisposed) {
         state = state.copyWith(errorMessage: f.message);
       }
-    } on Object catch (e) {
+    } on Object catch (e, st) {
       if (!_isDisposed) {
-        state = state.copyWith(errorMessage: 'Could not reopen room: $e');
+        AppLogger.recordError(e, st, context: 'session_room_reopen');
+        state = state.copyWith(
+          errorMessage: 'Could not reopen room. Please try again.',
+        );
       }
     } finally {
       if (!_isDisposed) {
@@ -1190,11 +1283,12 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
         state = state.copyWith(isMutatingRoom: false, errorMessage: f.message);
       }
       return false;
-    } on Object catch (e) {
+    } on Object catch (e, st) {
       if (!_isDisposed) {
+        AppLogger.recordError(e, st, context: 'session_room_leave');
         state = state.copyWith(
           isMutatingRoom: false,
-          errorMessage: 'Could not leave split: $e',
+          errorMessage: 'Could not leave split. Please try again.',
         );
       }
       return false;
@@ -1222,10 +1316,15 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
         state = state.copyWith(errorMessage: f.message);
       }
       return false;
-    } on Object catch (e) {
+    } on Object catch (e, st) {
       if (!_isDisposed) {
+        AppLogger.recordError(
+          e,
+          st,
+          context: 'session_room_remove_participant',
+        );
         state = state.copyWith(
-          errorMessage: 'Could not remove participant: $e',
+          errorMessage: 'Could not remove participant. Please try again.',
         );
       }
       return false;
@@ -1260,11 +1359,12 @@ class SessionRoomNotifier extends Notifier<SessionRoomState> {
         state = state.copyWith(isMutatingRoom: false, errorMessage: f.message);
       }
       return false;
-    } on Object catch (e) {
+    } on Object catch (e, st) {
       if (!_isDisposed) {
+        AppLogger.recordError(e, st, context: 'session_room_cancel');
         state = state.copyWith(
           isMutatingRoom: false,
-          errorMessage: 'Could not cancel split: $e',
+          errorMessage: 'Could not cancel split. Please try again.',
         );
       }
       return false;

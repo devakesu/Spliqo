@@ -919,572 +919,315 @@ class _SubscriptionFormScreenState
       ),
       body: Form(
         key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            AppSpacing.md,
-            AppSpacing.md,
-            AppSpacing.xl,
-          ),
-          children: [
-            if (!_isEditing) ...[
-              SubscriptionSectionCard(
-                icon: Icons.auto_awesome_rounded,
-                iconColor: colors.warningFg,
-                title: 'Quick Presets',
-                child: Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: [
-                    for (final preset in kSubscriptionPresets)
-                      _PresetChipTile(
-                        preset: preset,
-                        selected: _selectedPresetTitle == preset.title,
-                        onTap: () => _applyPreset(preset),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-            ],
-            SubscriptionSectionCard(
-              icon: Icons.autorenew_rounded,
-              iconColor: activePalette.fg,
-              title: 'Plan Details',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (!_isEditing) ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: SubscriptionModeTile(
-                            label: AppStrings.subscriptionsModeFixed,
-                            subtitle: 'Auto-finalises',
-                            icon: Icons.lock_clock_rounded,
-                            selected: isFixed,
-                            activeBg: colors.actionPrimaryBg,
-                            inactiveBg: colors.primarySoftBg,
-                            inactiveBorder: colors.primaryBorder,
-                            inactiveFg: colors.primaryFg,
-                            onTap: () {
-                              setState(() {
-                                _mode = SubscriptionAmountMode.fixed;
-                              });
-                              _scheduleDraftSave();
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: SubscriptionModeTile(
-                            label: AppStrings.subscriptionsModeVariable,
-                            subtitle: 'Scan / enter bill',
-                            icon: Icons.document_scanner_rounded,
-                            selected: !isFixed,
-                            activeBg: colors.actionInfoBg,
-                            inactiveBg: colors.infoSoftBg,
-                            inactiveBorder: colors.infoBorder,
-                            inactiveFg: colors.infoFg,
-                            onTap: () {
-                              setState(() {
-                                _mode = SubscriptionAmountMode.variable;
-                                if (_splitRule ==
-                                    SubscriptionSplitRule.fixedPaise) {
-                                  _splitRule = SubscriptionSplitRule.equal;
-                                }
-                              });
-                              _scheduleDraftSave();
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.xs + 2),
-                    Text(
-                      isFixed
-                          ? AppStrings.subscriptionsModeFixedHint
-                          : AppStrings.subscriptionsModeVariableHint,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
-                  TextFormField(
-                    controller: _titleController,
-                    maxLength: 80,
-                    onChanged: (_) {
-                      if (_selectedPresetTitle != null) {
-                        setState(() => _selectedPresetTitle = null);
-                      }
-                      _scheduleDraftSave();
-                    },
-                    decoration: InputDecoration(
-                      labelText: 'Subscription name',
-                      hintText: 'e.g. Netflix 4K or Flat Rent',
-                      counterText: '',
-                      filled: true,
-                      fillColor: colors.inputFill,
-                      prefixIcon: Icon(
-                        subscriptionIconForKey(_iconKey),
-                        color: activePalette.fg,
-                        size: 20,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: AppRadius.roundedMd,
-                        borderSide: BorderSide(color: colors.border),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: AppRadius.roundedMd,
-                        borderSide: BorderSide(color: colors.border),
-                      ),
-                    ),
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? 'Enter a subscription name.'
-                        : null,
-                  ),
-                  const SizedBox(height: AppSpacing.sm + 2),
-                  SizedBox(
-                    height: 44,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _kIconPickerKeys.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (_, idx) {
-                        final key = _kIconPickerKeys[idx];
-                        final pal = subscriptionPaletteForKey(colors, key);
-                        final selected = key == _iconKey;
-                        return Semantics(
-                          button: true,
-                          selected: selected,
-                          label: key,
-                          child: Material(
-                            color: selected ? pal.solidBg : pal.softBg,
-                            borderRadius: AppRadius.roundedMd,
-                            child: InkWell(
-                              onTap: () {
-                                unawaited(HapticFeedbackService.selection());
-                                setState(() => _iconKey = key);
-                                _scheduleDraftSave();
-                              },
-                              borderRadius: AppRadius.roundedMd,
-                              child: Container(
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  borderRadius: AppRadius.roundedMd,
-                                  border: Border.all(
-                                    color: selected ? pal.solidBg : pal.border,
-                                    width: selected ? 1.5 : 1,
-                                  ),
-                                ),
-                                child: Icon(
-                                  subscriptionIconForKey(key),
-                                  size: 20,
-                                  color: selected ? AppColors.white : pal.fg,
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  if (isFixed) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    AmountCalculatorField(
-                      controller: _amountController,
-                      calculatorTitle: 'Recurring Amount',
-                      calculatorIcon: Icons.currency_rupee_rounded,
-                      calculatorIconColor: colors.primaryFg,
-                      allowZero: false,
-                      allowEmpty: false,
-                      decoration: InputDecoration(
-                        labelText: 'Amount per cycle (₹)',
-                        hintText: '649.00',
-                        filled: true,
-                        fillColor: colors.inputFill,
-                        prefixIcon: Icon(
-                          Icons.currency_rupee_rounded,
-                          color: colors.primaryFg,
-                          size: 19,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: AppRadius.roundedMd,
-                          borderSide: BorderSide(color: colors.border),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: AppRadius.roundedMd,
-                          borderSide: BorderSide(color: colors.border),
-                        ),
-                      ),
-                      onChanged: (_) {
-                        setState(() {});
-                        _scheduleDraftSave();
-                      },
-                      validator: (v) {
-                        final p = PaiseParser.parseRupeesToPaise(v ?? '');
-                        if (p == null || p < 1) {
-                          return 'Enter a valid amount.';
-                        }
-                        return null;
-                      },
-                    ),
-                  ],
-                ],
-              ),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppLayout.maxContentWidth,
             ),
-            const SizedBox(height: AppSpacing.md),
-            SubscriptionSectionCard(
-              icon: Icons.calendar_month_rounded,
-              iconColor: colors.infoFg,
-              title: 'Billing Schedule',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      for (var i = 0; i < 2; i++) ...[
-                        Expanded(
-                          child: SubscriptionModeTile(
-                            label: _cadenceShortLabel(
-                              SubscriptionCadence.values[i],
-                            ),
-                            icon: _cadenceIcon(SubscriptionCadence.values[i]),
-                            selected: _cadence == SubscriptionCadence.values[i],
-                            activeBg: colors.actionInfoBg,
-                            inactiveBg: colors.infoSoftBg,
-                            inactiveBorder: colors.infoBorder,
-                            inactiveFg: colors.infoFg,
-                            minHeight: 52,
-                            onTap: () {
-                              setState(
-                                () => _cadence = SubscriptionCadence.values[i],
-                              );
-                              _scheduleDraftSave();
-                            },
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(
+                AppLayout.pageHorizontalPadding,
+                AppSpacing.md,
+                AppLayout.pageHorizontalPadding,
+                AppSpacing.xl,
+              ),
+              children: [
+                if (!_isEditing) ...[
+                  SubscriptionSectionCard(
+                    icon: Icons.auto_awesome_rounded,
+                    iconColor: colors.warningFg,
+                    title: 'Quick Presets',
+                    child: Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      children: [
+                        for (final preset in kSubscriptionPresets)
+                          _PresetChipTile(
+                            preset: preset,
+                            selected: _selectedPresetTitle == preset.title,
+                            onTap: () => _applyPreset(preset),
                           ),
-                        ),
-                        if (i == 0) const SizedBox(width: AppSpacing.sm),
                       ],
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Row(
-                    children: [
-                      for (var i = 2; i < 4; i++) ...[
-                        Expanded(
-                          child: SubscriptionModeTile(
-                            label: _cadenceShortLabel(
-                              SubscriptionCadence.values[i],
-                            ),
-                            icon: _cadenceIcon(SubscriptionCadence.values[i]),
-                            selected: _cadence == SubscriptionCadence.values[i],
-                            activeBg: colors.actionInfoBg,
-                            inactiveBg: colors.infoSoftBg,
-                            inactiveBorder: colors.infoBorder,
-                            inactiveFg: colors.infoFg,
-                            minHeight: 52,
-                            onTap: () {
-                              setState(
-                                () => _cadence = SubscriptionCadence.values[i],
-                              );
-                              _scheduleDraftSave();
-                            },
-                          ),
-                        ),
-                        if (i == 2) const SizedBox(width: AppSpacing.sm),
-                      ],
-                    ],
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm + 4,
-                      vertical: AppSpacing.sm,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceVariant,
-                      borderRadius: AppRadius.roundedMd,
-                      border: Border.all(color: colors.border),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: colors.infoSoftBg,
-                            borderRadius: AppRadius.roundedSm,
+                ],
+                SubscriptionSectionCard(
+                  icon: Icons.autorenew_rounded,
+                  iconColor: activePalette.fg,
+                  title: 'Plan Details',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!_isEditing) ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: SubscriptionModeTile(
+                                label: AppStrings.subscriptionsModeFixed,
+                                subtitle: 'Auto-finalises',
+                                icon: Icons.lock_clock_rounded,
+                                selected: isFixed,
+                                activeBg: colors.actionPrimaryBg,
+                                inactiveBg: colors.primarySoftBg,
+                                inactiveBorder: colors.primaryBorder,
+                                inactiveFg: colors.primaryFg,
+                                onTap: () {
+                                  setState(() {
+                                    _mode = SubscriptionAmountMode.fixed;
+                                  });
+                                  _scheduleDraftSave();
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: SubscriptionModeTile(
+                                label: AppStrings.subscriptionsModeVariable,
+                                subtitle: 'Scan / enter bill',
+                                icon: Icons.document_scanner_rounded,
+                                selected: !isFixed,
+                                activeBg: colors.actionInfoBg,
+                                inactiveBg: colors.infoSoftBg,
+                                inactiveBorder: colors.infoBorder,
+                                inactiveFg: colors.infoFg,
+                                onTap: () {
+                                  setState(() {
+                                    _mode = SubscriptionAmountMode.variable;
+                                    if (_splitRule ==
+                                        SubscriptionSplitRule.fixedPaise) {
+                                      _splitRule = SubscriptionSplitRule.equal;
+                                    }
+                                  });
+                                  _scheduleDraftSave();
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.xs + 2),
+                        Text(
+                          isFixed
+                              ? AppStrings.subscriptionsModeFixedHint
+                              : AppStrings.subscriptionsModeVariableHint,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.textSecondary,
                           ),
-                          child: Icon(
-                            Icons.today_rounded,
-                            color: colors.infoFg,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      TextFormField(
+                        controller: _titleController,
+                        maxLength: 80,
+                        onChanged: (_) {
+                          if (_selectedPresetTitle != null) {
+                            setState(() => _selectedPresetTitle = null);
+                          }
+                          _scheduleDraftSave();
+                        },
+                        decoration: InputDecoration(
+                          labelText: 'Subscription name',
+                          hintText: 'e.g. Netflix 4K or Flat Rent',
+                          counterText: '',
+                          filled: true,
+                          fillColor: colors.inputFill,
+                          prefixIcon: Icon(
+                            subscriptionIconForKey(_iconKey),
+                            color: activePalette.fg,
                             size: 20,
                           ),
+                          border: OutlineInputBorder(
+                            borderRadius: AppRadius.roundedMd,
+                            borderSide: BorderSide(color: colors.border),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: AppRadius.roundedMd,
+                            borderSide: BorderSide(color: colors.border),
+                          ),
                         ),
-                        const SizedBox(width: AppSpacing.sm + 2),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Billing day of month',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.textPrimary,
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? 'Enter a subscription name.'
+                            : null,
+                      ),
+                      const SizedBox(height: AppSpacing.sm + 2),
+                      SizedBox(
+                        height: 44,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _kIconPickerKeys.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (_, idx) {
+                            final key = _kIconPickerKeys[idx];
+                            final pal = subscriptionPaletteForKey(colors, key);
+                            final selected = key == _iconKey;
+                            return Semantics(
+                              button: true,
+                              selected: selected,
+                              label: key,
+                              child: Material(
+                                color: selected ? pal.solidBg : pal.softBg,
+                                borderRadius: AppRadius.roundedMd,
+                                child: InkWell(
+                                  onTap: () {
+                                    unawaited(
+                                      HapticFeedbackService.selection(),
+                                    );
+                                    setState(() => _iconKey = key);
+                                    _scheduleDraftSave();
+                                  },
+                                  borderRadius: AppRadius.roundedMd,
+                                  child: Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      borderRadius: AppRadius.roundedMd,
+                                      border: Border.all(
+                                        color: selected
+                                            ? pal.solidBg
+                                            : pal.border,
+                                        width: selected ? 1.5 : 1,
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      subscriptionIconForKey(key),
+                                      size: 20,
+                                      color: selected
+                                          ? AppColors.white
+                                          : pal.fg,
+                                    ),
+                                  ),
                                 ),
                               ),
-                              Text(
-                                AppStrings.subscriptionsMonthEndNote,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colors.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        FilledButton.tonalIcon(
-                          onPressed: () => unawaited(_pickBillingDay()),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: colors.infoSoftBg,
-                            foregroundColor: colors.infoFg,
-                            minimumSize: const Size(0, 40),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: AppRadius.roundedSm,
-                              side: BorderSide(color: colors.infoBorder),
-                            ),
-                          ),
-                          icon: const Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 18,
-                          ),
-                          label: Text(
-                            'Day $_billingDay',
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!_isEditing) ...[
-                    const SizedBox(height: AppSpacing.sm),
-                    Material(
-                      color: _spawnFirstCycleNow
-                          ? colors.primarySoftBg
-                          : colors.surfaceVariant,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: AppRadius.roundedMd,
-                        side: BorderSide(
-                          color: _spawnFirstCycleNow
-                              ? colors.primaryBorder
-                              : colors.border,
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: SwitchListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.sm + 4,
-                        ),
-                        secondary: Icon(
-                          Icons.bolt_rounded,
-                          color: _spawnFirstCycleNow
-                              ? colors.primaryFg
-                              : colors.textMuted,
-                        ),
-                        title: const Text(
-                          'Start first cycle right now',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                          ),
-                        ),
-                        subtitle: const Text(
-                          'Creates the current cycle immediately instead of waiting.',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        value: _spawnFirstCycleNow,
-                        onChanged: (v) =>
-                            setState(() => _spawnFirstCycleNow = v),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            SubscriptionSectionCard(
-              icon: Icons.groups_rounded,
-              iconColor: colors.primaryFg,
-              title: 'Members (${_members.length})',
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextButton.icon(
-                    onPressed: () => unawaited(_openQrInvite()),
-                    style: TextButton.styleFrom(
-                      foregroundColor: colors.primaryFg,
-                      minimumSize: const Size(0, 40),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-                    label: const Text(
-                      'QR',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: () => unawaited(_pickContacts()),
-                    style: TextButton.styleFrom(
-                      foregroundColor: colors.infoFg,
-                      minimumSize: const Size(0, 40),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-                    label: const Text(
-                      'Contacts',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SubscriptionModeTile(
-                          label: 'Equal',
-                          icon: Icons.balance_rounded,
-                          selected: _splitRule == SubscriptionSplitRule.equal,
-                          activeBg: colors.actionPrimaryBg,
-                          inactiveBg: colors.primarySoftBg,
-                          inactiveBorder: colors.primaryBorder,
-                          inactiveFg: colors.primaryFg,
-                          onTap: () {
-                            setState(
-                              () => _splitRule = SubscriptionSplitRule.equal,
                             );
-                            _scheduleDraftSave();
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: SubscriptionModeTile(
-                          label: 'Weights',
-                          icon: Icons.pie_chart_outline_rounded,
-                          selected: _splitRule == SubscriptionSplitRule.weight,
-                          activeBg: colors.actionInfoBg,
-                          inactiveBg: colors.infoSoftBg,
-                          inactiveBorder: colors.infoBorder,
-                          inactiveFg: colors.infoFg,
-                          onTap: () {
-                            setState(
-                              () => _splitRule = SubscriptionSplitRule.weight,
-                            );
-                            _scheduleDraftSave();
                           },
                         ),
                       ),
                       if (isFixed) ...[
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: SubscriptionModeTile(
-                            label: 'Exact ₹',
-                            icon: Icons.currency_rupee_rounded,
-                            selected:
-                                _splitRule == SubscriptionSplitRule.fixedPaise,
-                            activeBg: colors.actionSecondaryBg,
-                            inactiveBg: colors.secondarySoftBg,
-                            inactiveBorder: colors.secondaryBorder,
-                            inactiveFg: colors.secondaryFg,
-                            onTap: () {
-                              setState(
-                                () => _splitRule =
-                                    SubscriptionSplitRule.fixedPaise,
-                              );
-                              _scheduleDraftSave();
-                            },
+                        const SizedBox(height: AppSpacing.md),
+                        AmountCalculatorField(
+                          controller: _amountController,
+                          calculatorTitle: 'Recurring Amount',
+                          calculatorIcon: Icons.currency_rupee_rounded,
+                          calculatorIconColor: colors.primaryFg,
+                          allowZero: false,
+                          allowEmpty: false,
+                          decoration: InputDecoration(
+                            labelText: 'Amount per cycle (₹)',
+                            hintText: '649.00',
+                            filled: true,
+                            fillColor: colors.inputFill,
+                            prefixIcon: Icon(
+                              Icons.currency_rupee_rounded,
+                              color: colors.primaryFg,
+                              size: 19,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: AppRadius.roundedMd,
+                              borderSide: BorderSide(color: colors.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: AppRadius.roundedMd,
+                              borderSide: BorderSide(color: colors.border),
+                            ),
                           ),
+                          onChanged: (_) {
+                            setState(() {});
+                            _scheduleDraftSave();
+                          },
+                          validator: (v) {
+                            final p = PaiseParser.parseRupeesToPaise(v ?? '');
+                            if (p == null || p < 1) {
+                              return 'Enter a valid amount.';
+                            }
+                            return null;
+                          },
                         ),
                       ],
                     ],
                   ),
-                  if (_isEditing) ...[
-                    const SizedBox(height: AppSpacing.xs + 2),
-                    Text(
-                      AppStrings.subscriptionsSoftChurnNote,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.textMuted,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                SubscriptionSectionCard(
+                  icon: Icons.calendar_month_rounded,
+                  iconColor: colors.infoFg,
+                  title: 'Billing Schedule',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          for (var i = 0; i < 2; i++) ...[
+                            Expanded(
+                              child: SubscriptionModeTile(
+                                label: _cadenceShortLabel(
+                                  SubscriptionCadence.values[i],
+                                ),
+                                icon: _cadenceIcon(
+                                  SubscriptionCadence.values[i],
+                                ),
+                                selected:
+                                    _cadence == SubscriptionCadence.values[i],
+                                activeBg: colors.actionInfoBg,
+                                inactiveBg: colors.infoSoftBg,
+                                inactiveBorder: colors.infoBorder,
+                                inactiveFg: colors.infoFg,
+                                minHeight: 52,
+                                onTap: () {
+                                  setState(
+                                    () => _cadence =
+                                        SubscriptionCadence.values[i],
+                                  );
+                                  _scheduleDraftSave();
+                                },
+                              ),
+                            ),
+                            if (i == 0) const SizedBox(width: AppSpacing.sm),
+                          ],
+                        ],
                       ),
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.sm + 2),
-                  for (var i = 0; i < _members.length; i++) ...[
-                    _buildMemberRow(
-                      i,
-                      _members[i],
-                      previews[_members[i].localKey],
-                    ),
-                    if (i < _members.length - 1)
-                      const SizedBox(height: AppSpacing.xs + 2),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            SubscriptionSectionCard(
-              icon: Icons.account_balance_wallet_rounded,
-              iconColor: _payoutError ? colors.errorFg : colors.tealFg,
-              title: 'Payout UPI',
-              trailing: SubscriptionStatusPill(
-                label: _hasPayoutMethod ? 'Selected' : 'Required',
-                bg: _hasPayoutMethod
-                    ? colors.successBadgeBg
-                    : (_payoutError
-                          ? colors.errorSoftBg
-                          : colors.warningBadgeBg),
-                fg: _hasPayoutMethod
-                    ? colors.successFg
-                    : (_payoutError ? colors.errorFg : colors.warningFg),
-                icon: _hasPayoutMethod
-                    ? Icons.check_circle_rounded
-                    : Icons.priority_high_rounded,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Material(
-                    color: _payoutValue == null
-                        ? (_payoutError
-                              ? colors.errorSoftBg
-                              : colors.surfaceVariant)
-                        : colors.tealSoftBg,
-                    borderRadius: AppRadius.roundedMd,
-                    child: InkWell(
-                      onTap: () => unawaited(_choosePayoutMethod()),
-                      borderRadius: AppRadius.roundedMd,
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 56),
+                      const SizedBox(height: AppSpacing.sm),
+                      Row(
+                        children: [
+                          for (var i = 2; i < 4; i++) ...[
+                            Expanded(
+                              child: SubscriptionModeTile(
+                                label: _cadenceShortLabel(
+                                  SubscriptionCadence.values[i],
+                                ),
+                                icon: _cadenceIcon(
+                                  SubscriptionCadence.values[i],
+                                ),
+                                selected:
+                                    _cadence == SubscriptionCadence.values[i],
+                                activeBg: colors.actionInfoBg,
+                                inactiveBg: colors.infoSoftBg,
+                                inactiveBorder: colors.infoBorder,
+                                inactiveFg: colors.infoFg,
+                                minHeight: 52,
+                                onTap: () {
+                                  setState(
+                                    () => _cadence =
+                                        SubscriptionCadence.values[i],
+                                  );
+                                  _scheduleDraftSave();
+                                },
+                              ),
+                            ),
+                            if (i == 2) const SizedBox(width: AppSpacing.sm),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: AppSpacing.sm + 4,
                           vertical: AppSpacing.sm,
                         ),
                         decoration: BoxDecoration(
+                          color: colors.surfaceVariant,
                           borderRadius: AppRadius.roundedMd,
-                          border: Border.all(
-                            color: _payoutError
-                                ? colors.errorBorder
-                                : (_payoutValue == null
-                                      ? colors.border
-                                      : colors.tealBorder),
-                            width: _payoutError ? 1.5 : 1,
-                          ),
+                          border: Border.all(color: colors.border),
                         ),
                         child: Row(
                           children: [
@@ -1492,16 +1235,12 @@ class _SubscriptionFormScreenState
                               width: 38,
                               height: 38,
                               decoration: BoxDecoration(
-                                color: _payoutError
-                                    ? colors.errorSoftBg
-                                    : colors.tealSoftBg,
+                                color: colors.infoSoftBg,
                                 borderRadius: AppRadius.roundedSm,
                               ),
                               child: Icon(
-                                Icons.currency_rupee_rounded,
-                                color: _payoutError
-                                    ? colors.errorFg
-                                    : colors.tealFg,
+                                Icons.today_rounded,
+                                color: colors.infoFg,
                                 size: 20,
                               ),
                             ),
@@ -1511,54 +1250,352 @@ class _SubscriptionFormScreenState
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    _payoutValue != null
-                                        ? _payoutValue!
-                                        : (_hasExistingPayout
-                                              ? 'Payout UPI saved'
-                                              : 'Tap to select payout UPI'),
+                                    'Billing day of month',
                                     style: theme.textTheme.bodyMedium?.copyWith(
                                       fontWeight: FontWeight.w700,
                                       color: colors.textPrimary,
                                     ),
                                   ),
                                   Text(
-                                    _hasPayoutMethod
-                                        ? 'Tap to change payout UPI'
-                                        : 'Required for members to pay each cycle',
+                                    AppStrings.subscriptionsMonthEndNote,
                                     style: theme.textTheme.labelSmall?.copyWith(
-                                      color: _payoutError
-                                          ? colors.errorFg
-                                          : colors.textSecondary,
+                                      color: colors.textSecondary,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              color: _payoutError
-                                  ? colors.errorFg
-                                  : colors.tealFg,
+                            const SizedBox(width: AppSpacing.sm),
+                            FilledButton.tonalIcon(
+                              onPressed: () => unawaited(_pickBillingDay()),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: colors.infoSoftBg,
+                                foregroundColor: colors.infoFg,
+                                minimumSize: const Size(0, 40),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: AppRadius.roundedSm,
+                                  side: BorderSide(color: colors.infoBorder),
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                size: 18,
+                              ),
+                              label: Text(
+                                'Day $_billingDay',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
                             ),
                           ],
                         ),
                       ),
-                    ),
+                      if (!_isEditing) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        Material(
+                          color: _spawnFirstCycleNow
+                              ? colors.primarySoftBg
+                              : colors.surfaceVariant,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: AppRadius.roundedMd,
+                            side: BorderSide(
+                              color: _spawnFirstCycleNow
+                                  ? colors.primaryBorder
+                                  : colors.border,
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: SwitchListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm + 4,
+                            ),
+                            secondary: Icon(
+                              Icons.bolt_rounded,
+                              color: _spawnFirstCycleNow
+                                  ? colors.primaryFg
+                                  : colors.textMuted,
+                            ),
+                            title: const Text(
+                              'Start first cycle right now',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                              ),
+                            ),
+                            subtitle: const Text(
+                              'Creates the current cycle immediately instead of waiting.',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            value: _spawnFirstCycleNow,
+                            onChanged: (v) =>
+                                setState(() => _spawnFirstCycleNow = v),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                  if (_payoutError) ...[
-                    const SizedBox(height: AppSpacing.xs + 2),
-                    Text(
-                      'Please choose a UPI ID or mobile number.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.errorFg,
-                        fontWeight: FontWeight.w600,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                SubscriptionSectionCard(
+                  icon: Icons.groups_rounded,
+                  iconColor: colors.primaryFg,
+                  title: 'Members (${_members.length})',
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => unawaited(_openQrInvite()),
+                        style: TextButton.styleFrom(
+                          foregroundColor: colors.primaryFg,
+                          minimumSize: const Size(0, 40),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+                        label: const Text(
+                          'QR',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
                       ),
-                    ),
-                  ],
-                ],
-              ),
+                      TextButton.icon(
+                        onPressed: () => unawaited(_pickContacts()),
+                        style: TextButton.styleFrom(
+                          foregroundColor: colors.infoFg,
+                          minimumSize: const Size(0, 40),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        icon: const Icon(
+                          Icons.person_add_alt_1_rounded,
+                          size: 18,
+                        ),
+                        label: const Text(
+                          'Contacts',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SubscriptionModeTile(
+                              label: 'Equal',
+                              icon: Icons.balance_rounded,
+                              selected:
+                                  _splitRule == SubscriptionSplitRule.equal,
+                              activeBg: colors.actionPrimaryBg,
+                              inactiveBg: colors.primarySoftBg,
+                              inactiveBorder: colors.primaryBorder,
+                              inactiveFg: colors.primaryFg,
+                              onTap: () {
+                                setState(
+                                  () =>
+                                      _splitRule = SubscriptionSplitRule.equal,
+                                );
+                                _scheduleDraftSave();
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: SubscriptionModeTile(
+                              label: 'Weights',
+                              icon: Icons.pie_chart_outline_rounded,
+                              selected:
+                                  _splitRule == SubscriptionSplitRule.weight,
+                              activeBg: colors.actionInfoBg,
+                              inactiveBg: colors.infoSoftBg,
+                              inactiveBorder: colors.infoBorder,
+                              inactiveFg: colors.infoFg,
+                              onTap: () {
+                                setState(
+                                  () =>
+                                      _splitRule = SubscriptionSplitRule.weight,
+                                );
+                                _scheduleDraftSave();
+                              },
+                            ),
+                          ),
+                          if (isFixed) ...[
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: SubscriptionModeTile(
+                                label: 'Exact ₹',
+                                icon: Icons.currency_rupee_rounded,
+                                selected:
+                                    _splitRule ==
+                                    SubscriptionSplitRule.fixedPaise,
+                                activeBg: colors.actionSecondaryBg,
+                                inactiveBg: colors.secondarySoftBg,
+                                inactiveBorder: colors.secondaryBorder,
+                                inactiveFg: colors.secondaryFg,
+                                onTap: () {
+                                  setState(
+                                    () => _splitRule =
+                                        SubscriptionSplitRule.fixedPaise,
+                                  );
+                                  _scheduleDraftSave();
+                                },
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      if (_isEditing) ...[
+                        const SizedBox(height: AppSpacing.xs + 2),
+                        Text(
+                          AppStrings.subscriptionsSoftChurnNote,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.textMuted,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.sm + 2),
+                      for (var i = 0; i < _members.length; i++) ...[
+                        _buildMemberRow(
+                          i,
+                          _members[i],
+                          previews[_members[i].localKey],
+                        ),
+                        if (i < _members.length - 1)
+                          const SizedBox(height: AppSpacing.xs + 2),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                SubscriptionSectionCard(
+                  icon: Icons.account_balance_wallet_rounded,
+                  iconColor: _payoutError ? colors.errorFg : colors.tealFg,
+                  title: 'Payout UPI',
+                  trailing: SubscriptionStatusPill(
+                    label: _hasPayoutMethod ? 'Selected' : 'Required',
+                    bg: _hasPayoutMethod
+                        ? colors.successBadgeBg
+                        : (_payoutError
+                              ? colors.errorSoftBg
+                              : colors.warningBadgeBg),
+                    fg: _hasPayoutMethod
+                        ? colors.successFg
+                        : (_payoutError ? colors.errorFg : colors.warningFg),
+                    icon: _hasPayoutMethod
+                        ? Icons.check_circle_rounded
+                        : Icons.priority_high_rounded,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Material(
+                        color: _payoutValue == null
+                            ? (_payoutError
+                                  ? colors.errorSoftBg
+                                  : colors.surfaceVariant)
+                            : colors.tealSoftBg,
+                        borderRadius: AppRadius.roundedMd,
+                        child: InkWell(
+                          onTap: () => unawaited(_choosePayoutMethod()),
+                          borderRadius: AppRadius.roundedMd,
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 56),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm + 4,
+                              vertical: AppSpacing.sm,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: AppRadius.roundedMd,
+                              border: Border.all(
+                                color: _payoutError
+                                    ? colors.errorBorder
+                                    : (_payoutValue == null
+                                          ? colors.border
+                                          : colors.tealBorder),
+                                width: _payoutError ? 1.5 : 1,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 38,
+                                  height: 38,
+                                  decoration: BoxDecoration(
+                                    color: _payoutError
+                                        ? colors.errorSoftBg
+                                        : colors.tealSoftBg,
+                                    borderRadius: AppRadius.roundedSm,
+                                  ),
+                                  child: Icon(
+                                    Icons.currency_rupee_rounded,
+                                    color: _payoutError
+                                        ? colors.errorFg
+                                        : colors.tealFg,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm + 2),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        _payoutValue != null
+                                            ? _payoutValue!
+                                            : (_hasExistingPayout
+                                                  ? 'Payout UPI saved'
+                                                  : 'Tap to select payout UPI'),
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                              color: colors.textPrimary,
+                                            ),
+                                      ),
+                                      Text(
+                                        _hasPayoutMethod
+                                            ? 'Tap to change payout UPI'
+                                            : 'Required for members to pay each cycle',
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              color: _payoutError
+                                                  ? colors.errorFg
+                                                  : colors.textSecondary,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: _payoutError
+                                      ? colors.errorFg
+                                      : colors.tealFg,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_payoutError) ...[
+                        const SizedBox(height: AppSpacing.xs + 2),
+                        Text(
+                          'Please choose a UPI ID or mobile number.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.errorFg,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -1803,7 +1840,7 @@ class _PresetChipTile extends StatelessWidget {
           onTap: onTap,
           borderRadius: AppRadius.roundedMd,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 42),
+            constraints: const BoxConstraints(minHeight: 48),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             decoration: BoxDecoration(
               borderRadius: AppRadius.roundedMd,

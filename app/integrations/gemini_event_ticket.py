@@ -12,7 +12,6 @@ SECURITY & MONEY INVARIANTS:
 import asyncio
 import base64
 import json
-import logging
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -22,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 from app.core.config import settings
 from app.core.errors import SpliqoBaseError
+from app.core.infra.logging import get_logger
 from app.domain.allocation import MAX_RECEIPT_TOTAL_PAISE, split_exact
 from app.integrations.gemini import (
     PDF_CONTENT_TYPE,
@@ -42,7 +42,7 @@ from app.integrations.gemini_travel import (
     normalize_ref_token,
 )
 
-logger = logging.getLogger("spliqo.integrations.gemini_event_ticket")
+logger = get_logger("spliqo.integrations.gemini_event_ticket")
 
 EVENT_TICKET_PROMPT_VERSION: Final[str] = "event-ticket-v1.0"
 MAX_EVENT_TICKET_LINES: Final[int] = 100

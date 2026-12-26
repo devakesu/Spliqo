@@ -116,8 +116,6 @@ class RideRiderRow extends StatelessWidget {
               Expanded(
                 child: Text(
                   participant.displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                     color: colors.textPrimary,

@@ -478,358 +478,370 @@ class _SubscriptionDetailScreenState
       fixedShares = const <String, int>{};
     }
 
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: AppRadius.roundedXl,
-            border: Border.all(color: palette.border),
-            boxShadow: isDark ? null : AppShadows.softCard,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: AppLayout.maxContentWidth),
+        child: ListView(
+          padding: const EdgeInsets.all(AppLayout.pageHorizontalPadding),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: AppRadius.roundedXl,
+                border: Border.all(color: palette.border),
+                boxShadow: isDark ? null : AppShadows.softCard,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: palette.solidBg,
-                      borderRadius: AppRadius.roundedMd,
-                    ),
-                    child: Icon(
-                      subscriptionIconForKey(tpl.iconKey),
-                      color: AppColors.white,
-                      size: 27,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          tpl.title,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: colors.textPrimary,
-                          ),
+                  Row(
+                    children: [
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: palette.solidBg,
+                          borderRadius: AppRadius.roundedMd,
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${tpl.mode.label} · ${tpl.cadence.label} · ${tpl.splitRule.label}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.textSecondary,
+                        child: Icon(
+                          subscriptionIconForKey(tpl.iconKey),
+                          color: AppColors.white,
+                          size: 27,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              tpl.title,
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: colors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${tpl.mode.label} · ${tpl.cadence.label} · ${tpl.splitRule.label}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (tpl.isHost && !tpl.isEnded) ...[
+                        const SizedBox(width: AppSpacing.xs),
+                        Semantics(
+                          button: true,
+                          label: 'Invite QR',
+                          child: IconButton.outlined(
+                            tooltip: 'Invite QR',
+                            onPressed: () {
+                              final user = ref.read(authNotifierProvider).user;
+                              final hostName =
+                                  user?.displayName.trim().isNotEmpty == true
+                                  ? user!.displayName.trim()
+                                  : 'Host';
+                              unawaited(
+                                SubscriptionInviteSheet.show(
+                                  context,
+                                  templateId: tpl.id,
+                                  title: tpl.title,
+                                  hostName: hostName,
+                                  memberCount: detail.activeMembers.length,
+                                ),
+                              );
+                            },
+                            style: IconButton.styleFrom(
+                              minimumSize: const Size(44, 44),
+                              backgroundColor: colors.primarySoftBg,
+                              foregroundColor: colors.primaryFg,
+                              side: BorderSide(color: colors.primaryBorder),
+                              shape: const RoundedRectangleBorder(
+                                borderRadius: AppRadius.roundedMd,
+                              ),
+                            ),
+                            icon: const Icon(Icons.qr_code_2_rounded, size: 20),
                           ),
                         ),
                       ],
-                    ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    alignment: WrapAlignment.spaceBetween,
+                    children: [
+                      if (tpl.defaultAmountPaise != null)
+                        AnimatedPaiseCounter(
+                          amountPaise: tpl.defaultAmountPaise!,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w900,
+                            color: colors.primaryFg,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        )
+                      else
+                        SubscriptionStatusPill(
+                          label: 'Variable amount',
+                          bg: colors.infoSoftBg,
+                          fg: colors.infoFg,
+                          borderColor: colors.infoBorder,
+                          icon: Icons.document_scanner_rounded,
+                        ),
+                      SubscriptionStatusPill(
+                        label: 'Next: $nextRun',
+                        bg: colors.surfaceVariant,
+                        fg: colors.textSecondary,
+                        borderColor: colors.border,
+                        icon: Icons.calendar_today_rounded,
+                      ),
+                    ],
                   ),
                   if (tpl.isHost && !tpl.isEnded) ...[
-                    const SizedBox(width: AppSpacing.xs),
-                    Semantics(
-                      button: true,
-                      label: 'Invite QR',
-                      child: IconButton.outlined(
-                        tooltip: 'Invite QR',
-                        onPressed: () {
-                          final user = ref.read(authNotifierProvider).user;
-                          final hostName =
-                              user?.displayName.trim().isNotEmpty == true
-                              ? user!.displayName.trim()
-                              : 'Host';
-                          unawaited(
-                            SubscriptionInviteSheet.show(
-                              context,
-                              templateId: tpl.id,
-                              title: tpl.title,
-                              hostName: hostName,
-                              memberCount: detail.activeMembers.length,
+                    const SizedBox(height: AppSpacing.md),
+                    Row(
+                      children: [
+                        if (!tpl.isDraft) ...[
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: (_isMutating || !hasOtherMembers)
+                                  ? null
+                                  : () => unawaited(
+                                      _runCycleNow(
+                                        tpl,
+                                        hasOtherMembers: hasOtherMembers,
+                                      ),
+                                    ),
+                              style: ElevatedButton.styleFrom(
+                                minimumSize: const Size(0, 48),
+                                backgroundColor: colors.actionPrimaryBg,
+                                foregroundColor: AppColors.white,
+                                disabledBackgroundColor:
+                                    colors.actionDisabledBg,
+                                disabledForegroundColor:
+                                    colors.actionDisabledFg,
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: AppRadius.roundedMd,
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.play_arrow_rounded,
+                                size: 19,
+                              ),
+                              label: const Text(
+                                AppStrings.subscriptionsRunNowCTA,
+                                style: TextStyle(fontWeight: FontWeight.w800),
+                              ),
                             ),
-                          );
-                        },
-                        style: IconButton.styleFrom(
-                          minimumSize: const Size(44, 44),
-                          backgroundColor: colors.primarySoftBg,
-                          foregroundColor: colors.primaryFg,
-                          side: BorderSide(color: colors.primaryBorder),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                        ] else ...[
+                          Expanded(
+                            child: FilledButton.tonalIcon(
+                              onPressed: () => unawaited(_openEdit(detail)),
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 48),
+                                backgroundColor: colors.infoSoftBg,
+                                foregroundColor: colors.infoFg,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: AppRadius.roundedMd,
+                                  side: BorderSide(color: colors.infoBorder),
+                                ),
+                              ),
+                              icon: const Icon(Icons.edit_outlined, size: 18),
+                              label: const Text(
+                                'Resume Draft',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                        ],
+                        if (!tpl.isDraft) ...[
+                          Semantics(
+                            button: true,
+                            label: 'Edit',
+                            child: IconButton.outlined(
+                              tooltip: 'Edit',
+                              onPressed: _isMutating
+                                  ? null
+                                  : () => unawaited(_openEdit(detail)),
+                              style: IconButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                                backgroundColor: colors.infoSoftBg,
+                                foregroundColor: colors.infoFg,
+                                side: BorderSide(color: colors.infoBorder),
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: AppRadius.roundedMd,
+                                ),
+                              ),
+                              icon: const Icon(Icons.edit_outlined, size: 20),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.xs + 2),
+                          Semantics(
+                            button: true,
+                            label: tpl.isActive ? 'Pause' : 'Resume',
+                            child: IconButton.outlined(
+                              tooltip: tpl.isActive ? 'Pause' : 'Resume',
+                              onPressed: _isMutating
+                                  ? null
+                                  : () => unawaited(_toggleActive(tpl)),
+                              style: IconButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                                backgroundColor: tpl.isActive
+                                    ? colors.surfaceVariant
+                                    : colors.successSoftBg,
+                                foregroundColor: tpl.isActive
+                                    ? colors.textPrimary
+                                    : colors.successFg,
+                                side: BorderSide(
+                                  color: tpl.isActive
+                                      ? colors.borderStrong
+                                      : colors.successBorder,
+                                ),
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: AppRadius.roundedMd,
+                                ),
+                              ),
+                              icon: Icon(
+                                tpl.isActive
+                                    ? Icons.pause_rounded
+                                    : Icons.play_circle_outline_rounded,
+                                size: 21,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (!tpl.isDraft && !hasOtherMembers) ...[
+                      const SizedBox(height: AppSpacing.xs + 2),
+                      Text(
+                        'Add at least one other member via QR or Edit before running a cycle.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.warningFg,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.sm),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _isMutating
+                            ? null
+                            : () => unawaited(_confirmAndEnd(tpl)),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          foregroundColor: colors.errorFg,
+                          side: BorderSide(color: colors.errorBorder),
                           shape: const RoundedRectangleBorder(
                             borderRadius: AppRadius.roundedMd,
                           ),
                         ),
-                        icon: const Icon(Icons.qr_code_2_rounded, size: 20),
+                        icon: const Icon(Icons.stop_circle_outlined, size: 18),
+                        label: const Text(
+                          'End Subscription',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
                       ),
                     ),
                   ],
                 ],
               ),
-              const SizedBox(height: AppSpacing.md),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                alignment: WrapAlignment.spaceBetween,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            SubscriptionSectionCard(
+              icon: Icons.groups_rounded,
+              iconColor: colors.primaryFg,
+              title: 'Active Members (${detail.activeMembers.length})',
+              child: Column(
                 children: [
-                  if (tpl.defaultAmountPaise != null)
-                    AnimatedPaiseCounter(
-                      amountPaise: tpl.defaultAmountPaise!,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w900,
-                        color: colors.primaryFg,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                  for (var i = 0; i < detail.activeMembers.length; i++) ...[
+                    _MemberDetailTile(
+                      member: detail.activeMembers[i],
+                      amountPaise: fixedShares[detail.activeMembers[i].id],
+                    ),
+                    if (i < detail.activeMembers.length - 1)
+                      const SizedBox(height: AppSpacing.xs + 2),
+                  ],
+                  if (_visiblePausedMembers(detail).isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    Material(
+                      color: Colors.transparent,
+                      child: Theme(
+                        data: theme.copyWith(dividerColor: Colors.transparent),
+                        child: ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          title: Text(
+                            'Past / Paused Members (${_visiblePausedMembers(detail).length})',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.textSecondary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          children: [
+                            for (final m in _visiblePausedMembers(detail))
+                              ListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                leading: ParticipantAvatar(
+                                  seed: m.id,
+                                  displayName: m.displayName,
+                                  radius: 15,
+                                ),
+                                title: Text(m.displayName),
+                                trailing: SubscriptionStatusPill(
+                                  label: 'Paused',
+                                  bg: colors.neutralBadgeBg,
+                                  fg: colors.neutralBadgeFg,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            SubscriptionSectionCard(
+              icon: Icons.history_rounded,
+              iconColor: colors.infoFg,
+              title: 'Cycle History (${detail.cycles.length})',
+              child: detail.cycles.isEmpty
+                  ? Text(
+                      'No cycles generated yet.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.textSecondary,
                       ),
                     )
-                  else
-                    SubscriptionStatusPill(
-                      label: 'Variable amount',
-                      bg: colors.infoSoftBg,
-                      fg: colors.infoFg,
-                      borderColor: colors.infoBorder,
-                      icon: Icons.document_scanner_rounded,
-                    ),
-                  SubscriptionStatusPill(
-                    label: 'Next: $nextRun',
-                    bg: colors.surfaceVariant,
-                    fg: colors.textSecondary,
-                    borderColor: colors.border,
-                    icon: Icons.calendar_today_rounded,
-                  ),
-                ],
-              ),
-              if (tpl.isHost && !tpl.isEnded) ...[
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  children: [
-                    if (!tpl.isDraft) ...[
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          onPressed: (_isMutating || !hasOtherMembers)
-                              ? null
-                              : () => unawaited(
-                                  _runCycleNow(
-                                    tpl,
-                                    hasOtherMembers: hasOtherMembers,
-                                  ),
-                                ),
-                          style: ElevatedButton.styleFrom(
-                            minimumSize: const Size(0, 48),
-                            backgroundColor: colors.actionPrimaryBg,
-                            foregroundColor: AppColors.white,
-                            disabledBackgroundColor: colors.actionDisabledBg,
-                            disabledForegroundColor: colors.actionDisabledFg,
-                            shape: const RoundedRectangleBorder(
-                              borderRadius: AppRadius.roundedMd,
-                            ),
-                          ),
-                          icon: const Icon(Icons.play_arrow_rounded, size: 19),
-                          label: const Text(
-                            AppStrings.subscriptionsRunNowCTA,
-                            style: TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                    ] else ...[
-                      Expanded(
-                        child: FilledButton.tonalIcon(
-                          onPressed: () => unawaited(_openEdit(detail)),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 48),
-                            backgroundColor: colors.infoSoftBg,
-                            foregroundColor: colors.infoFg,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: AppRadius.roundedMd,
-                              side: BorderSide(color: colors.infoBorder),
-                            ),
-                          ),
-                          icon: const Icon(Icons.edit_outlined, size: 18),
-                          label: const Text(
-                            'Resume Draft',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                    ],
-                    if (!tpl.isDraft) ...[
-                      Semantics(
-                        button: true,
-                        label: 'Edit',
-                        child: IconButton.outlined(
-                          tooltip: 'Edit',
-                          onPressed: _isMutating
-                              ? null
-                              : () => unawaited(_openEdit(detail)),
-                          style: IconButton.styleFrom(
-                            minimumSize: const Size(48, 48),
-                            backgroundColor: colors.infoSoftBg,
-                            foregroundColor: colors.infoFg,
-                            side: BorderSide(color: colors.infoBorder),
-                            shape: const RoundedRectangleBorder(
-                              borderRadius: AppRadius.roundedMd,
-                            ),
-                          ),
-                          icon: const Icon(Icons.edit_outlined, size: 20),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.xs + 2),
-                      Semantics(
-                        button: true,
-                        label: tpl.isActive ? 'Pause' : 'Resume',
-                        child: IconButton.outlined(
-                          tooltip: tpl.isActive ? 'Pause' : 'Resume',
-                          onPressed: _isMutating
-                              ? null
-                              : () => unawaited(_toggleActive(tpl)),
-                          style: IconButton.styleFrom(
-                            minimumSize: const Size(48, 48),
-                            backgroundColor: tpl.isActive
-                                ? colors.surfaceVariant
-                                : colors.successSoftBg,
-                            foregroundColor: tpl.isActive
-                                ? colors.textPrimary
-                                : colors.successFg,
-                            side: BorderSide(
-                              color: tpl.isActive
-                                  ? colors.borderStrong
-                                  : colors.successBorder,
-                            ),
-                            shape: const RoundedRectangleBorder(
-                              borderRadius: AppRadius.roundedMd,
-                            ),
-                          ),
-                          icon: Icon(
-                            tpl.isActive
-                                ? Icons.pause_rounded
-                                : Icons.play_circle_outline_rounded,
-                            size: 21,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                if (!tpl.isDraft && !hasOtherMembers) ...[
-                  const SizedBox(height: AppSpacing.xs + 2),
-                  Text(
-                    'Add at least one other member via QR or Edit before running a cycle.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.warningFg,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.sm),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _isMutating
-                        ? null
-                        : () => unawaited(_confirmAndEnd(tpl)),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 44),
-                      foregroundColor: colors.errorFg,
-                      side: BorderSide(color: colors.errorBorder),
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: AppRadius.roundedMd,
-                      ),
-                    ),
-                    icon: const Icon(Icons.stop_circle_outlined, size: 18),
-                    label: const Text(
-                      'End Subscription',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        SubscriptionSectionCard(
-          icon: Icons.groups_rounded,
-          iconColor: colors.primaryFg,
-          title: 'Active Members (${detail.activeMembers.length})',
-          child: Column(
-            children: [
-              for (var i = 0; i < detail.activeMembers.length; i++) ...[
-                _MemberDetailTile(
-                  member: detail.activeMembers[i],
-                  amountPaise: fixedShares[detail.activeMembers[i].id],
-                ),
-                if (i < detail.activeMembers.length - 1)
-                  const SizedBox(height: AppSpacing.xs + 2),
-              ],
-              if (_visiblePausedMembers(detail).isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Material(
-                  color: Colors.transparent,
-                  child: Theme(
-                    data: theme.copyWith(dividerColor: Colors.transparent),
-                    child: ExpansionTile(
-                      tilePadding: EdgeInsets.zero,
-                      title: Text(
-                        'Past / Paused Members (${_visiblePausedMembers(detail).length})',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.textSecondary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                  : Column(
                       children: [
-                        for (final m in _visiblePausedMembers(detail))
-                          ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            leading: ParticipantAvatar(
-                              seed: m.id,
-                              displayName: m.displayName,
-                              radius: 15,
-                            ),
-                            title: Text(m.displayName),
-                            trailing: SubscriptionStatusPill(
-                              label: 'Paused',
-                              bg: colors.neutralBadgeBg,
-                              fg: colors.neutralBadgeFg,
-                            ),
+                        for (var i = 0; i < detail.cycles.length; i++) ...[
+                          _CycleHistoryTile(
+                            cycle: detail.cycles[i],
+                            onTap: () =>
+                                unawaited(_openCycle(detail.cycles[i])),
                           ),
+                          if (i < detail.cycles.length - 1)
+                            const SizedBox(height: AppSpacing.sm),
+                        ],
                       ],
                     ),
-                  ),
-                ),
-              ],
-            ],
-          ),
+            ),
+          ],
         ),
-        const SizedBox(height: AppSpacing.md),
-        SubscriptionSectionCard(
-          icon: Icons.history_rounded,
-          iconColor: colors.infoFg,
-          title: 'Cycle History (${detail.cycles.length})',
-          child: detail.cycles.isEmpty
-              ? Text(
-                  'No cycles generated yet.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.textSecondary,
-                  ),
-                )
-              : Column(
-                  children: [
-                    for (var i = 0; i < detail.cycles.length; i++) ...[
-                      _CycleHistoryTile(
-                        cycle: detail.cycles[i],
-                        onTap: () => unawaited(_openCycle(detail.cycles[i])),
-                      ),
-                      if (i < detail.cycles.length - 1)
-                        const SizedBox(height: AppSpacing.sm),
-                    ],
-                  ],
-                ),
-        ),
-      ],
+      ),
     );
   }
 }

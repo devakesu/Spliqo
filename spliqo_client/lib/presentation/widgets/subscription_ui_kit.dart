@@ -328,122 +328,132 @@ class SubscriptionStickyBottomBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            AppSpacing.sm + 4,
-            AppSpacing.md,
-            AppSpacing.md,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppLayout.maxContentWidth,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppLayout.pageHorizontalPadding,
+                AppSpacing.sm + 4,
+                AppLayout.pageHorizontalPadding,
+                AppSpacing.md,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(statusIcon, size: 16, color: statusColor),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            statusText,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: statusColor,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(statusIcon, size: 16, color: statusColor),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                statusText,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: statusColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      if (amountPaise != null)
+                        AnimatedPaiseCounter(
+                          amountPaise: amountPaise! > 0 ? amountPaise! : 0,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w900,
+                            color: colors.textPrimary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        )
+                      else if (trailingBadgeText != null)
+                        SubscriptionStatusPill(
+                          label: trailingBadgeText!,
+                          bg: colors.infoSoftBg,
+                          fg: colors.infoFg,
+                          borderColor: colors.infoBorder,
+                          icon: Icons.document_scanner_rounded,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm + 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: isBusy ? null : onPressed,
+                          style: ElevatedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(50),
+                            backgroundColor:
+                                buttonColor ?? colors.actionPrimaryBg,
+                            foregroundColor: AppColors.white,
+                            disabledBackgroundColor: colors.actionDisabledBg,
+                            disabledForegroundColor: colors.actionDisabledFg,
+                            shape: const RoundedRectangleBorder(
+                              borderRadius: AppRadius.roundedLg,
+                            ),
+                          ),
+                          icon: isBusy
+                              ? SpliqoProgressIndicator.compact(
+                                  size: 18,
+                                  color: colors.actionDisabledFg,
+                                )
+                              : Icon(buttonIcon, size: 19),
+                          label: Text(
+                            buttonLabel,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  if (amountPaise != null)
-                    AnimatedPaiseCounter(
-                      amountPaise: amountPaise! > 0 ? amountPaise! : 0,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w900,
-                        color: colors.textPrimary,
-                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                    )
-                  else if (trailingBadgeText != null)
-                    SubscriptionStatusPill(
-                      label: trailingBadgeText!,
-                      bg: colors.infoSoftBg,
-                      fg: colors.infoFg,
-                      borderColor: colors.infoBorder,
-                      icon: Icons.document_scanner_rounded,
-                    ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm + 4),
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: isBusy ? null : onPressed,
-                      style: ElevatedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(50),
-                        backgroundColor: buttonColor ?? colors.actionPrimaryBg,
-                        foregroundColor: AppColors.white,
-                        disabledBackgroundColor: colors.actionDisabledBg,
-                        disabledForegroundColor: colors.actionDisabledFg,
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: AppRadius.roundedLg,
-                        ),
-                      ),
-                      icon: isBusy
-                          ? SpliqoProgressIndicator.compact(
-                              size: 18,
-                              color: colors.actionDisabledFg,
-                            )
-                          : Icon(buttonIcon, size: 19),
-                      label: Text(
-                        buttonLabel,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (onDelete != null) ...[
-                    const SizedBox(width: AppSpacing.sm),
-                    Semantics(
-                      button: true,
-                      label: deleteTooltip,
-                      child: Tooltip(
-                        message: deleteTooltip,
-                        child: Material(
-                          color: isBusy
-                              ? colors.actionDisabledBg
-                              : colors.actionErrorBg,
-                          borderRadius: AppRadius.roundedLg,
-                          child: InkWell(
-                            onTap: isBusy ? null : onDelete,
-                            borderRadius: AppRadius.roundedLg,
-                            child: SizedBox(
-                              width: 50,
-                              height: 50,
-                              child: Icon(
-                                Icons.delete_outline_rounded,
-                                color: isBusy
-                                    ? colors.actionDisabledFg
-                                    : AppColors.white,
-                                size: 22,
+                      if (onDelete != null) ...[
+                        const SizedBox(width: AppSpacing.sm),
+                        Semantics(
+                          button: true,
+                          label: deleteTooltip,
+                          child: Tooltip(
+                            message: deleteTooltip,
+                            child: Material(
+                              color: isBusy
+                                  ? colors.actionDisabledBg
+                                  : colors.actionErrorBg,
+                              borderRadius: AppRadius.roundedLg,
+                              child: InkWell(
+                                onTap: isBusy ? null : onDelete,
+                                borderRadius: AppRadius.roundedLg,
+                                child: SizedBox(
+                                  width: 50,
+                                  height: 50,
+                                  child: Icon(
+                                    Icons.delete_outline_rounded,
+                                    color: isBusy
+                                        ? colors.actionDisabledFg
+                                        : AppColors.white,
+                                    size: 22,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                  ],
+                      ],
+                    ],
+                  ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
       ),

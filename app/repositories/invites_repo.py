@@ -5,6 +5,15 @@ from typing import Any
 
 import asyncpg
 
+_INVITE_COLUMNS = (
+    "id, session_id, token_hash, created_by, expires_at, "
+    "is_revoked, target_item_id, target_participant_id, max_uses, use_count, created_at"
+)
+_PARTICIPANT_COLUMNS = (
+    "id, session_id, user_id, role, display_name, "
+    "selection_completed_at, joined_at, accepted_at, phone_number_bidx"
+)
+
 
 async def create_invite(
     conn: asyncpg.Connection,
@@ -19,13 +28,13 @@ async def create_invite(
 ) -> dict[str, Any]:
     """Store hashed session or ticket-slot invite token."""
     row = await conn.fetchrow(
-        """
+        f"""
         INSERT INTO public.session_invites (
           session_id, token_hash, created_by, expires_at,
           target_item_id, target_participant_id, max_uses
         ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-        RETURNING *;
-        """,
+        RETURNING {_INVITE_COLUMNS};
+        """,  # noqa: S608
         session_id,
         token_hash,
         created_by,
@@ -45,12 +54,12 @@ async def get_active_invite(
 ) -> dict[str, Any] | None:
     """Find valid, non-expired, non-revoked invite by token hash."""
     row = await conn.fetchrow(
-        """
-        SELECT * FROM public.session_invites
+        f"""
+        SELECT {_INVITE_COLUMNS} FROM public.session_invites
         WHERE token_hash = $1
           AND is_revoked = false
           AND expires_at > now();
-        """,
+        """,  # noqa: S608
         token_hash,
     )
     return dict(row) if row else None
@@ -62,13 +71,13 @@ async def lock_active_invite(
 ) -> dict[str, Any] | None:
     """Lock and return a valid, non-expired, non-revoked invite row FOR UPDATE."""
     row = await conn.fetchrow(
-        """
-        SELECT * FROM public.session_invites
+        f"""
+        SELECT {_INVITE_COLUMNS} FROM public.session_invites
         WHERE token_hash = $1
           AND is_revoked = false
           AND expires_at > now()
         FOR UPDATE;
-        """,
+        """,  # noqa: S608
         token_hash,
     )
     return dict(row) if row else None
@@ -120,12 +129,12 @@ async def add_participant(
 ) -> dict[str, Any]:
     """Add a new authenticated participant to a session."""
     row = await conn.fetchrow(
-        """
+        f"""
         INSERT INTO public.session_participants (
           session_id, user_id, role, display_name, accepted_at
         ) VALUES ($1, $2, 'participant', $3, CASE WHEN $4 THEN now() ELSE NULL END)
-        RETURNING *;
-        """,
+        RETURNING {_PARTICIPANT_COLUMNS};
+        """,  # noqa: S608
         session_id,
         user_id,
         display_name,
@@ -143,12 +152,12 @@ async def accept_participant_invitation(
 ) -> dict[str, Any] | None:
     """Idempotently mark an invited participant as having accepted the split."""
     row = await conn.fetchrow(
-        """
+        f"""
         UPDATE public.session_participants
         SET accepted_at = COALESCE(accepted_at, now())
         WHERE session_id = $1 AND user_id = $2
-        RETURNING *;
-        """,
+        RETURNING {_PARTICIPANT_COLUMNS};
+        """,  # noqa: S608
         session_id,
         user_id,
     )
@@ -162,13 +171,13 @@ async def get_placeholder_by_phone_bidx(
 ) -> dict[str, Any] | None:
     """Return an existing placeholder row for the given session and phone blind index."""
     row = await conn.fetchrow(
-        """
-        SELECT * FROM public.session_participants
+        f"""
+        SELECT {_PARTICIPANT_COLUMNS} FROM public.session_participants
         WHERE session_id = $1
           AND user_id IS NULL
           AND phone_number_bidx = $2
         LIMIT 1;
-        """,
+        """,  # noqa: S608
         session_id,
         phone_number_bidx,
     )
@@ -185,15 +194,15 @@ async def add_placeholder_participant(
     """Add a host-created placeholder participant (user_id IS NULL, blind-indexed phone only)."""
     # Placeholders are marked selection_completed_at = now() so they never block auto-advance.
     row = await conn.fetchrow(
-        """
+        f"""
         INSERT INTO public.session_participants (
           session_id, user_id, role, display_name, selection_completed_at, phone_number_bidx
         ) VALUES ($1, NULL, 'participant', $2, now(), $3)
         ON CONFLICT (session_id, phone_number_bidx)
           WHERE user_id IS NULL AND phone_number_bidx IS NOT NULL
         DO NOTHING
-        RETURNING *;
-        """,
+        RETURNING {_PARTICIPANT_COLUMNS};
+        """,  # noqa: S608
         session_id,
         display_name,
         phone_number_bidx,
@@ -250,7 +259,7 @@ async def claim_placeholder_participant(
 ) -> dict[str, Any] | None:
     """Upgrade an unlinked placeholder row to an authenticated participant."""
     row = await conn.fetchrow(
-        """
+        f"""
         UPDATE public.session_participants
         SET user_id = $3,
             display_name = $4,
@@ -261,8 +270,8 @@ async def claim_placeholder_participant(
           AND id = $2
           AND user_id IS NULL
           AND role = 'participant'
-        RETURNING *;
-        """,
+        RETURNING {_PARTICIPANT_COLUMNS};
+        """,  # noqa: S608
         session_id,
         placeholder_id,
         user_id,

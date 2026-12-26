@@ -358,13 +358,15 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen>
               child: Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
+                  constraints: const BoxConstraints(
+                    maxWidth: AppLayout.maxContentWidth,
+                  ),
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.md + 4,
+                      AppLayout.tabHorizontalPadding,
                       AppSpacing.md,
-                      AppSpacing.md + 4,
+                      AppLayout.tabHorizontalPadding,
                       112,
                     ),
                     children: [

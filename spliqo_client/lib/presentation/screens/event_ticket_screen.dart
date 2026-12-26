@@ -1208,325 +1208,346 @@ class _EventTicketScreenState extends ConsumerState<EventTicketScreen> {
         onPressed: _continueToReview,
         onDelete: _sessionId != null ? _confirmDeleteDraft : null,
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          AppSpacing.md,
-          AppSpacing.md,
-          AppSpacing.xl,
-        ),
-        children: [
-          if (_duplicateWarnings.isNotEmpty) ...[
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.sm + 4),
-              decoration: BoxDecoration(
-                color: colors.warningSoftBg,
-                borderRadius: AppRadius.roundedMd,
-                border: Border.all(color: colors.warningBorder),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.warning_amber_rounded, color: colors.warningFg),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      _duplicateWarnings.first,
-                      style: theme.textTheme.bodySmall?.copyWith(
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: AppLayout.maxContentWidth,
+          ),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              AppLayout.pageHorizontalPadding,
+              AppSpacing.md,
+              AppLayout.pageHorizontalPadding,
+              AppSpacing.xl,
+            ),
+            children: [
+              if (_duplicateWarnings.isNotEmpty) ...[
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.sm + 4),
+                  decoration: BoxDecoration(
+                    color: colors.warningSoftBg,
+                    borderRadius: AppRadius.roundedMd,
+                    border: Border.all(color: colors.warningBorder),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
                         color: colors.warningFg,
-                        fontWeight: FontWeight.w700,
                       ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          SubscriptionSectionCard(
-            icon: eventKindIcon(_eventKind),
-            iconColor: colors.berryFg,
-            title: 'Booking Details',
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm + 4,
-            ),
-            headerSpacing: AppSpacing.sm,
-            trailing: _TicketDraftStatusPill(
-              state: _draftStatus,
-              onRetry: _draftStatus == _TicketDraftStatusState.error
-                  ? () => _scheduleDraftSave(immediate: true)
-                  : null,
-            ),
-            child: Column(
-              children: [
-                TextField(
-                  controller: _titleController,
-                  decoration: const InputDecoration(
-                    labelText: 'Movie / Concert / Event Title',
-                    hintText: 'e.g. Coldplay Mumbai · IMAX Show',
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _venueController,
-                        decoration: const InputDecoration(
-                          labelText: 'Venue (optional)',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: TextField(
-                        controller: _platformController,
-                        decoration: const InputDecoration(
-                          labelText: 'Platform (optional)',
-                          hintText: 'BookMyShow',
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          SubscriptionSectionCard(
-            icon: Icons.confirmation_number_rounded,
-            iconColor: colors.infoFg,
-            title: 'Seat Tier Tickets ($_ticketUnitCount)',
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm + 4,
-            ),
-            headerSpacing: AppSpacing.xs + 2,
-            trailing: TextButton.icon(
-              onPressed: () => _showItemDialog(isAddon: false),
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                minimumSize: const Size(0, 34),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-              ),
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Add'),
-            ),
-            child: tickets.isEmpty
-                ? Text(
-                    'No tickets added yet. Scan a booking or tap Add.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.textSecondary,
-                    ),
-                  )
-                : Column(
-                    children: [
-                      for (var i = 0; i < tickets.length; i++) ...[
-                        _buildDraftItemRow(tickets[i], colors, theme),
-                        if (i < tickets.length - 1)
-                          const Divider(height: AppSpacing.sm + 2),
-                      ],
-                    ],
-                  ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          SubscriptionSectionCard(
-            icon: Icons.fastfood_rounded,
-            iconColor: colors.secondaryFg,
-            title: 'F&B & Add-ons ($_addonUnitCount)',
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm + 4,
-            ),
-            headerSpacing: AppSpacing.xs + 2,
-            trailing: TextButton.icon(
-              onPressed: () => _showItemDialog(isAddon: true),
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                minimumSize: const Size(0, 34),
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-              ),
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('Add'),
-            ),
-            child: addons.isEmpty
-                ? Text(
-                    'Popcorn, drinks or merch — kept separate so non-snackers never pay.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.textSecondary,
-                    ),
-                  )
-                : Column(
-                    children: [
-                      for (var i = 0; i < addons.length; i++) ...[
-                        _buildDraftItemRow(addons[i], colors, theme),
-                        if (i < addons.length - 1)
-                          const Divider(height: AppSpacing.sm + 2),
-                      ],
-                    ],
-                  ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          SubscriptionSectionCard(
-            icon: Icons.receipt_rounded,
-            iconColor: colors.warningFg,
-            title: 'Convenience Fees & Offers',
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm + 4,
-            ),
-            headerSpacing: AppSpacing.sm,
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: ChoiceChip(
-                        selected:
-                            _feeMode == EventTicketFeeMode.perTicketHolder,
-                        label: const Text('Per Ticket Holder'),
-                        onSelected: (_) {
-                          setState(
-                            () => _feeMode = EventTicketFeeMode.perTicketHolder,
-                          );
-                          _scheduleDraftSave(immediate: true);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: ChoiceChip(
-                        selected: _feeMode == EventTicketFeeMode.proportional,
-                        label: const Text('Proportional'),
-                        onSelected: (_) {
-                          setState(
-                            () => _feeMode = EventTicketFeeMode.proportional,
-                          );
-                          _scheduleDraftSave(immediate: true);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                AmountCalculatorField(
-                  controller: _convFeeController,
-                  calculatorTitle: 'Convenience Fee',
-                  decoration: const InputDecoration(
-                    labelText: 'Convenience Fee + GST on Fee (₹)',
-                    hintText: '85.00',
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Row(
-                  children: [
-                    Expanded(
-                      child: AmountCalculatorField(
-                        controller: _taxController,
-                        calculatorTitle: 'Ticket GST',
-                        decoration: const InputDecoration(
-                          labelText: 'Ticket GST (₹)',
-                          hintText: '0.00',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: AmountCalculatorField(
-                        controller: _discountController,
-                        calculatorTitle: 'Discount',
-                        decoration: const InputDecoration(
-                          labelText: 'Discount (₹)',
-                          hintText: '0.00',
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          SubscriptionSectionCard(
-            icon: Icons.group_rounded,
-            iconColor: colors.primaryFg,
-            title: 'Participants (${_members.length})',
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm + 4,
-            ),
-            headerSpacing: AppSpacing.xs + 2,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextButton.icon(
-                  onPressed: _isOpeningQr
-                      ? null
-                      : () => unawaited(_openQrInvite()),
-                  style: TextButton.styleFrom(
-                    foregroundColor: colors.primaryFg,
-                    visualDensity: VisualDensity.compact,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    minimumSize: const Size(0, 34),
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                  ),
-                  icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-                  label: const Text(
-                    'QR',
-                    style: TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: _addFromContacts,
-                  style: TextButton.styleFrom(
-                    foregroundColor: colors.infoFg,
-                    visualDensity: VisualDensity.compact,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    minimumSize: const Size(0, 34),
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                  ),
-                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-                  label: const Text(
-                    'Contacts',
-                    style: TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ],
-            ),
-            child: Wrap(
-              spacing: AppSpacing.xs + 2,
-              runSpacing: AppSpacing.xs + 2,
-              children: [
-                for (final m in _members)
-                  Chip(
-                    visualDensity: VisualDensity.compact,
-                    label: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          m.isHost ? '${m.displayName} (Host)' : m.displayName,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        if (m.joinedViaQr) ...[
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.verified_rounded,
-                            size: 14,
-                            color: colors.successFg,
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          _duplicateWarnings.first,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.warningFg,
+                            fontWeight: FontWeight.w700,
                           ),
-                        ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
+              SubscriptionSectionCard(
+                icon: eventKindIcon(_eventKind),
+                iconColor: colors.berryFg,
+                title: 'Booking Details',
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm + 4,
+                ),
+                headerSpacing: AppSpacing.sm,
+                trailing: _TicketDraftStatusPill(
+                  state: _draftStatus,
+                  onRetry: _draftStatus == _TicketDraftStatusState.error
+                      ? () => _scheduleDraftSave(immediate: true)
+                      : null,
+                ),
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: _titleController,
+                      decoration: const InputDecoration(
+                        labelText: 'Movie / Concert / Event Title',
+                        hintText: 'e.g. Coldplay Mumbai · IMAX Show',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _venueController,
+                            decoration: const InputDecoration(
+                              labelText: 'Venue (optional)',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: TextField(
+                            controller: _platformController,
+                            decoration: const InputDecoration(
+                              labelText: 'Platform (optional)',
+                              hintText: 'BookMyShow',
+                            ),
+                          ),
+                        ),
                       ],
                     ),
-                    onDeleted: m.isHost
-                        ? null
-                        : () => unawaited(_removeMember(m)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              SubscriptionSectionCard(
+                icon: Icons.confirmation_number_rounded,
+                iconColor: colors.infoFg,
+                title: 'Seat Tier Tickets ($_ticketUnitCount)',
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm + 4,
+                ),
+                headerSpacing: AppSpacing.xs + 2,
+                trailing: TextButton.icon(
+                  onPressed: () => _showItemDialog(isAddon: false),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(0, 34),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
-              ],
-            ),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Add'),
+                ),
+                child: tickets.isEmpty
+                    ? Text(
+                        'No tickets added yet. Scan a booking or tap Add.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.textSecondary,
+                        ),
+                      )
+                    : Column(
+                        children: [
+                          for (var i = 0; i < tickets.length; i++) ...[
+                            _buildDraftItemRow(tickets[i], colors, theme),
+                            if (i < tickets.length - 1)
+                              const Divider(height: AppSpacing.sm + 2),
+                          ],
+                        ],
+                      ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              SubscriptionSectionCard(
+                icon: Icons.fastfood_rounded,
+                iconColor: colors.secondaryFg,
+                title: 'F&B & Add-ons ($_addonUnitCount)',
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm + 4,
+                ),
+                headerSpacing: AppSpacing.xs + 2,
+                trailing: TextButton.icon(
+                  onPressed: () => _showItemDialog(isAddon: true),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(0, 34),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Add'),
+                ),
+                child: addons.isEmpty
+                    ? Text(
+                        'Popcorn, drinks or merch — kept separate so non-snackers never pay.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.textSecondary,
+                        ),
+                      )
+                    : Column(
+                        children: [
+                          for (var i = 0; i < addons.length; i++) ...[
+                            _buildDraftItemRow(addons[i], colors, theme),
+                            if (i < addons.length - 1)
+                              const Divider(height: AppSpacing.sm + 2),
+                          ],
+                        ],
+                      ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              SubscriptionSectionCard(
+                icon: Icons.receipt_rounded,
+                iconColor: colors.warningFg,
+                title: 'Convenience Fees & Offers',
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm + 4,
+                ),
+                headerSpacing: AppSpacing.sm,
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ChoiceChip(
+                            selected:
+                                _feeMode == EventTicketFeeMode.perTicketHolder,
+                            label: const Text('Per Ticket Holder'),
+                            onSelected: (_) {
+                              setState(
+                                () => _feeMode =
+                                    EventTicketFeeMode.perTicketHolder,
+                              );
+                              _scheduleDraftSave(immediate: true);
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: ChoiceChip(
+                            selected:
+                                _feeMode == EventTicketFeeMode.proportional,
+                            label: const Text('Proportional'),
+                            onSelected: (_) {
+                              setState(
+                                () =>
+                                    _feeMode = EventTicketFeeMode.proportional,
+                              );
+                              _scheduleDraftSave(immediate: true);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    AmountCalculatorField(
+                      controller: _convFeeController,
+                      calculatorTitle: 'Convenience Fee',
+                      decoration: const InputDecoration(
+                        labelText: 'Convenience Fee + GST on Fee (₹)',
+                        hintText: '85.00',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: AmountCalculatorField(
+                            controller: _taxController,
+                            calculatorTitle: 'Ticket GST',
+                            decoration: const InputDecoration(
+                              labelText: 'Ticket GST (₹)',
+                              hintText: '0.00',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: AmountCalculatorField(
+                            controller: _discountController,
+                            calculatorTitle: 'Discount',
+                            decoration: const InputDecoration(
+                              labelText: 'Discount (₹)',
+                              hintText: '0.00',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              SubscriptionSectionCard(
+                icon: Icons.group_rounded,
+                iconColor: colors.primaryFg,
+                title: 'Participants (${_members.length})',
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: AppSpacing.sm + 4,
+                ),
+                headerSpacing: AppSpacing.xs + 2,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton.icon(
+                      onPressed: _isOpeningQr
+                          ? null
+                          : () => unawaited(_openQrInvite()),
+                      style: TextButton.styleFrom(
+                        foregroundColor: colors.primaryFg,
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        minimumSize: const Size(0, 34),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                      ),
+                      icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+                      label: const Text(
+                        'QR',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: _addFromContacts,
+                      style: TextButton.styleFrom(
+                        foregroundColor: colors.infoFg,
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        minimumSize: const Size(0, 34),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                      ),
+                      icon: const Icon(
+                        Icons.person_add_alt_1_rounded,
+                        size: 18,
+                      ),
+                      label: const Text(
+                        'Contacts',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
+                ),
+                child: Wrap(
+                  spacing: AppSpacing.xs + 2,
+                  runSpacing: AppSpacing.xs + 2,
+                  children: [
+                    for (final m in _members)
+                      Chip(
+                        visualDensity: VisualDensity.compact,
+                        label: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              m.isHost
+                                  ? '${m.displayName} (Host)'
+                                  : m.displayName,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (m.joinedViaQr) ...[
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.verified_rounded,
+                                size: 14,
+                                color: colors.successFg,
+                              ),
+                            ],
+                          ],
+                        ),
+                        onDeleted: m.isHost
+                            ? null
+                            : () => unawaited(_removeMember(m)),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -1610,10 +1631,9 @@ class _EventTicketScreenState extends ConsumerState<EventTicketScreen> {
                   children: [
                     IconButton(
                       tooltip: 'Decrease quantity',
-                      visualDensity: VisualDensity.compact,
                       constraints: const BoxConstraints(
-                        minWidth: 36,
-                        minHeight: 32,
+                        minWidth: 48,
+                        minHeight: 48,
                       ),
                       padding: EdgeInsets.zero,
                       onPressed: item.quantity > 1
@@ -1634,10 +1654,9 @@ class _EventTicketScreenState extends ConsumerState<EventTicketScreen> {
                     ),
                     IconButton(
                       tooltip: 'Increase quantity',
-                      visualDensity: VisualDensity.compact,
                       constraints: const BoxConstraints(
-                        minWidth: 36,
-                        minHeight: 32,
+                        minWidth: 48,
+                        minHeight: 48,
                       ),
                       padding: EdgeInsets.zero,
                       onPressed: () => _stepItemQuantity(item, 1),

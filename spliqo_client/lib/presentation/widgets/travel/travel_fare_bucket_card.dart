@@ -290,7 +290,7 @@ class _BucketAssignTriggerPill extends StatelessWidget {
           onTap: onTap,
           borderRadius: AppRadius.roundedFull,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 34),
+            constraints: const BoxConstraints(minHeight: 48),
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.sm + 2,
               vertical: 4,

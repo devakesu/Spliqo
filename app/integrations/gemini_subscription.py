@@ -11,7 +11,6 @@ SECURITY & MONEY INVARIANTS:
 import asyncio
 import base64
 import json
-import logging
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -21,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 from app.core.config import settings
 from app.core.errors import SpliqoBaseError
+from app.core.infra.logging import get_logger
 from app.domain.allocation import MAX_RECEIPT_TOTAL_PAISE
 from app.integrations.gemini import (
     MAX_METADATA_ENTRIES,
@@ -35,7 +35,7 @@ from app.integrations.gemini import (
     gemini_circuit_breaker,
 )
 
-logger = logging.getLogger("spliqo.integrations.gemini_subscription")
+logger = get_logger("spliqo.integrations.gemini_subscription")
 
 UTILITY_PROMPT_VERSION: Final[str] = "utility-v1.0"
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")

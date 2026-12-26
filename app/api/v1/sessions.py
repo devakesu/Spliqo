@@ -11,7 +11,12 @@ from app.core.config import settings
 from app.core.errors import SpliqoBaseError
 from app.core.infra.limiter import limiter
 from app.core.security.auth import get_current_user_id
-from app.integrations.gemini import ReceiptUploadPart
+from app.integrations.gemini import (
+    MAX_RECEIPT_BYTES,
+    MAX_RECEIPT_PAGES,
+    MAX_TOTAL_UPLOAD_BYTES,
+    ReceiptUploadPart,
+)
 from app.schemas.sessions import (
     CreateDraftSessionRequest,
     CreateQuickSplitRequest,
@@ -39,6 +44,55 @@ from app.services import sessions_others_service, sessions_service
 router = APIRouter(prefix="/sessions", tags=["Sessions"])
 
 
+async def _read_bounded_uploads(
+    file: UploadFile | None,
+    files: list[UploadFile] | None,
+    *,
+    missing_message: str,
+) -> list[ReceiptUploadPart]:
+    """Read multipart uploads with strict page-count and byte-size caps before parsing."""
+    uploads: list[UploadFile] = []
+    if files:
+        uploads.extend(files)
+    elif file is not None:
+        uploads.append(file)
+    if not uploads:
+        raise SpliqoBaseError(
+            code="missing_file",
+            message=missing_message,
+            status_code=400,
+        )
+    if len(uploads) > MAX_RECEIPT_PAGES:
+        raise SpliqoBaseError(
+            code="invalid_page_count",
+            message=f"Upload between 1 and {MAX_RECEIPT_PAGES} receipt pages.",
+            status_code=400,
+        )
+
+    documents: list[ReceiptUploadPart] = []
+    total_read = 0
+    for upload in uploads:
+        data = await upload.read(MAX_RECEIPT_BYTES + 1)
+        if len(data) > MAX_RECEIPT_BYTES:
+            raise SpliqoBaseError(
+                code="file_too_large",
+                message="Receipt upload size exceeds limit.",
+                status_code=400,
+            )
+        total_read += len(data)
+        if total_read > MAX_TOTAL_UPLOAD_BYTES:
+            raise SpliqoBaseError(
+                code="file_too_large",
+                message="Combined receipt upload size exceeds limit.",
+                status_code=400,
+            )
+        content_type = (
+            (upload.content_type or "image/jpeg").split(";")[0].strip().lower()
+        )
+        documents.append(ReceiptUploadPart(data=data, content_type=content_type))
+    return documents
+
+
 @router.post(
     "/parse",
     response_model=ParseReceiptResponse,
@@ -56,26 +110,11 @@ async def parse_receipt_session(
 ) -> ParseReceiptResponse:
     """Upload and parse receipt image(s) or PDF using Gemini Vision and save a draft."""
     _ = request
-    uploads: list[UploadFile] = []
-    if files:
-        uploads.extend(files)
-    elif file is not None:
-        uploads.append(file)
-    if not uploads:
-        raise SpliqoBaseError(
-            code="missing_file",
-            message="At least one receipt image or PDF is required.",
-            status_code=400,
-        )
-
-    documents: list[ReceiptUploadPart] = []
-    for upload in uploads:
-        data = await upload.read()
-        content_type = (
-            (upload.content_type or "image/jpeg").split(";")[0].strip().lower()
-        )
-        documents.append(ReceiptUploadPart(data=data, content_type=content_type))
-
+    documents = await _read_bounded_uploads(
+        file,
+        files,
+        missing_message="At least one receipt image or PDF is required.",
+    )
     return await sessions_service.parse_and_create_draft(
         user_id=user_id,
         documents=documents,
@@ -120,26 +159,11 @@ async def parse_travel_tickets(
 ) -> ParseTravelTicketsResponse:
     """Upload and parse Bus / Metro / Train ticket image(s) or PDF with duplicate checks."""
     _ = request
-    uploads: list[UploadFile] = []
-    if files:
-        uploads.extend(files)
-    elif file is not None:
-        uploads.append(file)
-    if not uploads:
-        raise SpliqoBaseError(
-            code="missing_file",
-            message="At least one ticket image or PDF is required.",
-            status_code=400,
-        )
-
-    documents: list[ReceiptUploadPart] = []
-    for upload in uploads:
-        data = await upload.read()
-        content_type = (
-            (upload.content_type or "image/jpeg").split(";")[0].strip().lower()
-        )
-        documents.append(ReceiptUploadPart(data=data, content_type=content_type))
-
+    documents = await _read_bounded_uploads(
+        file,
+        files,
+        missing_message="At least one ticket image or PDF is required.",
+    )
     parsed_fps = _parse_existing_fingerprints_form(existing_fingerprints)
     return await sessions_service.parse_travel_tickets(
         user_id=user_id,
@@ -171,12 +195,15 @@ async def update_ticket_assignments(
     response_model=SessionResponse,
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit(settings.rate_limit_mutations)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def create_draft_session(
+    request: Request,
     data: CreateDraftSessionRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> SessionResponse:
     """Create a new draft session and items."""
+    _ = request
     return await sessions_service.create_draft(
         user_id=user_id,
         data=data,
@@ -275,13 +302,16 @@ async def resolve_unclaimed(
 
 
 @router.post("/{session_id}/finalize", response_model=FinalizeSessionResponse)
+@limiter.limit(settings.rate_limit_mutations)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def finalize_session(
+    request: Request,
     session_id: uuid.UUID,
     data: FinalizeSessionRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> FinalizeSessionResponse:
     """Host action to authoritatively finalize a session with one payout method."""
+    _ = request
     return await sessions_service.finalize_session(
         user_id=user_id,
         session_id=str(session_id),
@@ -334,26 +364,11 @@ async def parse_event_ticket(
 ) -> ParseEventTicketResponse:
     """Upload and parse movie, concert, sports, or fest booking receipts."""
     _ = request
-    uploads: list[UploadFile] = []
-    if files:
-        uploads.extend(files)
-    elif file is not None:
-        uploads.append(file)
-    if not uploads:
-        raise SpliqoBaseError(
-            code="missing_file",
-            message="At least one booking image or PDF is required.",
-            status_code=400,
-        )
-
-    documents: list[ReceiptUploadPart] = []
-    for upload in uploads:
-        data = await upload.read()
-        content_type = (
-            (upload.content_type or "image/jpeg").split(";")[0].strip().lower()
-        )
-        documents.append(ReceiptUploadPart(data=data, content_type=content_type))
-
+    documents = await _read_bounded_uploads(
+        file,
+        files,
+        missing_message="At least one booking image or PDF is required.",
+    )
     parsed_fps = _parse_existing_fingerprints_form(existing_fingerprints)
     return await sessions_others_service.parse_event_tickets(
         user_id=user_id,
@@ -367,12 +382,15 @@ async def parse_event_ticket(
     response_model=CreateQuickSplitResponse,
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit(settings.rate_limit_mutations)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def create_quick_split(
+    request: Request,
     data: CreateQuickSplitRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> CreateQuickSplitResponse:
     """Atomically create and finalize a Casual Purchase Quick Split."""
+    _ = request
     return await sessions_others_service.create_and_finalize_quick_split(
         user_id=user_id,
         data=data,
@@ -419,11 +437,14 @@ async def list_session_transfers(
     "/{session_id}/transfers/{transfer_id}/payment-intent",
     response_model=SessionTransferPaymentIntentResponse,
 )
+@limiter.limit(settings.rate_limit_payments)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def get_session_transfer_payment_intent(
+    request: Request,
     session_id: uuid.UUID,
     transfer_id: uuid.UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> SessionTransferPaymentIntentResponse:
+    _ = request
     return await sessions_others_service.get_session_transfer_payment_intent(
         user_id=user_id,
         session_id=str(session_id),
@@ -435,11 +456,14 @@ async def get_session_transfer_payment_intent(
     "/{session_id}/transfers/{transfer_id}/mark-paid",
     response_model=SessionTransferResponse,
 )
+@limiter.limit(settings.rate_limit_payments)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def mark_session_transfer_paid(
+    request: Request,
     session_id: uuid.UUID,
     transfer_id: uuid.UUID,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> SessionTransferResponse:
+    _ = request
     return await sessions_others_service.mark_session_transfer_paid(
         user_id=user_id,
         session_id=str(session_id),
@@ -451,12 +475,15 @@ async def mark_session_transfer_paid(
     "/{session_id}/transfers/{transfer_id}/confirm",
     response_model=SessionTransferResponse,
 )
+@limiter.limit(settings.rate_limit_payments)  # pyright: ignore[reportUntypedFunctionDecorator,reportUnknownMemberType]
 async def confirm_session_transfer(
+    request: Request,
     session_id: uuid.UUID,
     transfer_id: uuid.UUID,
     data: SessionTransferConfirmRequest,
     user_id: Annotated[str, Depends(get_current_user_id)],
 ) -> SessionTransferResponse:
+    _ = request
     return await sessions_others_service.confirm_session_transfer(
         user_id=user_id,
         session_id=str(session_id),

@@ -1359,563 +1359,584 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
         onPressed: _isSubmitting ? null : _submitQuickSplit,
         onDelete: _sessionId != null ? _confirmAndDeleteDraft : null,
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          AppSpacing.md,
-          AppSpacing.md,
-          AppSpacing.xl,
-        ),
-        children: [
-          if (_isEventLinked) ...[
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.sm + 4),
-              decoration: BoxDecoration(
-                color: colors.berrySoftBg,
-                borderRadius: AppRadius.roundedMd,
-                border: Border.all(color: colors.berryBorder),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.celebration_rounded,
-                    color: colors.berryFg,
-                    size: 18,
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: AppLayout.maxContentWidth,
+          ),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              AppLayout.pageHorizontalPadding,
+              AppSpacing.md,
+              AppLayout.pageHorizontalPadding,
+              AppSpacing.xl,
+            ),
+            children: [
+              if (_isEventLinked) ...[
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.sm + 4),
+                  decoration: BoxDecoration(
+                    color: colors.berrySoftBg,
+                    borderRadius: AppRadius.roundedMd,
+                    border: Border.all(color: colors.berryBorder),
                   ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      'Linked to "${widget.args.eventTitle ?? 'Event'}" — no immediate UPI request is sent until the event settles.',
-                      style: theme.textTheme.bodySmall?.copyWith(
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.celebration_rounded,
                         color: colors.berryFg,
-                        fontWeight: FontWeight.w700,
+                        size: 18,
                       ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ],
-
-          // Quick Categories (compact Wrap, all visible without horizontal scroll)
-          SubscriptionSectionCard(
-            icon: Icons.auto_awesome_rounded,
-            iconColor: colors.warningFg,
-            title: 'Quick Categories',
-            padding: const EdgeInsets.all(AppSpacing.sm + 4),
-            child: Wrap(
-              spacing: AppSpacing.xs + 2,
-              runSpacing: AppSpacing.xs + 2,
-              children: [
-                for (final p in _kCasualPresets)
-                  ChoiceChip(
-                    selected: _presetKey == p.key,
-                    showCheckmark: false,
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    labelPadding: const EdgeInsets.only(left: 2, right: 6),
-                    label: Text(p.label),
-                    avatar: Icon(
-                      casualPurchaseIcon(p.key),
-                      size: 14,
-                      color: _presetKey == p.key
-                          ? AppColors.white
-                          : colors.berryFg,
-                    ),
-                    backgroundColor: colors.surfaceVariant,
-                    selectedColor: colors.actionBerryBg,
-                    side: BorderSide(
-                      color: _presetKey == p.key
-                          ? colors.actionBerryBg
-                          : colors.border,
-                    ),
-                    labelStyle: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: _presetKey == p.key
-                          ? AppColors.white
-                          : colors.textPrimary,
-                    ),
-                    onSelected: (_) {
-                      setState(() {
-                        _presetKey = p.key;
-                        if (_titleController.text.trim().isEmpty ||
-                            _kCasualPresets.any(
-                              (x) =>
-                                  x.defaultTitle ==
-                                  _titleController.text.trim(),
-                            )) {
-                          _titleController.text = p.defaultTitle;
-                        }
-                      });
-                      _scheduleDraftSave(immediate: true);
-                    },
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm + 4),
-
-          // Compact Itemized Cart shortcut
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm + 4,
-              vertical: AppSpacing.xs + 2,
-            ),
-            decoration: BoxDecoration(
-              color: colors.infoSoftBg,
-              borderRadius: AppRadius.roundedMd,
-              border: Border.all(color: colors.infoBorder),
-            ),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: AppSpacing.xs,
-              runSpacing: 2,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.receipt_long_rounded,
-                      color: colors.infoFg,
-                      size: 18,
-                    ),
-                    const SizedBox(width: AppSpacing.xs + 2),
-                    Text(
-                      'Blinkit / DMart bill?',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: colors.textPrimary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextButton.icon(
-                      onPressed: _isItemizedLoading
-                          ? null
-                          : () =>
-                                unawaited(_openItemizedFlow(scanReceipt: true)),
-                      style: TextButton.styleFrom(
-                        foregroundColor: colors.infoFg,
-                        visualDensity: VisualDensity.compact,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        minimumSize: const Size(0, 36),
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                      ),
-                      icon: const Icon(
-                        Icons.document_scanner_rounded,
-                        size: 16,
-                      ),
-                      label: const Text(
-                        'Scan',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          'Linked to "${widget.args.eventTitle ?? 'Event'}" — no immediate UPI request is sent until the event settles.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.berryFg,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ),
-                    TextButton.icon(
-                      onPressed: () =>
-                          unawaited(_openItemizedFlow(scanReceipt: false)),
-                      style: TextButton.styleFrom(
-                        foregroundColor: colors.infoFg,
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
+
+              // Quick Categories (compact Wrap, all visible without horizontal scroll)
+              SubscriptionSectionCard(
+                icon: Icons.auto_awesome_rounded,
+                iconColor: colors.warningFg,
+                title: 'Quick Categories',
+                padding: const EdgeInsets.all(AppSpacing.sm + 4),
+                child: Wrap(
+                  spacing: AppSpacing.xs + 2,
+                  runSpacing: AppSpacing.xs + 2,
+                  children: [
+                    for (final p in _kCasualPresets)
+                      ChoiceChip(
+                        selected: _presetKey == p.key,
+                        showCheckmark: false,
                         visualDensity: VisualDensity.compact,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        minimumSize: const Size(0, 36),
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                      ),
-                      icon: const Icon(Icons.playlist_add_rounded, size: 17),
-                      label: const Text(
-                        'Itemize',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
                         ),
+                        labelPadding: const EdgeInsets.only(left: 2, right: 6),
+                        label: Text(p.label),
+                        avatar: Icon(
+                          casualPurchaseIcon(p.key),
+                          size: 14,
+                          color: _presetKey == p.key
+                              ? AppColors.white
+                              : colors.berryFg,
+                        ),
+                        backgroundColor: colors.surfaceVariant,
+                        selectedColor: colors.actionBerryBg,
+                        side: BorderSide(
+                          color: _presetKey == p.key
+                              ? colors.actionBerryBg
+                              : colors.border,
+                        ),
+                        labelStyle: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: _presetKey == p.key
+                              ? AppColors.white
+                              : colors.textPrimary,
+                        ),
+                        onSelected: (_) {
+                          setState(() {
+                            _presetKey = p.key;
+                            if (_titleController.text.trim().isEmpty ||
+                                _kCasualPresets.any(
+                                  (x) =>
+                                      x.defaultTitle ==
+                                      _titleController.text.trim(),
+                                )) {
+                              _titleController.text = p.defaultTitle;
+                            }
+                          });
+                          _scheduleDraftSave(immediate: true);
+                        },
                       ),
-                    ),
                   ],
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Details Card
-          SubscriptionSectionCard(
-            icon: casualPurchaseIcon(_presetKey),
-            iconColor: colors.berryFg,
-            title: 'Purchase Details',
-            child: Column(
-              children: [
-                TextField(
-                  controller: _titleController,
-                  maxLength: 80,
-                  decoration: const InputDecoration(
-                    labelText: 'What was this for?',
-                    hintText: 'e.g. Blinkit snacks or Birthday gift',
-                    counterText: '',
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm + 4),
-                AmountCalculatorField(
-                  controller: _totalController,
-                  calculatorTitle: 'Total Amount',
-                  decoration: const InputDecoration(
-                    labelText: 'Total Amount (₹)',
-                    hintText: '1500.00',
-                  ),
-                  calculatorIconColor: colors.actionBerryBg,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // 4 Split Mode Tiles
-          SubscriptionSectionCard(
-            icon: Icons.pie_chart_outline_rounded,
-            iconColor: colors.primaryFg,
-            title: 'Split Mode',
-            child: Row(
-              children: [
-                Expanded(
-                  child: SubscriptionModeTile(
-                    label: 'Equal',
-                    icon: Icons.balance_rounded,
-                    selected: _splitMode == CasualSplitMode.equal,
-                    activeBg: colors.actionPrimaryBg,
-                    inactiveBg: colors.primarySoftBg,
-                    inactiveBorder: colors.primaryBorder,
-                    inactiveFg: colors.primaryFg,
-                    onTap: () => _setSplitMode(CasualSplitMode.equal),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.xs + 2),
-                Expanded(
-                  child: SubscriptionModeTile(
-                    label: 'Shares',
-                    icon: Icons.donut_large_rounded,
-                    selected: _splitMode == CasualSplitMode.ratio,
-                    activeBg: colors.actionInfoBg,
-                    inactiveBg: colors.infoSoftBg,
-                    inactiveBorder: colors.infoBorder,
-                    inactiveFg: colors.infoFg,
-                    onTap: () => _setSplitMode(CasualSplitMode.ratio),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.xs + 2),
-                Expanded(
-                  child: SubscriptionModeTile(
-                    label: 'Exact ₹',
-                    icon: Icons.currency_rupee_rounded,
-                    selected: _splitMode == CasualSplitMode.exactPaise,
-                    activeBg: colors.actionWarningBg,
-                    inactiveBg: colors.warningSoftBg,
-                    inactiveBorder: colors.warningBorder,
-                    inactiveFg: colors.warningFg,
-                    onTap: () => _setSplitMode(CasualSplitMode.exactPaise),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.xs + 2),
-                Expanded(
-                  child: SubscriptionModeTile(
-                    label: '%',
-                    icon: Icons.percent_rounded,
-                    selected: _splitMode == CasualSplitMode.percentage,
-                    activeBg: colors.actionBerryBg,
-                    inactiveBg: colors.berrySoftBg,
-                    inactiveBorder: colors.berryBorder,
-                    inactiveFg: colors.berryFg,
-                    onTap: () => _setSplitMode(CasualSplitMode.percentage),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Members + Exclude Payer + Split Payment at Checkout
-          SubscriptionSectionCard(
-            icon: Icons.group_rounded,
-            iconColor: colors.infoFg,
-            title: 'Members (${_members.length})',
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextButton.icon(
-                  onPressed: _isOpeningQr
-                      ? null
-                      : () => unawaited(_openQrInvite()),
-                  style: TextButton.styleFrom(
-                    foregroundColor: colors.primaryFg,
-                    minimumSize: const Size(0, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-                  label: const Text(
-                    'QR',
-                    style: TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: _addFromContacts,
-                  style: TextButton.styleFrom(
-                    foregroundColor: colors.infoFg,
-                    minimumSize: const Size(0, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-                  label: const Text(
-                    'Contacts',
-                    style: TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ],
-            ),
-            child: Column(
-              children: [
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _excludePayer,
-                  onChanged: (v) {
-                    setState(() => _excludePayer = v);
-                    _scheduleDraftSave(immediate: true);
-                  },
-                  secondary: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: _excludePayer
-                          ? colors.warningSoftBg
-                          : colors.surfaceVariant,
-                      borderRadius: AppRadius.roundedSm,
-                      border: Border.all(
-                        color: _excludePayer
-                            ? colors.warningBorder
-                            : colors.border,
-                      ),
-                    ),
-                    child: Icon(
-                      Icons.person_off_rounded,
-                      size: 18,
-                      color: _excludePayer
-                          ? colors.warningFg
-                          : colors.textSecondary,
-                    ),
-                  ),
-                  title: Text(
-                    'Exclude me from split',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Great when buying a gift or ordering purely for friends.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _splitPaymentAtCheckout,
-                  onChanged: (v) {
-                    setState(() {
-                      _splitPaymentAtCheckout = v;
-                      if (v && _totalPaise > 0 && _paidTotalPaise == 0) {
-                        final host = _members.firstWhere((m) => m.isHost);
-                        _paidControllers[host.key]?.text = _paiseToPlain(
-                          _totalPaise,
-                        );
-                      }
-                    });
-                    _scheduleDraftSave(immediate: true);
-                  },
-                  secondary: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: _splitPaymentAtCheckout
-                          ? colors.infoSoftBg
-                          : colors.surfaceVariant,
-                      borderRadius: AppRadius.roundedSm,
-                      border: Border.all(
-                        color: _splitPaymentAtCheckout
-                            ? colors.infoBorder
-                            : colors.border,
-                      ),
-                    ),
-                    child: Icon(
-                      Icons.call_split_rounded,
-                      size: 18,
-                      color: _splitPaymentAtCheckout
-                          ? colors.infoFg
-                          : colors.textSecondary,
-                    ),
-                  ),
-                  title: Text(
-                    'Split payment at checkout',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: colors.textPrimary,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Track when 2+ people paid the merchant together.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                ),
-                if (_splitPaymentAtCheckout) ...[
-                  Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm + 4,
-                      vertical: AppSpacing.xs + 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _paidTotalPaise == _totalPaise && _totalPaise > 0
-                          ? colors.successSoftBg
-                          : colors.warningSoftBg,
-                      borderRadius: AppRadius.roundedMd,
-                    ),
-                    child: Text(
-                      'Paid ${CurrencyFormatter.formatPaise(_paidTotalPaise)} of ${CurrencyFormatter.formatPaise(_totalPaise)}',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: _paidTotalPaise == _totalPaise && _totalPaise > 0
-                            ? colors.successFg
-                            : colors.warningFg,
-                      ),
-                    ),
-                  ),
-                ],
-                const Divider(height: AppSpacing.md),
-                for (final m in _members) ...[
-                  _buildMemberRow(m, colors, theme, preview),
-                  if (m != _members.last) const SizedBox(height: AppSpacing.sm),
-                ],
-              ],
-            ),
-          ),
-
-          if (_needsPayoutMethod) ...[
-            const SizedBox(height: AppSpacing.md),
-            SubscriptionSectionCard(
-              icon: Icons.account_balance_wallet_rounded,
-              iconColor: _payoutError ? colors.errorFg : colors.tealFg,
-              title: 'Payout UPI',
-              trailing: SubscriptionStatusPill(
-                label: _hasPayoutMethod ? 'Selected' : 'Required',
-                bg: _hasPayoutMethod
-                    ? colors.successBadgeBg
-                    : (_payoutError
-                          ? colors.errorSoftBg
-                          : colors.warningBadgeBg),
-                fg: _hasPayoutMethod
-                    ? colors.successFg
-                    : (_payoutError ? colors.errorFg : colors.warningFg),
-                icon: _hasPayoutMethod
-                    ? Icons.check_circle_rounded
-                    : Icons.priority_high_rounded,
               ),
-              child: Material(
-                color: !_hasPayoutMethod
-                    ? (_payoutError
-                          ? colors.errorSoftBg
-                          : colors.surfaceVariant)
-                    : colors.tealSoftBg,
-                borderRadius: AppRadius.roundedMd,
-                child: InkWell(
-                  onTap: () => unawaited(_pickPayoutMethod()),
+              const SizedBox(height: AppSpacing.sm + 4),
+
+              // Compact Itemized Cart shortcut
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm + 4,
+                  vertical: AppSpacing.xs + 2,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.infoSoftBg,
                   borderRadius: AppRadius.roundedMd,
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 56),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm + 4,
-                      vertical: AppSpacing.sm,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: AppRadius.roundedMd,
-                      border: Border.all(
-                        color: _payoutError
-                            ? colors.errorBorder
-                            : (!_hasPayoutMethod
-                                  ? colors.border
-                                  : colors.tealBorder),
-                        width: _payoutError ? 1.5 : 1,
-                      ),
-                    ),
-                    child: Row(
+                  border: Border.all(color: colors.infoBorder),
+                ),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.xs,
+                  runSpacing: 2,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: _payoutError
-                                ? colors.errorSoftBg
-                                : colors.tealSoftBg,
-                            borderRadius: AppRadius.roundedSm,
-                          ),
-                          child: Icon(
-                            Icons.currency_rupee_rounded,
-                            color: _payoutError
-                                ? colors.errorFg
-                                : colors.tealFg,
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm + 2),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _hasPayoutMethod
-                                    ? _selectedPayoutValue!
-                                    : 'Tap to select payout UPI',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.textPrimary,
-                                ),
-                              ),
-                              Text(
-                                _hasPayoutMethod
-                                    ? 'Tap to change payout UPI'
-                                    : 'Required for members to pay their share',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: _payoutError
-                                      ? colors.errorFg
-                                      : colors.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
                         Icon(
-                          Icons.chevron_right_rounded,
-                          color: _payoutError ? colors.errorFg : colors.tealFg,
+                          Icons.receipt_long_rounded,
+                          color: colors.infoFg,
+                          size: 18,
+                        ),
+                        const SizedBox(width: AppSpacing.xs + 2),
+                        Text(
+                          'Blinkit / DMart bill?',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.textPrimary,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ],
                     ),
-                  ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton.icon(
+                          onPressed: _isItemizedLoading
+                              ? null
+                              : () => unawaited(
+                                  _openItemizedFlow(scanReceipt: true),
+                                ),
+                          style: TextButton.styleFrom(
+                            foregroundColor: colors.infoFg,
+                            visualDensity: VisualDensity.compact,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            minimumSize: const Size(0, 36),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          icon: const Icon(
+                            Icons.document_scanner_rounded,
+                            size: 16,
+                          ),
+                          label: const Text(
+                            'Scan',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () =>
+                              unawaited(_openItemizedFlow(scanReceipt: false)),
+                          style: TextButton.styleFrom(
+                            foregroundColor: colors.infoFg,
+                            visualDensity: VisualDensity.compact,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            minimumSize: const Size(0, 36),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          icon: const Icon(
+                            Icons.playlist_add_rounded,
+                            size: 17,
+                          ),
+                          label: const Text(
+                            'Itemize',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ],
-        ],
+              const SizedBox(height: AppSpacing.md),
+
+              // Details Card
+              SubscriptionSectionCard(
+                icon: casualPurchaseIcon(_presetKey),
+                iconColor: colors.berryFg,
+                title: 'Purchase Details',
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: _titleController,
+                      maxLength: 80,
+                      decoration: const InputDecoration(
+                        labelText: 'What was this for?',
+                        hintText: 'e.g. Blinkit snacks or Birthday gift',
+                        counterText: '',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm + 4),
+                    AmountCalculatorField(
+                      controller: _totalController,
+                      calculatorTitle: 'Total Amount',
+                      decoration: const InputDecoration(
+                        labelText: 'Total Amount (₹)',
+                        hintText: '1500.00',
+                      ),
+                      calculatorIconColor: colors.actionBerryBg,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+
+              // 4 Split Mode Tiles
+              SubscriptionSectionCard(
+                icon: Icons.pie_chart_outline_rounded,
+                iconColor: colors.primaryFg,
+                title: 'Split Mode',
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SubscriptionModeTile(
+                        label: 'Equal',
+                        icon: Icons.balance_rounded,
+                        selected: _splitMode == CasualSplitMode.equal,
+                        activeBg: colors.actionPrimaryBg,
+                        inactiveBg: colors.primarySoftBg,
+                        inactiveBorder: colors.primaryBorder,
+                        inactiveFg: colors.primaryFg,
+                        onTap: () => _setSplitMode(CasualSplitMode.equal),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs + 2),
+                    Expanded(
+                      child: SubscriptionModeTile(
+                        label: 'Shares',
+                        icon: Icons.donut_large_rounded,
+                        selected: _splitMode == CasualSplitMode.ratio,
+                        activeBg: colors.actionInfoBg,
+                        inactiveBg: colors.infoSoftBg,
+                        inactiveBorder: colors.infoBorder,
+                        inactiveFg: colors.infoFg,
+                        onTap: () => _setSplitMode(CasualSplitMode.ratio),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs + 2),
+                    Expanded(
+                      child: SubscriptionModeTile(
+                        label: 'Exact ₹',
+                        icon: Icons.currency_rupee_rounded,
+                        selected: _splitMode == CasualSplitMode.exactPaise,
+                        activeBg: colors.actionWarningBg,
+                        inactiveBg: colors.warningSoftBg,
+                        inactiveBorder: colors.warningBorder,
+                        inactiveFg: colors.warningFg,
+                        onTap: () => _setSplitMode(CasualSplitMode.exactPaise),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs + 2),
+                    Expanded(
+                      child: SubscriptionModeTile(
+                        label: '%',
+                        icon: Icons.percent_rounded,
+                        selected: _splitMode == CasualSplitMode.percentage,
+                        activeBg: colors.actionBerryBg,
+                        inactiveBg: colors.berrySoftBg,
+                        inactiveBorder: colors.berryBorder,
+                        inactiveFg: colors.berryFg,
+                        onTap: () => _setSplitMode(CasualSplitMode.percentage),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+
+              // Members + Exclude Payer + Split Payment at Checkout
+              SubscriptionSectionCard(
+                icon: Icons.group_rounded,
+                iconColor: colors.infoFg,
+                title: 'Members (${_members.length})',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton.icon(
+                      onPressed: _isOpeningQr
+                          ? null
+                          : () => unawaited(_openQrInvite()),
+                      style: TextButton.styleFrom(
+                        foregroundColor: colors.primaryFg,
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+                      label: const Text(
+                        'QR',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: _addFromContacts,
+                      style: TextButton.styleFrom(
+                        foregroundColor: colors.infoFg,
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      icon: const Icon(
+                        Icons.person_add_alt_1_rounded,
+                        size: 18,
+                      ),
+                      label: const Text(
+                        'Contacts',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _excludePayer,
+                      onChanged: (v) {
+                        setState(() => _excludePayer = v);
+                        _scheduleDraftSave(immediate: true);
+                      },
+                      secondary: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: _excludePayer
+                              ? colors.warningSoftBg
+                              : colors.surfaceVariant,
+                          borderRadius: AppRadius.roundedSm,
+                          border: Border.all(
+                            color: _excludePayer
+                                ? colors.warningBorder
+                                : colors.border,
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.person_off_rounded,
+                          size: 18,
+                          color: _excludePayer
+                              ? colors.warningFg
+                              : colors.textSecondary,
+                        ),
+                      ),
+                      title: Text(
+                        'Exclude me from split',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Great when buying a gift or ordering purely for friends.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _splitPaymentAtCheckout,
+                      onChanged: (v) {
+                        setState(() {
+                          _splitPaymentAtCheckout = v;
+                          if (v && _totalPaise > 0 && _paidTotalPaise == 0) {
+                            final host = _members.firstWhere((m) => m.isHost);
+                            _paidControllers[host.key]?.text = _paiseToPlain(
+                              _totalPaise,
+                            );
+                          }
+                        });
+                        _scheduleDraftSave(immediate: true);
+                      },
+                      secondary: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: _splitPaymentAtCheckout
+                              ? colors.infoSoftBg
+                              : colors.surfaceVariant,
+                          borderRadius: AppRadius.roundedSm,
+                          border: Border.all(
+                            color: _splitPaymentAtCheckout
+                                ? colors.infoBorder
+                                : colors.border,
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.call_split_rounded,
+                          size: 18,
+                          color: _splitPaymentAtCheckout
+                              ? colors.infoFg
+                              : colors.textSecondary,
+                        ),
+                      ),
+                      title: Text(
+                        'Split payment at checkout',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Track when 2+ people paid the merchant together.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                    ),
+                    if (_splitPaymentAtCheckout) ...[
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm + 4,
+                          vertical: AppSpacing.xs + 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color:
+                              _paidTotalPaise == _totalPaise && _totalPaise > 0
+                              ? colors.successSoftBg
+                              : colors.warningSoftBg,
+                          borderRadius: AppRadius.roundedMd,
+                        ),
+                        child: Text(
+                          'Paid ${CurrencyFormatter.formatPaise(_paidTotalPaise)} of ${CurrencyFormatter.formatPaise(_totalPaise)}',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color:
+                                _paidTotalPaise == _totalPaise &&
+                                    _totalPaise > 0
+                                ? colors.successFg
+                                : colors.warningFg,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const Divider(height: AppSpacing.md),
+                    for (final m in _members) ...[
+                      _buildMemberRow(m, colors, theme, preview),
+                      if (m != _members.last)
+                        const SizedBox(height: AppSpacing.sm),
+                    ],
+                  ],
+                ),
+              ),
+
+              if (_needsPayoutMethod) ...[
+                const SizedBox(height: AppSpacing.md),
+                SubscriptionSectionCard(
+                  icon: Icons.account_balance_wallet_rounded,
+                  iconColor: _payoutError ? colors.errorFg : colors.tealFg,
+                  title: 'Payout UPI',
+                  trailing: SubscriptionStatusPill(
+                    label: _hasPayoutMethod ? 'Selected' : 'Required',
+                    bg: _hasPayoutMethod
+                        ? colors.successBadgeBg
+                        : (_payoutError
+                              ? colors.errorSoftBg
+                              : colors.warningBadgeBg),
+                    fg: _hasPayoutMethod
+                        ? colors.successFg
+                        : (_payoutError ? colors.errorFg : colors.warningFg),
+                    icon: _hasPayoutMethod
+                        ? Icons.check_circle_rounded
+                        : Icons.priority_high_rounded,
+                  ),
+                  child: Material(
+                    color: !_hasPayoutMethod
+                        ? (_payoutError
+                              ? colors.errorSoftBg
+                              : colors.surfaceVariant)
+                        : colors.tealSoftBg,
+                    borderRadius: AppRadius.roundedMd,
+                    child: InkWell(
+                      onTap: () => unawaited(_pickPayoutMethod()),
+                      borderRadius: AppRadius.roundedMd,
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 56),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm + 4,
+                          vertical: AppSpacing.sm,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: AppRadius.roundedMd,
+                          border: Border.all(
+                            color: _payoutError
+                                ? colors.errorBorder
+                                : (!_hasPayoutMethod
+                                      ? colors.border
+                                      : colors.tealBorder),
+                            width: _payoutError ? 1.5 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: _payoutError
+                                    ? colors.errorSoftBg
+                                    : colors.tealSoftBg,
+                                borderRadius: AppRadius.roundedSm,
+                              ),
+                              child: Icon(
+                                Icons.currency_rupee_rounded,
+                                color: _payoutError
+                                    ? colors.errorFg
+                                    : colors.tealFg,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm + 2),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _hasPayoutMethod
+                                        ? _selectedPayoutValue!
+                                        : 'Tap to select payout UPI',
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: colors.textPrimary,
+                                    ),
+                                  ),
+                                  Text(
+                                    _hasPayoutMethod
+                                        ? 'Tap to change payout UPI'
+                                        : 'Required for members to pay their share',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: _payoutError
+                                          ? colors.errorFg
+                                          : colors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              color: _payoutError
+                                  ? colors.errorFg
+                                  : colors.tealFg,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

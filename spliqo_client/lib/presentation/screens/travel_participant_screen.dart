@@ -485,296 +485,307 @@ class _TravelParticipantScreenState
             color: colors.infoFg,
             backgroundColor: colors.surface,
             onRefresh: notifier.refresh,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.md,
-                AppSpacing.md,
-                148,
-              ),
-              children: [
-                _buildHeroBanner(
-                  theme: theme,
-                  colors: colors,
-                  hostName: state.hostDisplayName,
-                  isReviewing: isReviewing,
-                  hasMyTickets: myTickets.isNotEmpty,
-                  hasAvailableTickets: availableTickets.isNotEmpty,
-                  isCompleted: isCompleted,
-                  animate: !disableAnimations,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppLayout.maxContentWidth,
                 ),
-                const SizedBox(height: AppSpacing.md + 2),
-
-                // 1. Your Assigned Ticket(s)
-                if (myTickets.isNotEmpty) ...[
-                  _sectionHeader(
-                    theme,
-                    colors,
-                    'Your Tickets (${myTickets.length})',
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppLayout.pageHorizontalPadding,
+                    AppSpacing.md,
+                    AppLayout.pageHorizontalPadding,
+                    148,
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  for (final item in myTickets) ...[
-                    _MyTicketCard(
-                      item: item,
-                      isHostAssigned: (claimsByItem[item.id] ?? const []).any(
-                        (c) =>
-                            c.participantId == myId &&
-                            c.source == ClaimSource.hostAssigned,
-                      ),
-                      canUnclaim: isActive && !isCompleted,
-                      isPending: state.pendingItemIds.contains(item.id),
-                      onUnclaim: () {
-                        unawaited(HapticFeedbackService.selection());
-                        unawaited(notifier.toggleClaim(item.id));
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                  ],
-                  const SizedBox(height: AppSpacing.sm),
-                ],
-
-                // 2. Available Tickets to Select
-                if (isActive &&
-                    !isCompleted &&
-                    availableTickets.isNotEmpty) ...[
-                  _sectionHeader(
-                    theme,
-                    colors,
-                    'Available Tickets (${availableTickets.length})',
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  for (final item in availableTickets) ...[
-                    _AvailableTicketCard(
-                      item: item,
-                      isPending: state.pendingItemIds.contains(item.id),
-                      onSelect: () {
-                        unawaited(HapticFeedbackService.selection());
-                        unawaited(notifier.toggleClaim(item.id));
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                  ],
-                  const SizedBox(height: AppSpacing.sm),
-                ],
-
-                // 3. Other Tickets (already claimed by someone else)
-                if (otherTickets.isNotEmpty) ...[
-                  _sectionHeader(
-                    theme,
-                    colors,
-                    'Other Tickets (${otherTickets.length})',
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.surface,
-                      borderRadius: AppRadius.roundedLg,
-                      border: Border.all(color: colors.border),
-                    ),
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < otherTickets.length; i++) ...[
-                          if (i > 0) Divider(height: 1, color: colors.border),
-                          _OtherTicketRow(
-                            item: otherTickets[i],
-                            claimants: state.getClaimantsForItem(
-                              otherTickets[i].id,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-
-                // 4. Shared Fees & Charges (read-only with participant's estimated share)
-                if (hasSharedFees) ...[
-                  _sectionHeader(theme, colors, 'Shared Fees & Charges'),
-                  const SizedBox(height: AppSpacing.sm),
-                  Container(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: colors.surface,
-                      borderRadius: AppRadius.roundedLg,
-                      border: Border.all(color: colors.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < sharedFeeItems.length; i++) ...[
-                          if (i > 0) const SizedBox(height: AppSpacing.sm),
-                          Builder(
-                            builder: (_) {
-                              final fee = sharedFeeItems[i];
-                              final claimantCount = state
-                                  .getClaimantsForItem(fee.id)
-                                  .length;
-                              final subtitle = claimantCount > 0
-                                  ? 'Trip total (split equally by $claimantCount)'
-                                  : 'Trip total (split equally across holders)';
-                              return _ChargeBreakdownRow(
-                                label: fee.name,
-                                subtitle: subtitle,
-                                valueText: CurrencyFormatter.formatPaise(
-                                  fee.pricePaise,
-                                ),
-                                valueColor: colors.textSecondary,
-                              );
-                            },
-                          ),
-                        ],
-                        if (session.serviceChargePaise > 0) ...[
-                          if (sharedFeeItems.isNotEmpty)
-                            const SizedBox(height: AppSpacing.sm),
-                          _ChargeBreakdownRow(
-                            label: 'PG / Convenience Fee',
-                            subtitle: 'Trip total (split proportionally)',
-                            valueText: CurrencyFormatter.formatPaise(
-                              session.serviceChargePaise,
-                            ),
-                            valueColor: colors.textSecondary,
-                          ),
-                        ],
-                        if (session.taxPaise > 0) ...[
-                          if (sharedFeeItems.isNotEmpty ||
-                              session.serviceChargePaise > 0)
-                            const SizedBox(height: AppSpacing.sm),
-                          _ChargeBreakdownRow(
-                            label: 'GST / Tax',
-                            subtitle: 'Trip total (split proportionally)',
-                            valueText: CurrencyFormatter.formatPaise(
-                              session.taxPaise,
-                            ),
-                            valueColor: colors.textSecondary,
-                          ),
-                        ],
-                        if (session.discountPaise > 0) ...[
-                          if (sharedFeeItems.isNotEmpty ||
-                              session.serviceChargePaise > 0 ||
-                              session.taxPaise > 0)
-                            const SizedBox(height: AppSpacing.sm),
-                          _ChargeBreakdownRow(
-                            label: 'Discount',
-                            subtitle: 'Trip total (applied proportionally)',
-                            valueText:
-                                '-${CurrencyFormatter.formatPaise(session.discountPaise)}',
-                            valueColor: colors.successFg,
-                          ),
-                        ],
-                        if (session.roundOffPaise != 0) ...[
-                          if (sharedFeeItems.isNotEmpty ||
-                              session.serviceChargePaise > 0 ||
-                              session.taxPaise > 0 ||
-                              session.discountPaise > 0)
-                            const SizedBox(height: AppSpacing.sm),
-                          _ChargeBreakdownRow(
-                            label: 'Round off',
-                            subtitle: 'Trip total',
-                            valueText: _formatSignedPaise(
-                              session.roundOffPaise,
-                            ),
-                            valueColor: colors.textSecondary,
-                          ),
-                        ],
-                        if (myTickets.isNotEmpty ||
-                            mySharedFeeSumPaise > 0) ...[
-                          const SizedBox(height: AppSpacing.sm + 2),
-                          Divider(height: 1, color: colors.border),
-                          const SizedBox(height: AppSpacing.sm + 2),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'Your other charges (${AppStrings.estimatedTag})',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.textPrimary,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                _formatSignedPaise(myOtherChargesPaise),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: myOtherChargesPaise < 0
-                                      ? colors.successFg
-                                      : colors.infoFg,
-                                  fontWeight: FontWeight.w900,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-
-                // 5. Travellers strip
-                _sectionHeader(
-                  theme,
-                  colors,
-                  'Travellers (${state.participants.length})',
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.xs + 2,
-                  runSpacing: AppSpacing.xs + 2,
                   children: [
-                    for (final p in state.participants)
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
-                        decoration: BoxDecoration(
-                          color: p.id == myId
-                              ? colors.infoSoftBg
-                              : colors.surface,
-                          borderRadius: AppRadius.roundedFull,
-                          border: Border.all(
-                            color: p.id == myId
-                                ? colors.infoBorder
-                                : colors.border,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ParticipantAvatar(
-                              seed: p.avatarSeed,
-                              displayName: p.displayName,
-                              isHost: p.role == ParticipantRole.host,
-                              radius: 12,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              p.id == myId
-                                  ? '${p.displayName} (You)'
-                                  : p.displayName,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: colors.textPrimary,
+                    _buildHeroBanner(
+                      theme: theme,
+                      colors: colors,
+                      hostName: state.hostDisplayName,
+                      isReviewing: isReviewing,
+                      hasMyTickets: myTickets.isNotEmpty,
+                      hasAvailableTickets: availableTickets.isNotEmpty,
+                      isCompleted: isCompleted,
+                      animate: !disableAnimations,
+                    ),
+                    const SizedBox(height: AppSpacing.md + 2),
+
+                    // 1. Your Assigned Ticket(s)
+                    if (myTickets.isNotEmpty) ...[
+                      _sectionHeader(
+                        theme,
+                        colors,
+                        'Your Tickets (${myTickets.length})',
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      for (final item in myTickets) ...[
+                        _MyTicketCard(
+                          item: item,
+                          isHostAssigned: (claimsByItem[item.id] ?? const [])
+                              .any(
+                                (c) =>
+                                    c.participantId == myId &&
+                                    c.source == ClaimSource.hostAssigned,
                               ),
-                            ),
-                            if (p.role == ParticipantRole.host) ...[
-                              const SizedBox(width: 4),
-                              Text(
-                                '· Host',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.warningFg,
+                          canUnclaim: isActive && !isCompleted,
+                          isPending: state.pendingItemIds.contains(item.id),
+                          onUnclaim: () {
+                            unawaited(HapticFeedbackService.selection());
+                            unawaited(notifier.toggleClaim(item.id));
+                          },
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                      ],
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
+
+                    // 2. Available Tickets to Select
+                    if (isActive &&
+                        !isCompleted &&
+                        availableTickets.isNotEmpty) ...[
+                      _sectionHeader(
+                        theme,
+                        colors,
+                        'Available Tickets (${availableTickets.length})',
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      for (final item in availableTickets) ...[
+                        _AvailableTicketCard(
+                          item: item,
+                          isPending: state.pendingItemIds.contains(item.id),
+                          onSelect: () {
+                            unawaited(HapticFeedbackService.selection());
+                            unawaited(notifier.toggleClaim(item.id));
+                          },
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                      ],
+                      const SizedBox(height: AppSpacing.sm),
+                    ],
+
+                    // 3. Other Tickets (already claimed by someone else)
+                    if (otherTickets.isNotEmpty) ...[
+                      _sectionHeader(
+                        theme,
+                        colors,
+                        'Other Tickets (${otherTickets.length})',
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.surface,
+                          borderRadius: AppRadius.roundedLg,
+                          border: Border.all(color: colors.border),
+                        ),
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < otherTickets.length; i++) ...[
+                              if (i > 0)
+                                Divider(height: 1, color: colors.border),
+                              _OtherTicketRow(
+                                item: otherTickets[i],
+                                claimants: state.getClaimantsForItem(
+                                  otherTickets[i].id,
                                 ),
                               ),
                             ],
                           ],
                         ),
                       ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+
+                    // 4. Shared Fees & Charges (read-only with participant's estimated share)
+                    if (hasSharedFees) ...[
+                      _sectionHeader(theme, colors, 'Shared Fees & Charges'),
+                      const SizedBox(height: AppSpacing.sm),
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: colors.surface,
+                          borderRadius: AppRadius.roundedLg,
+                          border: Border.all(color: colors.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var i = 0; i < sharedFeeItems.length; i++) ...[
+                              if (i > 0) const SizedBox(height: AppSpacing.sm),
+                              Builder(
+                                builder: (_) {
+                                  final fee = sharedFeeItems[i];
+                                  final claimantCount = state
+                                      .getClaimantsForItem(fee.id)
+                                      .length;
+                                  final subtitle = claimantCount > 0
+                                      ? 'Trip total (split equally by $claimantCount)'
+                                      : 'Trip total (split equally across holders)';
+                                  return _ChargeBreakdownRow(
+                                    label: fee.name,
+                                    subtitle: subtitle,
+                                    valueText: CurrencyFormatter.formatPaise(
+                                      fee.pricePaise,
+                                    ),
+                                    valueColor: colors.textSecondary,
+                                  );
+                                },
+                              ),
+                            ],
+                            if (session.serviceChargePaise > 0) ...[
+                              if (sharedFeeItems.isNotEmpty)
+                                const SizedBox(height: AppSpacing.sm),
+                              _ChargeBreakdownRow(
+                                label: 'PG / Convenience Fee',
+                                subtitle: 'Trip total (split proportionally)',
+                                valueText: CurrencyFormatter.formatPaise(
+                                  session.serviceChargePaise,
+                                ),
+                                valueColor: colors.textSecondary,
+                              ),
+                            ],
+                            if (session.taxPaise > 0) ...[
+                              if (sharedFeeItems.isNotEmpty ||
+                                  session.serviceChargePaise > 0)
+                                const SizedBox(height: AppSpacing.sm),
+                              _ChargeBreakdownRow(
+                                label: 'GST / Tax',
+                                subtitle: 'Trip total (split proportionally)',
+                                valueText: CurrencyFormatter.formatPaise(
+                                  session.taxPaise,
+                                ),
+                                valueColor: colors.textSecondary,
+                              ),
+                            ],
+                            if (session.discountPaise > 0) ...[
+                              if (sharedFeeItems.isNotEmpty ||
+                                  session.serviceChargePaise > 0 ||
+                                  session.taxPaise > 0)
+                                const SizedBox(height: AppSpacing.sm),
+                              _ChargeBreakdownRow(
+                                label: 'Discount',
+                                subtitle: 'Trip total (applied proportionally)',
+                                valueText:
+                                    '-${CurrencyFormatter.formatPaise(session.discountPaise)}',
+                                valueColor: colors.successFg,
+                              ),
+                            ],
+                            if (session.roundOffPaise != 0) ...[
+                              if (sharedFeeItems.isNotEmpty ||
+                                  session.serviceChargePaise > 0 ||
+                                  session.taxPaise > 0 ||
+                                  session.discountPaise > 0)
+                                const SizedBox(height: AppSpacing.sm),
+                              _ChargeBreakdownRow(
+                                label: 'Round off',
+                                subtitle: 'Trip total',
+                                valueText: _formatSignedPaise(
+                                  session.roundOffPaise,
+                                ),
+                                valueColor: colors.textSecondary,
+                              ),
+                            ],
+                            if (myTickets.isNotEmpty ||
+                                mySharedFeeSumPaise > 0) ...[
+                              const SizedBox(height: AppSpacing.sm + 2),
+                              Divider(height: 1, color: colors.border),
+                              const SizedBox(height: AppSpacing.sm + 2),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'Your other charges (${AppStrings.estimatedTag})',
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: colors.textPrimary,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                    ),
+                                  ),
+                                  Text(
+                                    _formatSignedPaise(myOtherChargesPaise),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: myOtherChargesPaise < 0
+                                          ? colors.successFg
+                                          : colors.infoFg,
+                                      fontWeight: FontWeight.w900,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+
+                    // 5. Travellers strip
+                    _sectionHeader(
+                      theme,
+                      colors,
+                      'Travellers (${state.participants.length})',
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(
+                      spacing: AppSpacing.xs + 2,
+                      runSpacing: AppSpacing.xs + 2,
+                      children: [
+                        for (final p in state.participants)
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
+                            decoration: BoxDecoration(
+                              color: p.id == myId
+                                  ? colors.infoSoftBg
+                                  : colors.surface,
+                              borderRadius: AppRadius.roundedFull,
+                              border: Border.all(
+                                color: p.id == myId
+                                    ? colors.infoBorder
+                                    : colors.border,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                ParticipantAvatar(
+                                  seed: p.avatarSeed,
+                                  displayName: p.displayName,
+                                  isHost: p.role == ParticipantRole.host,
+                                  radius: 12,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  p.id == myId
+                                      ? '${p.displayName} (You)'
+                                      : p.displayName,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: colors.textPrimary,
+                                  ),
+                                ),
+                                if (p.role == ParticipantRole.host) ...[
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '· Host',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: colors.warningFg,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
                 ),
-              ],
+              ),
             ),
           ),
 

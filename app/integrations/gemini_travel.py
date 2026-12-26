@@ -13,7 +13,6 @@ import asyncio
 import base64
 import hashlib
 import json
-import logging
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -25,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 from app.core.config import settings
 from app.core.errors import SpliqoBaseError
+from app.core.infra.logging import get_logger
 from app.domain.allocation import MAX_RECEIPT_TOTAL_PAISE
 from app.integrations.gemini import (
     MAX_METADATA_ENTRIES,
@@ -38,7 +38,7 @@ from app.integrations.gemini import (
     gemini_circuit_breaker,
 )
 
-logger = logging.getLogger("spliqo.integrations.gemini_travel")
+logger = get_logger("spliqo.integrations.gemini_travel")
 
 TRAVEL_PROMPT_VERSION: Final[str] = "travel-v1.0"
 MAX_TRAVEL_PASSENGERS_PER_TICKET: Final[int] = 30

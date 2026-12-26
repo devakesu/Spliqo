@@ -11,7 +11,6 @@ SECURITY & MONEY INVARIANTS:
 import asyncio
 import base64
 import json
-import logging
 import random
 import re
 import time
@@ -26,15 +25,18 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 from app.core.config import settings
 from app.core.errors import SpliqoBaseError
+from app.core.infra.logging import get_logger
 from app.domain.allocation import MAX_RECEIPT_TOTAL_PAISE, split_exact
 
-logger = logging.getLogger("spliqo.integrations.gemini")
+logger = get_logger("spliqo.integrations.gemini")
 
 MAX_RECEIPT_BYTES: Final[int] = 8 * 1024 * 1024  # 8 MB per file
 MAX_TOTAL_UPLOAD_BYTES: Final[int] = 9_500_000  # Under 10 MB middleware cap
 MAX_RECEIPT_PAGES: Final[int] = 5
 MAX_EXPANDED_ITEMS: Final[int] = 200
 MAX_IMAGE_WIDTH: Final[int] = 1280
+# SECURITY: Guard against image decompression bombs before pixel decoding.
+Image.MAX_IMAGE_PIXELS = 25_000_000
 MAX_RETRIES: Final[int] = 1
 REQUEST_TIMEOUT_SECONDS: Final[float] = 55.0
 PROMPT_VERSION: Final[str] = "v2.1"
@@ -318,7 +320,7 @@ def _sanitize_image_sync(data: bytes) -> tuple[bytes, str]:
             output = BytesIO()
             rgb_img.save(output, format="JPEG", quality=88, optimize=True)
             return output.getvalue(), "image/jpeg"
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as exc:
         raise SpliqoBaseError(
             code="invalid_file_header",
             message="Image file is corrupted or unsupported.",

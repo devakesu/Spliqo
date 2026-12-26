@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:spliqo/core/logging/pii_scrubber.dart';
 import 'package:spliqo/core/storage/secure_storage_service.dart';
 import 'package:spliqo/data/repositories/session_repository.dart';
 import 'package:spliqo/domain/models/session.dart';
@@ -110,13 +111,17 @@ class PaymentAssistService {
     required String subtitle,
   }) async {
     try {
+      // SECURITY (STANDARDS.md §11.7): Defensively scrub display text so
+      // emails, phone numbers, or UPI IDs can never leak into OS notifications.
+      final safeHeader = PiiScrubber.scrubText(headerLabel);
+      final safeSubtitle = PiiScrubber.scrubText(subtitle);
       final posted = await _channel.invokeMethod<bool>(
         'showPaymentNotification',
         {
           'sessionId': sessionId,
-          'headerLabel': headerLabel,
+          'headerLabel': safeHeader,
           'formattedAmount': formattedAmount,
-          'subtitle': subtitle,
+          'subtitle': safeSubtitle,
         },
       );
       if (posted == true) {

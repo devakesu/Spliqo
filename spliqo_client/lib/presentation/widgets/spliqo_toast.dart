@@ -434,8 +434,8 @@ class _SpliqoToastCardState extends State<_SpliqoToastCard>
                         size: 18,
                       ),
                       constraints: const BoxConstraints(
-                        minWidth: 40,
-                        minHeight: 40,
+                        minWidth: 48,
+                        minHeight: 48,
                       ),
                       padding: EdgeInsets.zero,
                     ),

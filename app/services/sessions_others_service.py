@@ -14,6 +14,7 @@ from app.core.errors import (
     ReconciliationError,
     SpliqoBaseError,
 )
+from app.core.infra.logging import capture_invariant_violation
 from app.core.security.fle import compute_blind_index, get_envelope_encryptor
 from app.domain.debt_simplifier import compute_casual_shares, simplify_debts
 from app.integrations.gemini import ReceiptUploadPart
@@ -43,7 +44,7 @@ from app.schemas.sessions import (
     TravelDuplicateWarningResponse,
     UpdateSessionPayersRequest,
 )
-from app.services.payments_service import mask_upi_id
+from app.services.payments_service import _format_indian_upi_phone, mask_upi_id
 from app.services.sessions_service import _build_session_response
 from app.services.users_service import mask_phone_number
 
@@ -256,7 +257,22 @@ async def build_and_store_session_transfers(
         paid_map[pid] = paid_map.get(pid, 0) + int(pr["paid_paise"])
 
     net_map = {pid: paid_map[pid] - int(final_amounts.get(pid, 0)) for pid in by_pid}
-    transfers = simplify_debts(net_map)
+    try:
+        transfers = simplify_debts(net_map)
+    except RuntimeError as exc:
+        capture_invariant_violation(
+            "build_session_transfers",
+            session_id=session_id,
+            details={
+                "error": str(exc),
+                "participant_count": len(participants),
+            },
+        )
+        raise SpliqoBaseError(
+            message="Request could not be processed.",
+            code="internal_error",
+            status_code=500,
+        ) from exc
     rows = [
         {
             "from_participant_id": t.from_id,
@@ -304,6 +320,22 @@ def _validate_quick_split_inputs(
         shares = compute_casual_shares(data.total_paise, data.split_mode, share_inputs)
     except ValueError as exc:
         raise ReconciliationError(f"Could not compute shares: {exc}") from exc
+    except RuntimeError as exc:
+        capture_invariant_violation(
+            "quick_split",
+            session_id="draft",
+            details={
+                "error": str(exc),
+                "split_mode": data.split_mode,
+                "total_paise": data.total_paise,
+                "member_count": len(share_inputs),
+            },
+        )
+        raise SpliqoBaseError(
+            message="Request could not be processed.",
+            code="internal_error",
+            status_code=500,
+        ) from exc
 
     if data.split_payment_at_checkout:
         paid_sum = sum(m.paid_paise for m in data.members)
@@ -714,9 +746,11 @@ async def get_session_transfer_payment_intent(
                     "Payee has not configured a payout UPI method yet.",
                     code="payee_payout_not_configured",
                 )
-            value = await encryptor.decrypt(
-                payload=bytes(user_row["phone_number_encrypted"]),
-                associated_data=aad,
+            value = _format_indian_upi_phone(
+                await encryptor.decrypt(
+                    payload=bytes(user_row["phone_number_encrypted"]),
+                    associated_data=aad,
+                ),
             )
             method_type = "upi_phone"
 

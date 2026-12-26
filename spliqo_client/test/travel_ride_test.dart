@@ -623,6 +623,8 @@ void main() {
         // Remove middle stop (index 1).
         final removeButtons = find.byTooltip('Remove stop');
         expect(removeButtons, findsNWidgets(3));
+        await tester.ensureVisible(removeButtons.at(1));
+        await tester.pumpAndSettle();
         await tester.tap(removeButtons.at(1));
         await tester.pump(const Duration(milliseconds: 300));
 

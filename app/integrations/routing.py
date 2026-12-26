@@ -7,7 +7,6 @@ SECURITY & RELIABILITY (STANDARDS.md §13.6):
 - Never logs user search queries or raw coordinates.
 """
 
-import logging
 import math
 import time
 from dataclasses import dataclass, field
@@ -16,8 +15,9 @@ from typing import Any, Final, cast
 import httpx
 
 from app.core.config import settings
+from app.core.infra.logging import get_logger
 
-logger = logging.getLogger("spliqo.integrations.routing")
+logger = get_logger("spliqo.integrations.routing")
 
 _CONNECT_TIMEOUT_SECONDS: Final[float] = 3.0
 _READ_TIMEOUT_SECONDS: Final[float] = 5.0

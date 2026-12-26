@@ -533,74 +533,81 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md + 4,
+              AppLayout.tabHorizontalPadding,
               AppSpacing.lg,
-              AppSpacing.md + 4,
+              AppLayout.tabHorizontalPadding,
               108,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Brand Logo + Stylish Intro
-                _buildBrandIntro(theme, colors, isDark),
-                const SizedBox(height: AppSpacing.lg + 4),
-
-                // Section Title: Start a New Split
-                Row(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppLayout.maxContentWidth,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: const BoxDecoration(
-                        gradient: AppGradients.primaryAction,
-                        borderRadius: AppRadius.roundedSm,
-                      ),
-                      child: const Icon(
-                        Icons.add_rounded,
-                        color: AppColors.white,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm + 4),
-                    Expanded(
-                      child: Text(
-                        AppStrings.startNewSplitCTA,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.3,
-                          color: colors.textPrimary,
+                    // Brand Logo + Stylish Intro
+                    _buildBrandIntro(theme, colors, isDark),
+                    const SizedBox(height: AppSpacing.lg + 4),
+
+                    // Section Title: Start a New Split
+                    Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: const BoxDecoration(
+                            gradient: AppGradients.primaryAction,
+                            borderRadius: AppRadius.roundedSm,
+                          ),
+                          child: const Icon(
+                            Icons.add_rounded,
+                            color: AppColors.white,
+                            size: 20,
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: AppSpacing.sm + 4),
+                        Expanded(
+                          child: Text(
+                            AppStrings.startNewSplitCTA,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.3,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: AppSpacing.sm + 4),
+
+                    // 2x2 Split Category Grid
+                    SplitCategoryGrid(
+                      onFoodTap: () => unawaited(_handleFoodTap()),
+                      onTravelTap: () => unawaited(_handleTravelTap()),
+                      onSubscriptionsTap: () =>
+                          unawaited(_handleSubscriptionsTap()),
+                      onOthersTap: () => unawaited(_handleOthersTap()),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+
+                    // Secondary Action: Join an active Split Session (condensed 1-line)
+                    _buildJoinCodeCard(
+                      theme: theme,
+                      colors: colors,
+                      onTap: () => unawaited(_openJoinSheet()),
+                    ),
+
+                    if (showActiveFirst) ...[
+                      ...activeSection,
+                      ...draftSection,
+                    ] else ...[
+                      ...draftSection,
+                      ...activeSection,
+                    ],
                   ],
                 ),
-                const SizedBox(height: AppSpacing.sm + 4),
-
-                // 2x2 Split Category Grid
-                SplitCategoryGrid(
-                  onFoodTap: () => unawaited(_handleFoodTap()),
-                  onTravelTap: () => unawaited(_handleTravelTap()),
-                  onSubscriptionsTap: () =>
-                      unawaited(_handleSubscriptionsTap()),
-                  onOthersTap: () => unawaited(_handleOthersTap()),
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                // Secondary Action: Join an active Split Session (condensed 1-line)
-                _buildJoinCodeCard(
-                  theme: theme,
-                  colors: colors,
-                  onTap: () => unawaited(_openJoinSheet()),
-                ),
-
-                if (showActiveFirst) ...[
-                  ...activeSection,
-                  ...draftSection,
-                ] else ...[
-                  ...draftSection,
-                  ...activeSection,
-                ],
-              ],
+              ),
             ),
           ),
         ),

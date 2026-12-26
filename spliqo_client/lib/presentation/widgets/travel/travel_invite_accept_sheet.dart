@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
+import 'package:spliqo/core/errors/failures.dart';
+import 'package:spliqo/core/logging/app_logger.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
@@ -195,12 +197,22 @@ class _TravelInviteAcceptSheetState
       if (mounted) {
         Navigator.of(context).pop(true);
       }
-    } on Object catch (e) {
+    } on Failure catch (f) {
       if (!mounted) {
         return;
       }
       setState(() => _isAccepting = false);
-      SpliqoToast.error(context, 'Could not accept invitation: $e');
+      SpliqoToast.error(context, f.message);
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'travel_invite_accept');
+      if (!mounted) {
+        return;
+      }
+      setState(() => _isAccepting = false);
+      SpliqoToast.error(
+        context,
+        'Could not accept invitation. Please try again.',
+      );
     }
   }
 

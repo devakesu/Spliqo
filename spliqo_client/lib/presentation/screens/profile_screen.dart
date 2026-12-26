@@ -651,14 +651,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
+          AppLayout.tabHorizontalPadding,
           AppSpacing.sm,
-          AppSpacing.lg,
+          AppLayout.tabHorizontalPadding,
           AppSpacing.lg,
         ),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
+            constraints: const BoxConstraints(
+              maxWidth: AppLayout.maxContentWidth,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

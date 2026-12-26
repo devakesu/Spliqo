@@ -294,26 +294,32 @@ class _HomeSplitsListScreenState extends ConsumerState<HomeSplitsListScreen>
         subtitle: 'Saved drafts you start will appear here.',
       );
     }
-    return ListView.separated(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md + 4,
-        AppSpacing.md,
-        AppSpacing.md + 4,
-        bottomPadding,
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: AppLayout.maxContentWidth),
+        child: ListView.separated(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            AppLayout.tabHorizontalPadding,
+            AppSpacing.md,
+            AppLayout.tabHorizontalPadding,
+            bottomPadding,
+          ),
+          itemCount: drafts.length,
+          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+          itemBuilder: (_, index) {
+            final draft = drafts[index];
+            return HomeDraftSplitCard(
+              key: ValueKey('all_draft_split_card_${draft.id}'),
+              draft: draft,
+              isLoading: _resumingId == draft.id,
+              colors: colors,
+              onTap: () => unawaited(_handleResumeDraft(draft)),
+            );
+          },
+        ),
       ),
-      itemCount: drafts.length,
-      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-      itemBuilder: (_, index) {
-        final draft = drafts[index];
-        return HomeDraftSplitCard(
-          key: ValueKey('all_draft_split_card_${draft.id}'),
-          draft: draft,
-          isLoading: _resumingId == draft.id,
-          colors: colors,
-          onTap: () => unawaited(_handleResumeDraft(draft)),
-        );
-      },
     );
   }
 
@@ -343,25 +349,31 @@ class _HomeSplitsListScreenState extends ConsumerState<HomeSplitsListScreen>
         subtitle: AppStrings.noActiveSessionsSubtitle,
       );
     }
-    return ListView.separated(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md + 4,
-        AppSpacing.md,
-        AppSpacing.md + 4,
-        bottomPadding,
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: AppLayout.maxContentWidth),
+        child: ListView.separated(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            AppLayout.tabHorizontalPadding,
+            AppSpacing.md,
+            AppLayout.tabHorizontalPadding,
+            bottomPadding,
+          ),
+          itemCount: activeSplits.length,
+          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+          itemBuilder: (_, index) {
+            final item = activeSplits[index];
+            return HomeActiveSplitCard(
+              key: ValueKey('all_active_split_card_${item.session.id}'),
+              summary: item,
+              colors: colors,
+              onTap: () => unawaited(_handleActiveSplitTap(item)),
+            );
+          },
+        ),
       ),
-      itemCount: activeSplits.length,
-      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-      itemBuilder: (_, index) {
-        final item = activeSplits[index];
-        return HomeActiveSplitCard(
-          key: ValueKey('all_active_split_card_${item.session.id}'),
-          summary: item,
-          colors: colors,
-          onTap: () => unawaited(_handleActiveSplitTap(item)),
-        );
-      },
     );
   }
 

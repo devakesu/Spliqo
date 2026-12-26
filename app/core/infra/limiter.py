@@ -7,13 +7,14 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 
 from app.core.config import settings
+from app.core.infra.correlation import get_actor_id
 
 
 def get_user_or_ip(request: Request) -> str:
     """Derives the rate-limiting identifier key for an incoming HTTP request.
 
-    Checks request.state for cached user_id or decoded JWT payload from verified
-    authentication, falling back to client IP address for unauthenticated requests.
+    Checks the verified actor_id contextvar first, then request.state,
+    falling back to client IP address for unauthenticated requests.
 
     Args:
         request: FastAPI/Starlette request instance.
@@ -21,6 +22,10 @@ def get_user_or_ip(request: Request) -> str:
     Returns:
         str: Rate-limiting bucket identifier string.
     """
+    actor_id = get_actor_id()
+    if actor_id:
+        return f"user:{actor_id}"
+
     user_id = getattr(request.state, "user_id", None)
     if user_id:
         return f"user:{user_id}"

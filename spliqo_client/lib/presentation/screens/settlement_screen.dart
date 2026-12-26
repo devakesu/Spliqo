@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
+import 'package:spliqo/core/errors/failures.dart';
+import 'package:spliqo/core/logging/app_logger.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
@@ -159,11 +161,20 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
         intent: intent,
         onMarkPaid: _markPaid,
       );
-    } on Object catch (e) {
+    } on Failure catch (f) {
       if (mounted) {
         setState(() {
           _busyAction = null;
-          _errorMessage = 'Could not load host payment details: $e';
+          _errorMessage = f.message;
+        });
+      }
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'settlement_load_payment_details');
+      if (mounted) {
+        setState(() {
+          _busyAction = null;
+          _errorMessage =
+              'Could not load host payment details. Please try again.';
         });
       }
     }
@@ -234,12 +245,20 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
         isTravel: isTravel,
         isRide: isRide,
       );
-    } on Object catch (e) {
+    } on Failure catch (f) {
+      if (mounted) {
+        setState(() {
+          _busyAction = null;
+          _errorMessage = f.message;
+        });
+      }
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'settlement_select_direct_payee');
       if (mounted) {
         setState(() {
           _busyAction = null;
           _errorMessage =
-              'Could not select ${terms.directPayeeDetailedLower} payment: $e';
+              'Could not select ${terms.directPayeeDetailedLower} payment. Please try again.';
         });
       }
     }
@@ -339,11 +358,20 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
         setState(() => _busyAction = null);
         _redirectHome(message: 'Saved as Pay Later.');
       }
-    } on Object catch (e) {
+    } on Failure catch (f) {
       if (mounted) {
         setState(() {
           _busyAction = null;
-          _errorMessage = 'Could not save pay later preference: $e';
+          _errorMessage = f.message;
+        });
+      }
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'settlement_save_pay_later');
+      if (mounted) {
+        setState(() {
+          _busyAction = null;
+          _errorMessage =
+              'Could not save pay later preference. Please try again.';
         });
       }
     }
@@ -403,12 +431,21 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
           SpliqoToast.info(context, 'Marked back as unpaid.');
         }
       }
-    } on Object catch (e) {
+    } on Failure catch (f) {
       if (mounted) {
         setState(() {
           _busyAction = null;
           _busyParticipantId = null;
-          _errorMessage = 'Host action failed: $e';
+          _errorMessage = f.message;
+        });
+      }
+    } on Object catch (e, st) {
+      AppLogger.recordError(e, st, context: 'settlement_host_action');
+      if (mounted) {
+        setState(() {
+          _busyAction = null;
+          _busyParticipantId = null;
+          _errorMessage = 'Host action failed. Please try again.';
         });
       }
     }
@@ -774,102 +811,111 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     final currentUid = ref.read(authNotifierProvider).user?.id;
     final repo = ref.read(othersRepositoryProvider);
 
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      children: [
-        SubscriptionSectionCard(
-          icon: Icons.account_balance_rounded,
-          iconColor: colors.berryFg,
-          title: 'Split Checkout Summary',
-          trailing: SubscriptionStatusPill(
-            label: 'Final',
-            bg: colors.successSoftBg,
-            fg: colors.successFg,
-          ),
-          child: Text(
-            'Multiple people paid at checkout (${CurrencyFormatter.formatPaise(session.totalPaise)} total). Settle via these simplified transfers.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.textSecondary,
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        SubscriptionSectionCard(
-          icon: Icons.swap_horiz_rounded,
-          iconColor: colors.warningFg,
-          title: 'Simplified Transfers (${state.transfers.length})',
-          child: Column(
-            children: [
-              for (final tr in state.transfers) ...[
-                _buildSessionTransferCard(
-                  context: context,
-                  colors: colors,
-                  tr: tr,
-                  currentUid: currentUid,
-                  isHost: state.isHost,
-                  onPay: () async {
-                    try {
-                      final intent = await repo.getSessionTransferPaymentIntent(
-                        sessionId: session.id,
-                        transferId: tr.id,
-                      );
-                      if (!mounted) {
-                        return;
-                      }
-                      await UpiPaymentSheet.show(
-                        context,
-                        sessionId: tr.id,
-                        mode: UpiPaymentSheetMode.payToHost,
-                        amountPaise: tr.amountPaise,
-                        referenceCode: intent.referenceCode,
-                        payeeName: tr.toName,
-                        intent: PaymentIntentModel(
-                          payeeName: intent.payeeName,
-                          payoutMethodType: PayoutMethodType.fromString(
-                            intent.payoutMethodType,
-                          ),
-                          payoutMethodValue: intent.payoutMethodValue,
-                          amountPaise: intent.amountPaise,
-                          formattedAmount: intent.formattedAmount,
-                          referenceCode: intent.referenceCode,
-                        ),
-                        onMarkPaid: () async {
-                          await repo.markSessionTransferPaid(
-                            sessionId: session.id,
-                            transferId: tr.id,
-                          );
-                          await ref
-                              .read(sessionRoomProvider(session.id).notifier)
-                              .refresh();
-                        },
-                      );
-                    } on Object {
-                      if (mounted) {
-                        SpliqoToast.warning(
-                          context,
-                          'Could not load payee UPI details.',
-                        );
-                      }
-                    }
-                  },
-                  onConfirm: () async {
-                    await repo.confirmSessionTransfer(
-                      sessionId: session.id,
-                      transferId: tr.id,
-                      action: 'confirm_paid',
-                    );
-                    await ref
-                        .read(sessionRoomProvider(session.id).notifier)
-                        .refresh();
-                  },
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: AppLayout.maxContentWidth),
+        child: ListView(
+          padding: const EdgeInsets.all(AppLayout.pageHorizontalPadding),
+          children: [
+            SubscriptionSectionCard(
+              icon: Icons.account_balance_rounded,
+              iconColor: colors.berryFg,
+              title: 'Split Checkout Summary',
+              trailing: SubscriptionStatusPill(
+                label: 'Final',
+                bg: colors.successSoftBg,
+                fg: colors.successFg,
+              ),
+              child: Text(
+                'Multiple people paid at checkout (${CurrencyFormatter.formatPaise(session.totalPaise)} total). Settle via these simplified transfers.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.textSecondary,
                 ),
-                if (tr != state.transfers.last)
-                  const SizedBox(height: AppSpacing.sm),
-              ],
-            ],
-          ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            SubscriptionSectionCard(
+              icon: Icons.swap_horiz_rounded,
+              iconColor: colors.warningFg,
+              title: 'Simplified Transfers (${state.transfers.length})',
+              child: Column(
+                children: [
+                  for (final tr in state.transfers) ...[
+                    _buildSessionTransferCard(
+                      context: context,
+                      colors: colors,
+                      tr: tr,
+                      currentUid: currentUid,
+                      isHost: state.isHost,
+                      onPay: () async {
+                        try {
+                          final intent = await repo
+                              .getSessionTransferPaymentIntent(
+                                sessionId: session.id,
+                                transferId: tr.id,
+                              );
+                          if (!mounted) {
+                            return;
+                          }
+                          await UpiPaymentSheet.show(
+                            context,
+                            sessionId: tr.id,
+                            mode: UpiPaymentSheetMode.payToHost,
+                            amountPaise: tr.amountPaise,
+                            referenceCode: intent.referenceCode,
+                            payeeName: tr.toName,
+                            intent: PaymentIntentModel(
+                              payeeName: intent.payeeName,
+                              payoutMethodType: PayoutMethodType.fromString(
+                                intent.payoutMethodType,
+                              ),
+                              payoutMethodValue: intent.payoutMethodValue,
+                              amountPaise: intent.amountPaise,
+                              formattedAmount: intent.formattedAmount,
+                              referenceCode: intent.referenceCode,
+                            ),
+                            onMarkPaid: () async {
+                              await repo.markSessionTransferPaid(
+                                sessionId: session.id,
+                                transferId: tr.id,
+                              );
+                              await ref
+                                  .read(
+                                    sessionRoomProvider(session.id).notifier,
+                                  )
+                                  .refresh();
+                            },
+                          );
+                        } on Object {
+                          if (mounted) {
+                            SpliqoToast.warning(
+                              context,
+                              'Could not load payee UPI details.',
+                            );
+                          }
+                        }
+                      },
+                      onConfirm: () async {
+                        await repo.confirmSessionTransfer(
+                          sessionId: session.id,
+                          transferId: tr.id,
+                          action: 'confirm_paid',
+                        );
+                        await ref
+                            .read(sessionRoomProvider(session.id).notifier)
+                            .refresh();
+                      },
+                    ),
+                    if (tr != state.transfers.last)
+                      const SizedBox(height: AppSpacing.sm),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 
@@ -1066,259 +1112,273 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
         ? settledCount / totalParticipants
         : 0.0;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.xl,
-      ),
-      children: [
-        // Settlement Progress Hero Card
-        Container(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          decoration: BoxDecoration(
-            color: allSettled ? colors.successSoftBg : colors.surface,
-            borderRadius: AppRadius.roundedLg,
-            border: Border.all(
-              color: allSettled ? colors.successBorder : colors.primaryBorder,
-            ),
-            boxShadow: isDark ? null : AppShadows.softCard,
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: AppLayout.maxContentWidth),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            AppLayout.pageHorizontalPadding,
+            AppSpacing.md,
+            AppLayout.pageHorizontalPadding,
+            AppSpacing.xl,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: allSettled ? colors.surface : colors.successSoftBg,
-                      borderRadius: AppRadius.roundedMd,
-                      border: Border.all(color: colors.successBorder),
-                    ),
-                    child: Icon(
-                      allSettled
-                          ? Icons.celebration_rounded
-                          : Icons.verified_rounded,
-                      color: colors.successFg,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm + 4),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          allSettled
-                              ? 'All Shares Settled'
-                              : terms.finalizedBannerTitle,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: allSettled
-                                ? colors.successFg
-                                : colors.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          payLaterCount > 0
-                              ? '$settledCount of $totalParticipants settled · $payLaterCount pay later · Total ${CurrencyFormatter.formatPaise(session.totalPaise)}'
-                              : '$settledCount of $totalParticipants settled · Total ${CurrencyFormatter.formatPaise(session.totalPaise)}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.textSecondary,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              SpliqoLinearProgress(
-                value: progress,
-                height: 7,
-                color: colors.successFg,
-              ),
-              const SizedBox(height: AppSpacing.sm + 4),
-              Row(
-                children: [
-                  Expanded(
-                    child: _MetricTile(
-                      label: 'Collected',
-                      amountPaise: collectedPaise,
-                      bgColor: colors.successSoftBg,
-                      fgColor: colors.successFg,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.xs + 4),
-                  Expanded(
-                    child: _MetricTile(
-                      label: 'Remaining',
-                      amountPaise: remainingPaise < 0 ? 0 : remainingPaise,
-                      bgColor: remainingPaise > 0
-                          ? colors.warningSoftBg
-                          : colors.surfaceVariant,
-                      fgColor: remainingPaise > 0
-                          ? colors.warningFg
-                          : colors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-              if (allSettled) ...[
-                const SizedBox(height: AppSpacing.sm + 4),
-                OutlinedButton.icon(
-                  onPressed: () => _openShareSheet(
-                    session,
-                    state.participants,
-                    state.settlements,
-                    state.claims,
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(44),
-                    foregroundColor: colors.successFg,
-                    side: BorderSide(color: colors.successBorder),
-                  ),
-                  icon: const Icon(Icons.share_rounded, size: 17),
-                  label: const Text('Export & Share Breakdown'),
+          children: [
+            // Settlement Progress Hero Card
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: allSettled ? colors.successSoftBg : colors.surface,
+                borderRadius: AppRadius.roundedLg,
+                border: Border.all(
+                  color: allSettled
+                      ? colors.successBorder
+                      : colors.primaryBorder,
                 ),
-              ],
-            ],
-          ),
-        ),
-
-        if (missingPayout) ...[
-          const SizedBox(height: AppSpacing.md),
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            decoration: BoxDecoration(
-              color: colors.warningSoftBg,
-              borderRadius: AppRadius.roundedLg,
-              border: Border.all(color: colors.warningBorder),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.account_balance_wallet_outlined,
-                  color: colors.warningFg,
-                  size: 20,
-                ),
-                const SizedBox(width: AppSpacing.sm + 2),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                boxShadow: isDark ? null : AppShadows.softCard,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      Text(
-                        'Add your UPI ID in Profile',
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: colors.warningFg,
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: allSettled
+                              ? colors.surface
+                              : colors.successSoftBg,
+                          borderRadius: AppRadius.roundedMd,
+                          border: Border.all(color: colors.successBorder),
+                        ),
+                        child: Icon(
+                          allSettled
+                              ? Icons.celebration_rounded
+                              : Icons.verified_rounded,
+                          color: colors.successFg,
+                          size: 22,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Participants need your UPI ID or mobile number to pay you directly.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.textPrimary,
-                          height: 1.35,
+                      const SizedBox(width: AppSpacing.sm + 4),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              allSettled
+                                  ? 'All Shares Settled'
+                                  : terms.finalizedBannerTitle,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: allSettled
+                                    ? colors.successFg
+                                    : colors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              payLaterCount > 0
+                                  ? '$settledCount of $totalParticipants settled · $payLaterCount pay later · Total ${CurrencyFormatter.formatPaise(session.totalPaise)}'
+                                  : '$settledCount of $totalParticipants settled · Total ${CurrencyFormatter.formatPaise(session.totalPaise)}',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.textSecondary,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      FilledButton.tonalIcon(
-                        onPressed: () {
-                          final router = GoRouter.maybeOf(context);
-                          if (router != null) {
-                            unawaited(router.push(AppRoutes.profile));
-                          }
-                        },
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(48, 38),
-                          backgroundColor: colors.surface,
-                          foregroundColor: colors.warningFg,
-                        ),
-                        icon: const Icon(
-                          Icons.person_outline_rounded,
-                          size: 16,
-                        ),
-                        label: const Text('Open Profile'),
                       ),
                     ],
                   ),
-                ),
-              ],
-            ),
-          ),
-        ],
-
-        const SizedBox(height: AppSpacing.lg),
-        _SectionTitle(
-          icon: Icons.groups_rounded,
-          title: '${terms.personSingularTitle} Settlements & Actions',
-          trailing: '$totalParticipants ${terms.peoplePlural}',
-        ),
-        const SizedBox(height: AppSpacing.sm),
-
-        for (var i = 0; i < sortedParticipants.length; i++) ...[
-          if (i > 0) const SizedBox(height: AppSpacing.xs + 4),
-          Builder(
-            builder: (context) {
-              final participant = sortedParticipants[i];
-              final settlement = _settlementFor(
-                state.settlements,
-                participant.id,
-              );
-              final isSelf = participant.id == state.currentParticipantId;
-              return _HostParticipantCard(
-                participant: participant,
-                settlement: settlement,
-                isSelf: isSelf,
-                isAnyBusy: _isBusy,
-                rowBusyAction: _busyParticipantId == participant.id
-                    ? _busyAction
-                    : null,
-                category: session.category,
-                onTap: () => unawaited(
-                  ParticipantItemsSheet.show(
-                    context,
-                    participant: participant,
-                    isYou: isSelf,
-                    session: session,
-                    claims: state.claims,
-                    isFinalized: true,
-                    summaryTotalPaise: settlement?.finalAmountPaise,
+                  const SizedBox(height: AppSpacing.md),
+                  SpliqoLinearProgress(
+                    value: progress,
+                    height: 7,
+                    color: colors.successFg,
                   ),
-                ),
-                onConfirmPaid: () => _showManualMarkPaidDialog(
-                  participant.id,
-                  participant.displayName,
-                  settlement?.finalAmountPaise ?? 0,
-                  payPreference: settlement?.payPreference,
-                  isPendingConfirmation: true,
-                  category: session.category,
-                ),
-                onReject: () =>
-                    _showRejectDialog(participant.id, participant.displayName),
-                onMarkOfflinePaid: () => _showManualMarkPaidDialog(
-                  participant.id,
-                  participant.displayName,
-                  settlement?.finalAmountPaise ?? 0,
-                  category: session.category,
-                ),
-              );
-            },
-          ),
-        ],
+                  const SizedBox(height: AppSpacing.sm + 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _MetricTile(
+                          label: 'Collected',
+                          amountPaise: collectedPaise,
+                          bgColor: colors.successSoftBg,
+                          fgColor: colors.successFg,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.xs + 4),
+                      Expanded(
+                        child: _MetricTile(
+                          label: 'Remaining',
+                          amountPaise: remainingPaise < 0 ? 0 : remainingPaise,
+                          bgColor: remainingPaise > 0
+                              ? colors.warningSoftBg
+                              : colors.surfaceVariant,
+                          fgColor: remainingPaise > 0
+                              ? colors.warningFg
+                              : colors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (allSettled) ...[
+                    const SizedBox(height: AppSpacing.sm + 4),
+                    OutlinedButton.icon(
+                      onPressed: () => _openShareSheet(
+                        session,
+                        state.participants,
+                        state.settlements,
+                        state.claims,
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(44),
+                        foregroundColor: colors.successFg,
+                        side: BorderSide(color: colors.successBorder),
+                      ),
+                      icon: const Icon(Icons.share_rounded, size: 17),
+                      label: const Text('Export & Share Breakdown'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
 
-        if (_errorMessage != null) ...[
-          const SizedBox(height: AppSpacing.md),
-          _ErrorBanner(message: _errorMessage!),
-        ],
-      ],
+            if (missingPayout) ...[
+              const SizedBox(height: AppSpacing.md),
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: colors.warningSoftBg,
+                  borderRadius: AppRadius.roundedLg,
+                  border: Border.all(color: colors.warningBorder),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.account_balance_wallet_outlined,
+                      color: colors.warningFg,
+                      size: 20,
+                    ),
+                    const SizedBox(width: AppSpacing.sm + 2),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Add your UPI ID in Profile',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: colors.warningFg,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Participants need your UPI ID or mobile number to pay you directly.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.textPrimary,
+                              height: 1.35,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          FilledButton.tonalIcon(
+                            onPressed: () {
+                              final router = GoRouter.maybeOf(context);
+                              if (router != null) {
+                                unawaited(router.push(AppRoutes.profile));
+                              }
+                            },
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(48, 38),
+                              backgroundColor: colors.surface,
+                              foregroundColor: colors.warningFg,
+                            ),
+                            icon: const Icon(
+                              Icons.person_outline_rounded,
+                              size: 16,
+                            ),
+                            label: const Text('Open Profile'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            const SizedBox(height: AppSpacing.lg),
+            _SectionTitle(
+              icon: Icons.groups_rounded,
+              title: '${terms.personSingularTitle} Settlements & Actions',
+              trailing: '$totalParticipants ${terms.peoplePlural}',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+
+            for (var i = 0; i < sortedParticipants.length; i++) ...[
+              if (i > 0) const SizedBox(height: AppSpacing.xs + 4),
+              Builder(
+                builder: (context) {
+                  final participant = sortedParticipants[i];
+                  final settlement = _settlementFor(
+                    state.settlements,
+                    participant.id,
+                  );
+                  final isSelf = participant.id == state.currentParticipantId;
+                  return _HostParticipantCard(
+                    participant: participant,
+                    settlement: settlement,
+                    isSelf: isSelf,
+                    isAnyBusy: _isBusy,
+                    rowBusyAction: _busyParticipantId == participant.id
+                        ? _busyAction
+                        : null,
+                    category: session.category,
+                    onTap: () => unawaited(
+                      ParticipantItemsSheet.show(
+                        context,
+                        participant: participant,
+                        isYou: isSelf,
+                        session: session,
+                        claims: state.claims,
+                        isFinalized: true,
+                        summaryTotalPaise: settlement?.finalAmountPaise,
+                      ),
+                    ),
+                    onConfirmPaid: () => _showManualMarkPaidDialog(
+                      participant.id,
+                      participant.displayName,
+                      settlement?.finalAmountPaise ?? 0,
+                      payPreference: settlement?.payPreference,
+                      isPendingConfirmation: true,
+                      category: session.category,
+                    ),
+                    onReject: () => _showRejectDialog(
+                      participant.id,
+                      participant.displayName,
+                    ),
+                    onMarkOfflinePaid: () => _showManualMarkPaidDialog(
+                      participant.id,
+                      participant.displayName,
+                      settlement?.finalAmountPaise ?? 0,
+                      category: session.category,
+                    ),
+                  );
+                },
+              ),
+            ],
+
+            if (_errorMessage != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              _ErrorBanner(message: _errorMessage!),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -1340,400 +1400,408 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen>
     final payStatus = currentSettlement?.payStatus ?? PayStatus.unpaid;
     final payPref = currentSettlement?.payPreference ?? PayPreference.undecided;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.xl,
-      ),
-      children: [
-        // Bill Finalised Banner
-        Container(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          decoration: BoxDecoration(
-            color: colors.successSoftBg,
-            borderRadius: AppRadius.roundedLg,
-            border: Border.all(color: colors.successBorder),
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: AppLayout.maxContentWidth),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            AppLayout.pageHorizontalPadding,
+            AppSpacing.md,
+            AppLayout.pageHorizontalPadding,
+            AppSpacing.xl,
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: AppRadius.roundedMd,
-                  border: Border.all(color: colors.successBorder),
-                ),
-                child: Icon(
-                  Icons.verified_rounded,
-                  color: colors.successFg,
-                  size: 22,
-                ),
+          children: [
+            // Bill Finalised Banner
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: colors.successSoftBg,
+                borderRadius: AppRadius.roundedLg,
+                border: Border.all(color: colors.successBorder),
               ),
-              const SizedBox(width: AppSpacing.sm + 4),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      terms.finalizedBannerTitle,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: colors.successFg,
-                      ),
-                    ),
-                    Text(
-                      'Total ${CurrencyFormatter.formatPaise(session.totalPaise)} · Paid by ${state.hostDisplayName}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.textPrimary,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-
-        // Your Final Share Card
-        if (currentParticipant != null) ...[
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.md + 4),
-            decoration: BoxDecoration(
-              color: colors.surface,
-              borderRadius: AppRadius.roundedXl,
-              border: Border.all(
-                color: payStatus == PayStatus.paid
-                    ? colors.successBorder
-                    : payStatus == PayStatus.pending
-                    ? colors.warningBorder
-                    : colors.primaryBorder,
-                width: 1.3,
-              ),
-              boxShadow: isDark ? null : AppShadows.softCard,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'YOUR FINAL SHARE',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        letterSpacing: 0.7,
-                        fontWeight: FontWeight.w800,
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.successBadgeBg,
-                        borderRadius: AppRadius.roundedFull,
-                        border: Border.all(color: colors.successBorder),
-                      ),
-                      child: Text(
-                        'Final',
-                        style: TextStyle(
-                          color: colors.successFg,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  CurrencyFormatter.formatPaise(myFinalAmountPaise),
-                  style: theme.textTheme.headlineLarge?.copyWith(
-                    fontWeight: FontWeight.w900,
-                    color: colors.textPrimary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                if (payStatus == PayStatus.paid) ...[
+              child: Row(
+                children: [
                   Container(
-                    padding: const EdgeInsets.all(AppSpacing.md),
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
-                      color: colors.successSoftBg,
-                      borderRadius: AppRadius.roundedLg,
+                      color: colors.surface,
+                      borderRadius: AppRadius.roundedMd,
                       border: Border.all(color: colors.successBorder),
                     ),
-                    child: Row(
+                    child: Icon(
+                      Icons.verified_rounded,
+                      color: colors.successFg,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm + 4),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          Icons.check_circle_rounded,
-                          color: colors.successFg,
-                          size: 22,
+                        Text(
+                          terms.finalizedBannerTitle,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: colors.successFg,
+                          ),
                         ),
-                        const SizedBox(width: AppSpacing.sm + 2),
-                        Expanded(
-                          child: Text(
-                            'Payment confirmed by host!',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: colors.successFg,
-                              fontWeight: FontWeight.w800,
-                            ),
+                        Text(
+                          'Total ${CurrencyFormatter.formatPaise(session.totalPaise)} · Paid by ${state.hostDisplayName}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.textPrimary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
                     ),
                   ),
-                ] else if (payStatus == PayStatus.pending) ...[
-                  Container(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: colors.warningSoftBg,
-                      borderRadius: AppRadius.roundedLg,
-                      border: Border.all(color: colors.warningBorder),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+
+            // Your Final Share Card
+            if (currentParticipant != null) ...[
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.md + 4),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: AppRadius.roundedXl,
+                  border: Border.all(
+                    color: payStatus == PayStatus.paid
+                        ? colors.successBorder
+                        : payStatus == PayStatus.pending
+                        ? colors.warningBorder
+                        : colors.primaryBorder,
+                    width: 1.3,
+                  ),
+                  boxShadow: isDark ? null : AppShadows.softCard,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Icon(
-                          Icons.hourglass_top_rounded,
-                          color: colors.warningFg,
-                          size: 22,
+                        Text(
+                          'YOUR FINAL SHARE',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            letterSpacing: 0.7,
+                            fontWeight: FontWeight.w800,
+                            color: colors.textSecondary,
+                          ),
                         ),
-                        const SizedBox(width: AppSpacing.sm + 2),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Waiting for host to confirm',
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.successBadgeBg,
+                            borderRadius: AppRadius.roundedFull,
+                            border: Border.all(color: colors.successBorder),
+                          ),
+                          child: Text(
+                            'Final',
+                            style: TextStyle(
+                              color: colors.successFg,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      CurrencyFormatter.formatPaise(myFinalAmountPaise),
+                      style: theme.textTheme.headlineLarge?.copyWith(
+                        fontWeight: FontWeight.w900,
+                        color: colors.textPrimary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+
+                    if (payStatus == PayStatus.paid) ...[
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: colors.successSoftBg,
+                          borderRadius: AppRadius.roundedLg,
+                          border: Border.all(color: colors.successBorder),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.check_circle_rounded,
+                              color: colors.successFg,
+                              size: 22,
+                            ),
+                            const SizedBox(width: AppSpacing.sm + 2),
+                            Expanded(
+                              child: Text(
+                                'Payment confirmed by host!',
                                 style: theme.textTheme.titleSmall?.copyWith(
+                                  color: colors.successFg,
                                   fontWeight: FontWeight.w800,
-                                  color: colors.warningFg,
                                 ),
                               ),
-                              const SizedBox(height: 3),
-                              Text(
-                                payPref == PayPreference.payRestaurant
-                                    ? 'You marked that you paid the ${terms.directPayeeDetailedLower} directly. Any pinned reminder clears automatically once ${state.hostDisplayName} confirms.'
-                                    : 'You marked that you paid ${state.hostDisplayName}. Any pinned reminder clears automatically once confirmed.',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.textPrimary,
-                                  height: 1.35,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else if (payStatus == PayStatus.pending) ...[
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: colors.warningSoftBg,
+                          borderRadius: AppRadius.roundedLg,
+                          border: Border.all(color: colors.warningBorder),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.hourglass_top_rounded,
+                              color: colors.warningFg,
+                              size: 22,
+                            ),
+                            const SizedBox(width: AppSpacing.sm + 2),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Waiting for host to confirm',
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: colors.warningFg,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    payPref == PayPreference.payRestaurant
+                                        ? 'You marked that you paid the ${terms.directPayeeDetailedLower} directly. Any pinned reminder clears automatically once ${state.hostDisplayName} confirms.'
+                                        : 'You marked that you paid ${state.hostDisplayName}. Any pinned reminder clears automatically once confirmed.',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.textPrimary,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else ...[
+                      if (payPref == PayPreference.payLater) ...[
+                        Container(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          decoration: BoxDecoration(
+                            color: colors.tealSoftBg,
+                            borderRadius: AppRadius.roundedLg,
+                            border: Border.all(color: colors.tealBorder),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.schedule_rounded,
+                                color: colors.tealFg,
+                                size: 20,
+                              ),
+                              const SizedBox(width: AppSpacing.sm + 2),
+                              Expanded(
+                                child: Text(
+                                  'Saved to pay ${state.hostDisplayName} later. You can settle anytime below.',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.tealFg,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.35,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
+                        const SizedBox(height: AppSpacing.md),
                       ],
-                    ),
-                  ),
-                ] else ...[
-                  if (payPref == PayPreference.payLater) ...[
-                    Container(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      decoration: BoxDecoration(
-                        color: colors.tealSoftBg,
-                        borderRadius: AppRadius.roundedLg,
-                        border: Border.all(color: colors.tealBorder),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.schedule_rounded,
-                            color: colors.tealFg,
-                            size: 20,
+
+                      // Primary Option 1: Pay to Host
+                      ElevatedButton.icon(
+                        onPressed: _isBusy
+                            ? null
+                            : () => _startPayToHost(state),
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                          backgroundColor: colors.actionPrimaryBg,
+                          foregroundColor: AppColors.white,
+                          disabledBackgroundColor: colors.actionDisabledBg,
+                          disabledForegroundColor: colors.actionDisabledFg,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: AppRadius.roundedLg,
                           ),
-                          const SizedBox(width: AppSpacing.sm + 2),
-                          Expanded(
-                            child: Text(
-                              'Saved to pay ${state.hostDisplayName} later. You can settle anytime below.',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.tealFg,
-                                fontWeight: FontWeight.w700,
-                                height: 1.35,
+                        ),
+                        icon: _busyAction == _SettlementBusyAction.payToHost
+                            ? SpliqoProgressIndicator.compact(
+                                size: 18,
+                                color: colors.actionDisabledFg,
+                              )
+                            : const Icon(
+                                Icons.account_balance_wallet_rounded,
+                                size: 20,
+                              ),
+                        label: Text(
+                          _busyAction == _SettlementBusyAction.payToHost
+                              ? 'Opening payment…'
+                              : (payPref == PayPreference.payLater
+                                    ? 'Pay Host Now'
+                                    : 'Pay to Host'),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                      // Primary Option 2: Pay Directly to Provider (Travel/Subscriptions) / Restaurant (Food)
+                      const SizedBox(height: AppSpacing.sm + 2),
+                      ElevatedButton.icon(
+                        onPressed: _isBusy
+                            ? null
+                            : () => _startPayRestaurant(state),
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                          backgroundColor: colors.actionInfoBg,
+                          foregroundColor: AppColors.white,
+                          disabledBackgroundColor: colors.actionDisabledBg,
+                          disabledForegroundColor: colors.actionDisabledFg,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: AppRadius.roundedLg,
+                          ),
+                        ),
+                        icon: _busyAction == _SettlementBusyAction.payDirect
+                            ? SpliqoProgressIndicator.compact(
+                                size: 18,
+                                color: colors.actionDisabledFg,
+                              )
+                            : Icon(terms.directPayeeIcon, size: 20),
+                        label: Text(
+                          _busyAction == _SettlementBusyAction.payDirect
+                              ? 'Preparing…'
+                              : terms.payDirectButtonLabel,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+
+                      if (payPref != PayPreference.payLater) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Divider(height: 1, color: colors.border),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.sm,
+                              ),
+                              child: Text(
+                                'OR',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: colors.textMuted,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
-
-                  // Primary Option 1: Pay to Host
-                  ElevatedButton.icon(
-                    onPressed: _isBusy ? null : () => _startPayToHost(state),
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
-                      backgroundColor: colors.actionPrimaryBg,
-                      foregroundColor: AppColors.white,
-                      disabledBackgroundColor: colors.actionDisabledBg,
-                      disabledForegroundColor: colors.actionDisabledFg,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: AppRadius.roundedLg,
-                      ),
-                    ),
-                    icon: _busyAction == _SettlementBusyAction.payToHost
-                        ? SpliqoProgressIndicator.compact(
-                            size: 18,
-                            color: colors.actionDisabledFg,
-                          )
-                        : const Icon(
-                            Icons.account_balance_wallet_rounded,
-                            size: 20,
-                          ),
-                    label: Text(
-                      _busyAction == _SettlementBusyAction.payToHost
-                          ? 'Opening payment…'
-                          : (payPref == PayPreference.payLater
-                                ? 'Pay Host Now'
-                                : 'Pay to Host'),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                      ),
-                    ),
-                  ),
-                  // Primary Option 2: Pay Directly to Provider (Travel/Subscriptions) / Restaurant (Food)
-                  const SizedBox(height: AppSpacing.sm + 2),
-                  ElevatedButton.icon(
-                    onPressed: _isBusy
-                        ? null
-                        : () => _startPayRestaurant(state),
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
-                      backgroundColor: colors.actionInfoBg,
-                      foregroundColor: AppColors.white,
-                      disabledBackgroundColor: colors.actionDisabledBg,
-                      disabledForegroundColor: colors.actionDisabledFg,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: AppRadius.roundedLg,
-                      ),
-                    ),
-                    icon: _busyAction == _SettlementBusyAction.payDirect
-                        ? SpliqoProgressIndicator.compact(
-                            size: 18,
-                            color: colors.actionDisabledFg,
-                          )
-                        : Icon(terms.directPayeeIcon, size: 20),
-                    label: Text(
-                      _busyAction == _SettlementBusyAction.payDirect
-                          ? 'Preparing…'
-                          : terms.payDirectButtonLabel,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                      ),
-                    ),
-                  ),
-
-                  if (payPref != PayPreference.payLater) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Divider(height: 1, color: colors.border),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                          ),
-                          child: Text(
-                            'OR',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: colors.textMuted,
+                            Expanded(
+                              child: Divider(height: 1, color: colors.border),
                             ),
-                          ),
+                          ],
                         ),
-                        Expanded(
-                          child: Divider(height: 1, color: colors.border),
+                        const SizedBox(height: AppSpacing.sm),
+                        TextButton.icon(
+                          onPressed: _isBusy
+                              ? null
+                              : () => _confirmPayLater(state.hostDisplayName),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                            foregroundColor: colors.textSecondary,
+                          ),
+                          icon: _busyAction == _SettlementBusyAction.payLater
+                              ? SpliqoProgressIndicator.compact(
+                                  size: 16,
+                                  color: colors.textSecondary,
+                                )
+                              : const Icon(Icons.schedule_rounded, size: 18),
+                          label: Text(
+                            _busyAction == _SettlementBusyAction.payLater
+                                ? 'Saving…'
+                                : 'Pay to Host Later',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    TextButton.icon(
-                      onPressed: _isBusy
-                          ? null
-                          : () => _confirmPayLater(state.hostDisplayName),
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                        foregroundColor: colors.textSecondary,
-                      ),
-                      icon: _busyAction == _SettlementBusyAction.payLater
-                          ? SpliqoProgressIndicator.compact(
-                              size: 16,
-                              color: colors.textSecondary,
-                            )
-                          : const Icon(Icons.schedule_rounded, size: 18),
-                      label: Text(
-                        _busyAction == _SettlementBusyAction.payLater
-                            ? 'Saving…'
-                            : 'Pay to Host Later',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
+                    ],
                   ],
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-        ],
-
-        if (_errorMessage != null) ...[
-          _ErrorBanner(message: _errorMessage!),
-          const SizedBox(height: AppSpacing.md),
-        ],
-
-        // Privacy-safe Participants Section
-        // SECURITY (STANDARDS.md §3.4): Guests never see other guests' amounts
-        // or payment statuses; Host is explicitly badged Paid Restaurant/Provider.
-        _SectionTitle(
-          icon: Icons.groups_rounded,
-          title: terms.peopleSectionTitle,
-          trailing: '${state.participants.length} ${terms.peoplePlural}',
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        for (var i = 0; i < state.participants.length; i++) ...[
-          if (i > 0) const SizedBox(height: AppSpacing.xs + 4),
-          Builder(
-            builder: (context) {
-              final participant = state.participants[i];
-              final isSelf = participant.id == currentParticipant?.id;
-              return _GuestParticipantRow(
-                participant: participant,
-                isSelf: isSelf,
-                category: session.category,
-                ownSettlement: isSelf ? currentSettlement : null,
-                onTap: () => unawaited(
-                  ParticipantItemsSheet.show(
-                    context,
-                    participant: participant,
-                    isYou: isSelf,
-                    session: session,
-                    claims: state.claims,
-                    isFinalized: true,
-                    summaryTotalPaise: isSelf
-                        ? currentSettlement?.finalAmountPaise
-                        : null,
-                    // SECURITY (STANDARDS.md §3.4): Only owner/host see final share total.
-                    showSummary: isSelf,
-                  ),
                 ),
-              );
-            },
-          ),
-        ],
-      ],
+              ),
+              const SizedBox(height: AppSpacing.lg),
+            ],
+
+            if (_errorMessage != null) ...[
+              _ErrorBanner(message: _errorMessage!),
+              const SizedBox(height: AppSpacing.md),
+            ],
+
+            // Privacy-safe Participants Section
+            // SECURITY (STANDARDS.md §3.4): Guests never see other guests' amounts
+            // or payment statuses; Host is explicitly badged Paid Restaurant/Provider.
+            _SectionTitle(
+              icon: Icons.groups_rounded,
+              title: terms.peopleSectionTitle,
+              trailing: '${state.participants.length} ${terms.peoplePlural}',
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            for (var i = 0; i < state.participants.length; i++) ...[
+              if (i > 0) const SizedBox(height: AppSpacing.xs + 4),
+              Builder(
+                builder: (context) {
+                  final participant = state.participants[i];
+                  final isSelf = participant.id == currentParticipant?.id;
+                  return _GuestParticipantRow(
+                    participant: participant,
+                    isSelf: isSelf,
+                    category: session.category,
+                    ownSettlement: isSelf ? currentSettlement : null,
+                    onTap: () => unawaited(
+                      ParticipantItemsSheet.show(
+                        context,
+                        participant: participant,
+                        isYou: isSelf,
+                        session: session,
+                        claims: state.claims,
+                        isFinalized: true,
+                        summaryTotalPaise: isSelf
+                            ? currentSettlement?.finalAmountPaise
+                            : null,
+                        // SECURITY (STANDARDS.md §3.4): Only owner/host see final share total.
+                        showSummary: isSelf,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 

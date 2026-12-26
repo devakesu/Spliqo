@@ -15,6 +15,7 @@ import httpx
 KEY_LENGTH_BYTES: Final[int] = 32
 DEFAULT_TOKEN_TTL_SECONDS: Final[float] = 300.0
 TOKEN_REFRESH_BUFFER_SECONDS: Final[float] = 60.0
+MAX_KMS_RESPONSE_BYTES: Final[int] = 65_536
 
 
 class KMSError(Exception):
@@ -39,6 +40,25 @@ class KMSProvider(Protocol):
     async def unwrap_key(self, wrapped_dek: bytes) -> bytes:
         """Decrypt (unwrap) a KMS-wrapped DEK back into 32 plaintext bytes."""
         ...
+
+
+def _parse_kms_json(
+    resp: httpx.Response,
+    error_cls: type[KMSError],
+    label: str,
+) -> dict[str, object]:
+    """Validate status, byte cap, and JSON dict shape for an Infisical KMS response."""
+    if resp.status_code != 200:
+        raise error_cls(f"{label} failed with status {resp.status_code}.")
+    if len(resp.content) > MAX_KMS_RESPONSE_BYTES:
+        raise error_cls(f"{label} response exceeded size cap.")
+    try:
+        data = resp.json()
+    except ValueError as err:
+        raise error_cls(f"{label} returned invalid JSON.") from err
+    if not isinstance(data, dict):
+        raise error_cls(f"Unexpected {label} response format.")
+    return cast("dict[str, object]", data)
 
 
 class InfisicalKMSClient:
@@ -123,19 +143,23 @@ class InfisicalKMSClient:
                     f"Infisical Universal Auth request failed: {err}",
                 ) from err
 
-            if resp.status_code != 200:
-                raise KMSAuthError(
-                    f"Infisical Universal Auth login failed with status {resp.status_code}.",
-                )
-
-            data = resp.json()
+            data = _parse_kms_json(
+                resp,
+                KMSAuthError,
+                "Infisical Universal Auth",
+            )
             token = data.get("accessToken")
             if not isinstance(token, str) or not token:
                 raise KMSAuthError(
                     "Infisical Universal Auth response missing accessToken.",
                 )
 
-            expires_in = float(data.get("expiresIn", DEFAULT_TOKEN_TTL_SECONDS))
+            raw_expires = data.get("expiresIn", DEFAULT_TOKEN_TTL_SECONDS)
+            expires_in = (
+                float(raw_expires)
+                if isinstance(raw_expires, (int, float, str))
+                else DEFAULT_TOKEN_TTL_SECONDS
+            )
             self._access_token = token
             self._token_expires_at = time.monotonic() + expires_in
             return token
@@ -166,15 +190,11 @@ class InfisicalKMSClient:
                 f"Infisical KMS {operation} request failed: {err}",
             ) from err
 
-        if resp.status_code != 200:
-            raise KMSKeyError(
-                f"Infisical KMS {operation} failed with status {resp.status_code}.",
-            )
-
-        data = resp.json()
-        if not isinstance(data, dict):
-            raise KMSKeyError(f"Unexpected Infisical KMS {operation} response format.")
-        return cast("dict[str, object]", data)
+        return _parse_kms_json(
+            resp,
+            KMSKeyError,
+            f"Infisical KMS {operation}",
+        )
 
     async def wrap_key(self, plaintext_dek: bytes) -> bytes:
         """Wrap a 32-byte DEK via Infisical KMS encrypt."""

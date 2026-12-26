@@ -1,7 +1,6 @@
 """Database connection pool management using asyncpg."""
 
 import asyncio
-import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -9,8 +8,9 @@ from typing import Any
 import asyncpg
 
 from app.core.config import settings
+from app.core.infra.logging import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 _pool: asyncpg.Pool | None = None
 

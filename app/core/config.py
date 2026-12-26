@@ -63,11 +63,36 @@ class Settings(BaseSettings):
     rate_limit_routing: str = "60/minute"
     rate_limit_subscriptions: str = "30/minute"
     rate_limit_activity: str = "60/minute"
+    rate_limit_payments: str = "30/minute"
+    rate_limit_mutations: str = "60/minute"
     redis_url: str | None = None
 
     # --- External Routing Services (Photon autocomplete & OSRM road distances) ---
     photon_base_url: str = "https://photon.komoot.io"
     osrm_base_url: str = "https://router.project-osrm.org"
+
+    # --- Observability & Centralized Logging (Sentry) ---
+    sentry_dsn: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("BACKEND_SENTRY_DSN", "SENTRY_DSN"),
+    )
+    sentry_traces_sample_rate: float | None = Field(default=None, ge=0.0, le=1.0)
+    sentry_profile_session_sample_rate: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+    )
+    log_level: str = "INFO"
+    log_json: bool = True
+
+    @field_validator("sentry_dsn", mode="before")
+    @classmethod
+    def normalize_optional_dsn(cls, v: Any) -> str | None:
+        """Normalize empty DSN strings to None so Sentry stays cleanly disabled."""
+        if v is None:
+            return None
+        cleaned = str(v).strip()
+        return cleaned or None
 
     # --- Database Settings ---
     database_url: str

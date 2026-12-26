@@ -1037,6 +1037,13 @@ void main() {
         // Total bill moved to right side with REVIEWING badge without overflow
         expect(find.text('REVIEWING'), findsOneWidget);
         expect(find.text('Total Bill ₹682.50'), findsOneWidget);
+        // Full unwrapped title can push the participant list below the initial
+        // 360x800 Ahem viewport, so scroll before asserting lazy ListView items.
+        await tester.scrollUntilVisible(
+          find.text('(You)'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('(You)'), findsOneWidget);
 
         // Scroll down to Guest Bob card and tap to inspect claimed items

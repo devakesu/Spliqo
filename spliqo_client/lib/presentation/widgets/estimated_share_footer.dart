@@ -133,157 +133,174 @@ class EstimatedShareFooter extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.md + 4,
-            AppSpacing.md,
-            AppSpacing.md + 4,
-            AppSpacing.md,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Summary row: Estimated total + optional picked count chip
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          AppStrings.estimatedShareTitle,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            letterSpacing: 0.65,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: colors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          isCompleted ? AppStrings.selectionLockedNotice : 'This amount will change as others select items.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontSize: 11.5,
-                            color: colors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      AnimatedPaiseCounter(
-                        amountPaise: estimatedSharePaise,
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: colors.primaryFg,
-                          letterSpacing: -0.4,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      if (showBreakdown)
-                        Text(
-                          'Items ${CurrencyFormatter.formatPaise(myItemsSubtotalPaise)} '
-                          '$adjSign $adjFormatted adj',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            fontSize: 10.5,
-                            color: colors.textMuted,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        )
-                      else if (claimedItemCount != null &&
-                          claimedItemCount! > 0)
-                        Text(
-                          '$claimedItemCount ${claimedItemCount == 1 ? "item" : "items"} picked',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            fontSize: 10.5,
-                            color: colors.textSecondary,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppLayout.maxContentWidth,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppLayout.pageHorizontalPadding,
+                AppSpacing.md,
+                AppLayout.pageHorizontalPadding,
+                AppSpacing.md,
               ),
-              const SizedBox(height: AppSpacing.sm + 4),
-
-              // Full-width tactile CTA / locked confirmation strip
-              AnimatedSwitcher(
-                duration: disableAnimations
-                    ? Duration.zero
-                    : const Duration(milliseconds: 220),
-                transitionBuilder: (child, anim) => FadeTransition(
-                  opacity: anim,
-                  child: ScaleTransition(
-                    scale: Tween<double>(begin: 0.97, end: 1).animate(anim),
-                    child: child,
-                  ),
-                ),
-                child: !isCompleted
-                    ? SizedBox(
-                        key: const ValueKey('done_selecting_cta'),
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          onPressed: isLoading
-                              ? null
-                              : () => unawaited(_handleDoneSelecting(context)),
-                          icon: isLoading
-                              ? const SpliqoProgressIndicator.compact(
-                                  size: 18,
-                                  color: AppColors.white,
-                                )
-                              : const Icon(
-                                  Icons.check_circle_rounded,
-                                  size: 20,
-                                ),
-                          label: const Text(
-                            AppStrings.doneSelectingCTA,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(50),
-                            shape: const RoundedRectangleBorder(
-                              borderRadius: AppRadius.roundedLg,
-                            ),
-                          ),
-                        ),
-                      )
-                    : Container(
-                        key: const ValueKey('selection_completed_banner'),
-                        height: 50,
-                        decoration: BoxDecoration(
-                          color: colors.successSoftBg,
-                          borderRadius: AppRadius.roundedLg,
-                          border: Border.all(color: colors.successBorder),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Summary row: Estimated total + optional picked count chip
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(
-                              Icons.lock_rounded,
-                              size: 18,
-                              color: colors.successFg,
-                            ),
-                            const SizedBox(width: AppSpacing.xs + 4),
                             Text(
-                              AppStrings.selectionCompleted,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: colors.successFg,
-                                fontWeight: FontWeight.w800,
+                              AppStrings.estimatedShareTitle,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                letterSpacing: 0.65,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: colors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              isCompleted ? AppStrings.selectionLockedNotice : 'This amount will change as others select items.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontSize: 11.5,
+                                color: colors.textMuted,
                               ),
                             ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: AppSpacing.md),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          AnimatedPaiseCounter(
+                            amountPaise: estimatedSharePaise,
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: colors.primaryFg,
+                              letterSpacing: -0.4,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          if (showBreakdown)
+                            Text(
+                              'Items ${CurrencyFormatter.formatPaise(myItemsSubtotalPaise)} '
+                              '$adjSign $adjFormatted adj',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontSize: 10.5,
+                                color: colors.textMuted,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            )
+                          else if (claimedItemCount != null &&
+                              claimedItemCount! > 0)
+                            Text(
+                              '$claimedItemCount ${claimedItemCount == 1 ? "item" : "items"} picked',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontSize: 10.5,
+                                color: colors.textSecondary,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm + 4),
+
+                  // Full-width tactile CTA / locked confirmation strip
+                  AnimatedSwitcher(
+                    duration: disableAnimations
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    transitionBuilder: (child, anim) => FadeTransition(
+                      opacity: anim,
+                      child: ScaleTransition(
+                        scale: Tween<double>(begin: 0.97, end: 1).animate(anim),
+                        child: child,
+                      ),
+                    ),
+                    child: !isCompleted
+                        ? SizedBox(
+                            key: const ValueKey('done_selecting_cta'),
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              onPressed: isLoading
+                                  ? null
+                                  : () => unawaited(
+                                      _handleDoneSelecting(context),
+                                    ),
+                              icon: isLoading
+                                  ? const SpliqoProgressIndicator.compact(
+                                      size: 18,
+                                      color: AppColors.white,
+                                    )
+                                  : const Icon(
+                                      Icons.check_circle_rounded,
+                                      size: 20,
+                                    ),
+                              label: const Text(
+                                AppStrings.doneSelectingCTA,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(50),
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: AppRadius.roundedLg,
+                                ),
+                              ),
+                            ),
+                          )
+                        : Container(
+                            key: const ValueKey('selection_completed_banner'),
+                            height: 50,
+                            decoration: BoxDecoration(
+                              color: colors.successSoftBg,
+                              borderRadius: AppRadius.roundedLg,
+                              border: Border.all(color: colors.successBorder),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.lock_rounded,
+                                  size: 18,
+                                  color: colors.successFg,
+                                ),
+                                const SizedBox(width: AppSpacing.xs + 4),
+                                Text(
+                                  AppStrings.selectionCompleted,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    color: colors.successFg,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

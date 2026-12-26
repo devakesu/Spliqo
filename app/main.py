@@ -1,6 +1,5 @@
 """FastAPI application factory, middleware configuration, and router initialization for Spliqo."""
 
-import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -30,34 +29,42 @@ from app.core.errors import (
     spliqo_exception_handler,
     validation_exception_handler,
 )
-from app.core.infra.correlation import CorrelationIdFilter, CorrelationIdMiddleware
+from app.core.infra.correlation import CorrelationIdMiddleware
 from app.core.infra.limiter import limiter
+from app.core.infra.logging import (
+    RequestLoggingMiddleware,
+    capture_exception_safe,
+    configure_logging,
+    get_logger,
+    init_sentry,
+)
 from app.core.security.fle import FLEError
 from app.core.security.security import (
     RequestSizeLimitMiddleware,
     SecurityHeadersMiddleware,
 )
 
-logger = logging.getLogger(__name__)
+# Initialize centralized privacy-safe logging and Sentry before app creation.
+configure_logging()
+init_sentry()
 
-# Configure root logger with correlation ID filter
-_root_logger = logging.getLogger()
-_correlation_id_filter = CorrelationIdFilter()
-_root_logger.addFilter(_correlation_id_filter)
-for _handler in _root_logger.handlers:
-    _handler.addFilter(_correlation_id_filter)
+logger = get_logger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     """Manage application startup and shutdown lifecycle events."""
     logger.info(
-        "Spliqo application starting up (Environment: %s)", settings.environment,
+        "Spliqo application starting up (Environment: %s)",
+        settings.environment,
     )
     try:
         await init_db_pool()
     except (OSError, RuntimeError) as e:
-        logger.warning("Database pool initialization deferred or failed: %s", e)
+        logger.warning(
+            "Database pool initialization deferred or failed type=%s",
+            type(e).__name__,
+        )
     yield
     await close_db_pool()
     logger.info("Spliqo application shutting down gracefully")
@@ -81,33 +88,34 @@ if "*" in origins:
             "CRITICAL: Wildcard origin '*' is not allowed when allow_credentials is True.",
         )
 
+# Starlette middleware is LIFO: last added runs outermost (STANDARDS.md §13.2).
+app.state.limiter = limiter
+app.add_middleware(SlowAPIMiddleware)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.add_middleware(RequestSizeLimitMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(RequestLoggingMiddleware)
+app.add_middleware(CorrelationIdMiddleware)
+if origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_credentials=allow_credentials,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Idempotency-Key",
+            "X-Request-ID",
+            "X-Correlation-ID",
+        ],
+        expose_headers=["X-Request-ID"],
+    )
 if settings.proxy_headers:
     app.add_middleware(
         ProxyHeadersMiddleware,
         trusted_hosts=settings.forwarded_allow_ips,
     )
-
-app.add_middleware(CorrelationIdMiddleware)
-app.add_middleware(SecurityHeadersMiddleware)
-app.add_middleware(RequestSizeLimitMiddleware)
-app.add_middleware(GZipMiddleware, minimum_size=1000)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=origins,
-    allow_credentials=allow_credentials,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=[
-        "Authorization",
-        "Content-Type",
-        "Idempotency-Key",
-        "X-Request-ID",
-        "X-Correlation-ID",
-    ],
-    expose_headers=["X-Request-ID"],
-)
-
-app.state.limiter = limiter
-app.add_middleware(SlowAPIMiddleware)
 
 
 def custom_rate_limit_handler(request: Request, exc: Exception) -> Response:
@@ -115,13 +123,18 @@ def custom_rate_limit_handler(request: Request, exc: Exception) -> Response:
     detail_msg = "Rate limit exceeded. Please try again later."
     if isinstance(exc, RateLimitExceeded) and exc.detail:
         detail_msg = str(exc.detail)
-
+    request_id = resolve_request_id(request)
+    logger.warning(
+        "rate_limit_exceeded request_id=%s route=%s",
+        request_id,
+        request.url.path,
+    )
     return JSONResponse(
         status_code=429,
         content=format_error_response(
             code="rate_limit_exceeded",
             message=detail_msg,
-            request_id=resolve_request_id(request),
+            request_id=request_id,
         ),
         headers={"Retry-After": "60"},
     )
@@ -138,9 +151,46 @@ _DB_TRIGGER_STATUS: dict[str, tuple[int, str, str]] = {
     "P0009": (403, "forbidden", "Shared fee items cannot be claimed directly."),
     "P0010": (409, "category_immutable", "Session category cannot be changed."),
     "P0011": (422, "invalid_item_kind", "Item kind is not allowed for this session."),
-    "P0012": (422, "invalid_category_operation", "Ride details are only valid for ride sessions."),
-    "P0013": (409, "invalid_settlement_state", "Settlement cannot be updated in the current session state."),
-    "P0014": (422, "invalid_subscription_amount", "Subscription cycle amount must be entered before finalising."),
+    "P0012": (
+        422,
+        "invalid_category_operation",
+        "Ride details are only valid for ride sessions.",
+    ),
+    "P0013": (
+        409,
+        "invalid_settlement_state",
+        "Settlement cannot be updated in the current session state.",
+    ),
+    "P0014": (
+        422,
+        "invalid_subscription_amount",
+        "Subscription cycle amount must be entered before finalising.",
+    ),
+    "P0015": (
+        409,
+        "cannot_reopen_event_not_open",
+        "Cannot reopen session while its parent event is not open.",
+    ),
+    "P0016": (
+        409,
+        "invalid_event_settlement_state",
+        "Event settlement cannot be modified in the current state.",
+    ),
+    "P0017": (
+        409,
+        "illegal_event_status_transition",
+        "Invalid event status transition.",
+    ),
+    "P0018": (
+        409,
+        "event_not_open",
+        "Sessions can only be linked or unlinked while the event is open.",
+    ),
+    "P0019": (
+        409,
+        "immutable_record",
+        "This record is immutable and cannot be modified.",
+    ),
 }
 
 
@@ -162,7 +212,12 @@ async def postgres_exception_handler(
                 request_id=request_id,
             ),
         )
-    logger.error("Unhandled database error sqlstate=%s request_id=%s", sqlstate, request_id)
+    logger.error(
+        "Unhandled database error sqlstate=%s request_id=%s",
+        sqlstate,
+        request_id,
+    )
+    capture_exception_safe(exc, tags={"layer": "database", "sqlstate": sqlstate})
     return JSONResponse(
         status_code=500,
         content=format_error_response(
@@ -179,7 +234,12 @@ async def fle_exception_handler(
 ) -> JSONResponse:
     """Handle encryption/KMS errors with a generic envelope (no secret leakage)."""
     request_id = resolve_request_id(request)
-    logger.error("Encryption service error type=%s request_id=%s", type(exc).__name__, request_id)
+    logger.error(
+        "Encryption service error type=%s request_id=%s",
+        type(exc).__name__,
+        request_id,
+    )
+    capture_exception_safe(exc, tags={"layer": "fle"})
     return JSONResponse(
         status_code=503,
         content=format_error_response(
@@ -196,7 +256,12 @@ async def unhandled_exception_handler(
 ) -> JSONResponse:
     """Catch-all safe error envelope (never leak tracebacks or internals)."""
     request_id = resolve_request_id(request)
-    logger.exception("Unhandled error type=%s request_id=%s", type(exc).__name__, request_id)
+    logger.exception(
+        "Unhandled error type=%s request_id=%s",
+        type(exc).__name__,
+        request_id,
+    )
+    capture_exception_safe(exc, tags={"layer": "unhandled"})
     return JSONResponse(
         status_code=500,
         content=format_error_response(

@@ -772,7 +772,7 @@ class _SegmentButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: AppRadius.roundedSm,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 40),
+          constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.xs + 2,
             vertical: 6,
@@ -827,7 +827,7 @@ class _SelectedPersonChip extends StatelessWidget {
       color: colors.surface,
       borderRadius: AppRadius.roundedFull,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 38),
+        constraints: const BoxConstraints(minHeight: 48),
         padding: const EdgeInsets.fromLTRB(4, 4, 6, 4),
         decoration: BoxDecoration(
           borderRadius: AppRadius.roundedFull,

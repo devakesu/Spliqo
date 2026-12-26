@@ -12,6 +12,14 @@ abstract final class AppSpacing {
   static const double xxl = 48;
 }
 
+/// Shared adaptive layout constraints ensuring pixel-consistent alignment
+/// across all root tabs, split forms, live rooms, review, and settlement screens.
+abstract final class AppLayout {
+  static const double maxContentWidth = 720;
+  static const double tabHorizontalPadding = AppSpacing.md + 4;
+  static const double pageHorizontalPadding = AppSpacing.md;
+}
+
 /// Corner radius design tokens.
 abstract final class AppRadius {
   static const double xs = 6;
