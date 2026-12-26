@@ -94,6 +94,10 @@ class Settings(BaseSettings):
     infisical_kms_universal_auth_client_id: str
     infisical_kms_universal_auth_client_secret: str
 
+    # --- Deferred Feature Flags ---
+    # DEFERRED: Events & Group Trips is marked Coming Soon and gated off by default.
+    enable_events_feature: bool = False
+
     # --- Security & Cryptographic Keys (Blind Index & Signing) ---
     admin_api_key: str | None = None
     cron_shared_secret: str | None = None

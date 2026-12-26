@@ -149,7 +149,10 @@ async def update_event_status(
         f"""
         UPDATE public.events
         SET status = $3::public.event_status,
-            settled_at = CASE WHEN $3 = 'settled' THEN now() ELSE NULL END
+            settled_at = CASE
+              WHEN $3::public.event_status = 'settled'::public.event_status THEN now()
+              ELSE NULL
+            END
         WHERE id = $1 AND status = $2::public.event_status
         RETURNING {_EVENT_COLUMNS};
         """,  # noqa: S608
@@ -565,12 +568,12 @@ async def update_event_settlement_status(
         UPDATE public.event_settlements
         SET pay_status = $3::public.pay_status,
             marked_pending_at = CASE
-              WHEN $3 = 'pending' THEN now()
-              WHEN $3 = 'unpaid' THEN NULL
+              WHEN $3::public.pay_status = 'pending'::public.pay_status THEN now()
+              WHEN $3::public.pay_status = 'unpaid'::public.pay_status THEN NULL
               ELSE marked_pending_at
             END,
             confirmed_at = CASE
-              WHEN $3 = 'paid' THEN now()
+              WHEN $3::public.pay_status = 'paid'::public.pay_status THEN now()
               ELSE NULL
             END
         WHERE id = $1 AND pay_status = $2::public.pay_status

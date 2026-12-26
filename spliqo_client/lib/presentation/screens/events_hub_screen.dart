@@ -1,9 +1,12 @@
+// DEFERRED: Events & Group Trips is marked Coming Soon and gated behind eventsFeatureEnabledProvider.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
+import 'package:spliqo/core/constants/feature_flags.dart';
 import 'package:spliqo/core/errors/failures.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
@@ -44,6 +47,10 @@ class _EventsHubScreenState extends ConsumerState<EventsHubScreen> {
   @override
   void initState() {
     super.initState();
+    // DEFERRED: Skip live sockets and deep-link join prompts while gated off.
+    if (!ref.read(eventsFeatureEnabledProvider)) {
+      return;
+    }
     _realtime = EventRealtimeWatcher(
       client: tryReadEventSupabaseClient(ref),
       channelName: 'events_hub_live',
@@ -134,6 +141,117 @@ class _EventsHubScreenState extends ConsumerState<EventsHubScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
+    // DEFERRED: Events & Group Trips is marked Coming Soon; do not invoke eventsHubProvider.
+    if (!ref.watch(eventsFeatureEnabledProvider)) {
+      return Scaffold(
+        appBar: const SpliqoTabHeader(
+          title: AppStrings.othersSubEventsTitle,
+          subtitle: AppStrings.comingSoonBadge,
+        ),
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: Container(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: AppRadius.roundedXl,
+                  border: Border.all(color: colors.border),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: colors.berrySoftBg,
+                        borderRadius: AppRadius.roundedLg,
+                      ),
+                      child: Icon(
+                        Icons.celebration_rounded,
+                        color: colors.berryFg,
+                        size: 32,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm + 2,
+                        vertical: AppSpacing.xxs + 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.warningSoftBg,
+                        borderRadius: AppRadius.roundedFull,
+                        border: Border.all(color: colors.warningBorder),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.schedule_rounded,
+                            size: 14,
+                            color: colors.warningFg,
+                          ),
+                          const SizedBox(width: AppSpacing.xxs + 2),
+                          Text(
+                            AppStrings.comingSoonBadge,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.warningFg,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm + 4),
+                    Text(
+                      AppStrings.othersSubEventsTitle,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs + 2),
+                    Text(
+                      AppStrings.eventsComingSoonMessage,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.textSecondary,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    FilledButton(
+                      onPressed: () {
+                        final nav = Navigator.maybeOf(context);
+                        if (nav != null && nav.canPop()) {
+                          nav.pop();
+                        } else {
+                          GoRouter.maybeOf(context)?.go(AppRoutes.home);
+                        }
+                      },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colors.actionBerryBg,
+                        foregroundColor: AppColors.white,
+                        minimumSize: const Size(120, 48),
+                      ),
+                      child: const Text(
+                        'Back',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final hubAsync = ref.watch(eventsHubProvider);
     final hasAnyEvents =
         hubAsync.asData?.value != null && !hubAsync.asData!.value.isEmpty;
@@ -584,104 +702,110 @@ class _CreateEventSheetState extends ConsumerState<_CreateEventSheet> {
           borderRadius: AppRadius.roundedXl,
           border: Border.all(color: colors.border),
         ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Create New Event',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: colors.textPrimary,
+        child: Material(
+          type: MaterialType.transparency,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Create New Event',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: colors.textPrimary,
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: _titleController,
-                maxLength: 80,
-                decoration: const InputDecoration(
-                  labelText: 'Event Name',
-                  hintText: 'e.g. Munnar Trip, Goori\'s Birthday',
-                  counterText: '',
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: _titleController,
+                  maxLength: 80,
+                  decoration: const InputDecoration(
+                    labelText: 'Event Name',
+                    hintText: 'e.g. Munnar Trip, Goori\'s Birthday',
+                    counterText: '',
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.sm + 4),
-              Wrap(
-                spacing: AppSpacing.xs + 2,
-                runSpacing: AppSpacing.xs + 2,
-                children: [
-                  for (final opt in kEventIconOptions)
-                    ChoiceChip(
-                      selected: _iconKey == opt.key,
-                      avatar: Icon(
-                        eventIconForKey(opt.key),
-                        size: 16,
-                        color: _iconKey == opt.key
-                            ? AppColors.white
-                            : colors.berryFg,
-                      ),
-                      selectedColor: colors.actionBerryBg,
-                      label: Text(
-                        opt.label,
-                        style: TextStyle(
+                const SizedBox(height: AppSpacing.sm + 4),
+                Wrap(
+                  spacing: AppSpacing.xs + 2,
+                  runSpacing: AppSpacing.xs + 2,
+                  children: [
+                    for (final opt in kEventIconOptions)
+                      ChoiceChip(
+                        selected: _iconKey == opt.key,
+                        avatar: Icon(
+                          eventIconForKey(opt.key),
+                          size: 16,
                           color: _iconKey == opt.key
                               ? AppColors.white
-                              : colors.textPrimary,
+                              : colors.berryFg,
+                        ),
+                        selectedColor: colors.actionBerryBg,
+                        label: Text(
+                          opt.label,
+                          style: TextStyle(
+                            color: _iconKey == opt.key
+                                ? AppColors.white
+                                : colors.textPrimary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        onSelected: (_) => setState(() => _iconKey = opt.key),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _simplifyDebts,
+                  onChanged: (v) => setState(() => _simplifyDebts = v),
+                  title: const Text(
+                    'Simplify Debts',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text(
+                    'Minimize total UPI transfers across the group at settlement.',
+                  ),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Members (${_members.length} added)',
+                        style: theme.textTheme.labelLarge?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      onSelected: (_) => setState(() => _iconKey = opt.key),
                     ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _simplifyDebts,
-                onChanged: (v) => setState(() => _simplifyDebts = v),
-                title: const Text(
-                  'Simplify Debts',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: const Text(
-                  'Minimize total UPI transfers across the group at settlement.',
-                ),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Members (${_members.length} added)',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    TextButton.icon(
+                      onPressed: _addContacts,
+                      icon: const Icon(
+                        Icons.person_add_alt_1_rounded,
+                        size: 18,
                       ),
+                      label: const Text('Add Contacts'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                ElevatedButton(
+                  onPressed: _isSaving ? null : _submit,
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(50),
+                    backgroundColor: colors.actionBerryBg,
+                    foregroundColor: AppColors.white,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: AppRadius.roundedLg,
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: _addContacts,
-                    icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-                    label: const Text('Add Contacts'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              ElevatedButton(
-                onPressed: _isSaving ? null : _submit,
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(50),
-                  backgroundColor: colors.actionBerryBg,
-                  foregroundColor: AppColors.white,
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: AppRadius.roundedLg,
+                  child: Text(
+                    _isSaving ? 'Creating…' : 'Create Event',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
-                child: Text(
-                  _isSaving ? 'Creating…' : 'Create Event',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
+import 'package:spliqo/core/constants/feature_flags.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/router/session_destination.dart';
 import 'package:spliqo/core/router/session_navigation.dart';
@@ -12,26 +13,24 @@ import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_gradients.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/theme/app_typography.dart';
-import 'package:spliqo/core/utils/currency_formatter.dart';
-import 'package:spliqo/core/utils/session_terminology.dart';
 import 'package:spliqo/domain/models/event_ticket_models.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/session.dart';
-import 'package:spliqo/domain/models/subscription_models.dart';
 import 'package:spliqo/domain/models/travel_ride_models.dart';
 import 'package:spliqo/domain/models/travel_ticket_models.dart';
 import 'package:spliqo/presentation/screens/casual_purchase_screen.dart';
 import 'package:spliqo/presentation/screens/event_ticket_screen.dart';
 import 'package:spliqo/presentation/screens/events_hub_screen.dart';
 import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
+import 'package:spliqo/presentation/screens/home_splits_list_screen.dart';
 import 'package:spliqo/presentation/screens/subscriptions_hub_screen.dart';
 import 'package:spliqo/presentation/screens/travel_ride_screen.dart';
 import 'package:spliqo/presentation/screens/travel_transit_screen.dart';
 import 'package:spliqo/presentation/widgets/event_ticket_entry_dialog.dart';
 import 'package:spliqo/presentation/widgets/food_bill_entry_dialog.dart';
+import 'package:spliqo/presentation/widgets/home_split_cards.dart';
 import 'package:spliqo/presentation/widgets/join_room_sheet.dart';
 import 'package:spliqo/presentation/widgets/others_category_dialog.dart';
-import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/presentation/widgets/spliqo_toast.dart';
 import 'package:spliqo/presentation/widgets/split_category_grid.dart';
 import 'package:spliqo/presentation/widgets/travel/travel_invite_accept_sheet.dart';
@@ -364,6 +363,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final router = GoRouter.maybeOf(context);
     switch (choice) {
       case OthersSubCategory.events:
+        // DEFERRED: Events & Group Trips is gated behind eventsFeatureEnabledProvider.
+        if (!ref.read(eventsFeatureEnabledProvider)) {
+          SpliqoToast.info(context, AppStrings.eventsComingSoonMessage);
+          return;
+        }
         if (router != null) {
           await router.push(AppRoutes.events);
         } else {
@@ -442,167 +446,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     }
   }
 
-  Future<void> _showAllDraftsSheet(
-    BuildContext context,
-    List<SessionModel> drafts,
-  ) async {
-    final theme = Theme.of(context);
-    final colors = AppSemanticColors.of(context);
+  static const int _kHomeSplitsPreviewLimit = 3;
 
-    final loadedSession = await showModalBottomSheet<SessionModel>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: colors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-      ),
-      builder: (sheetContext) {
-        final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.72;
-        String? loadingDraftId;
-        String? sheetError;
-
-        return StatefulBuilder(
-          builder: (stateContext, setSheetState) {
-            Future<void> onDraftTap(SessionModel draft) async {
-              if (loadingDraftId != null) {
-                return;
-              }
-              setSheetState(() {
-                loadingDraftId = draft.id;
-                sheetError = null;
-              });
-              try {
-                final fullSession = await ref
-                    .read(sessionRepositoryProvider)
-                    .fetchSession(draft.id);
-                if (!sheetContext.mounted) {
-                  return;
-                }
-                Navigator.of(sheetContext).pop(fullSession);
-              } on Object {
-                if (!stateContext.mounted) {
-                  return;
-                }
-                setSheetState(() {
-                  loadingDraftId = null;
-                  sheetError = AppStrings.draftSplitsResumeError;
-                });
-              }
-            }
-
-            return SafeArea(
-              top: false,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: maxHeight),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SizedBox(height: AppSpacing.sm),
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: colors.borderStrong,
-                          borderRadius: AppRadius.roundedFull,
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.md + 4,
-                        AppSpacing.md,
-                        AppSpacing.md + 4,
-                        AppSpacing.sm,
-                      ),
-                      child: Row(
-                        children: [
-                          _SectionIconBadge(
-                            icon: Icons.edit_note_rounded,
-                            bgColor: colors.warningSoftBg,
-                            fgColor: colors.warningFg,
-                          ),
-                          const SizedBox(width: AppSpacing.sm + 2),
-                          Expanded(
-                            child: Text(
-                              AppStrings.draftSplitsAllTitle,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: colors.textPrimary,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '${drafts.length} saved',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: colors.textMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Divider(height: 1, color: colors.border),
-                    if (sheetError != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.md + 4,
-                          AppSpacing.sm,
-                          AppSpacing.md + 4,
-                          0,
-                        ),
-                        child: Text(
-                          sheetError!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.errorFg,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    Flexible(
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.all(AppSpacing.md + 4),
-                        itemCount: drafts.length,
-                        separatorBuilder: (_, _) =>
-                            const SizedBox(height: AppSpacing.sm),
-                        itemBuilder: (_, index) {
-                          final draft = drafts[index];
-                          final isThisLoading = loadingDraftId == draft.id;
-                          return _DraftSplitCard(
-                            key: ValueKey('sheet_draft_split_card_${draft.id}'),
-                            draft: draft,
-                            isLoading: isThisLoading,
-                            colors: colors,
-                            onTap: loadingDraftId != null
-                                ? () {}
-                                : () => unawaited(onDraftTap(draft)),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-
-    if (loadedSession != null && mounted) {
-      await pushSessionDestination(
-        context,
-        sessionDestinationRoute(
-          sessionId: loadedSession.id,
-          category: loadedSession.category,
-          status: loadedSession.status,
-          isHost: true,
-          initialSession: loadedSession,
+  Future<void> _openAllSplits(HomeSplitsListKind kind) async {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      await router.push(
+        kind == HomeSplitsListKind.active
+            ? AppRoutes.activeSplitsAll
+            : AppRoutes.draftSplitsAll,
+      );
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => HomeSplitsListScreen(kind: kind),
         ),
       );
-      _refreshHomeLists();
     }
+    _refreshHomeLists();
   }
 
   @override
@@ -612,7 +473,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final isDark = theme.brightness == Brightness.dark;
     final draftsAsync = ref.watch(hostDraftSessionsProvider);
     final drafts = draftsAsync.asData?.value ?? const <SessionModel>[];
-    final visibleDrafts = drafts.take(2).toList();
+    final visibleDrafts = drafts.take(_kHomeSplitsPreviewLimit).toList();
     final remainingDraftsCount = drafts.length - visibleDrafts.length;
 
     final activeAsync = ref.watch(activeSessionsProvider);
@@ -622,6 +483,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final activeSplits = rawActiveSplits
         .where((s) => !(s.session.eventId != null && s.isFinalized))
         .toList();
+    final visibleActiveSplits = activeSplits
+        .take(_kHomeSplitsPreviewLimit)
+        .toList();
+    final remainingActiveCount =
+        activeSplits.length - visibleActiveSplits.length;
 
     final latestDraftTime = _latestSessionTime(drafts);
     final latestActiveTime = _latestSessionTime(
@@ -634,7 +500,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         (latestDraftTime == null || latestActiveTime.isAfter(latestDraftTime));
 
     final draftSection = _buildDraftSplitsSection(
-      context: context,
       theme: theme,
       colors: colors,
       drafts: drafts,
@@ -646,6 +511,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       colors: colors,
       activeAsync: activeAsync,
       activeSplits: activeSplits,
+      visibleActiveSplits: visibleActiveSplits,
+      remainingActiveCount: remainingActiveCount,
     );
 
     return Scaffold(
@@ -756,7 +623,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 
   List<Widget> _buildDraftSplitsSection({
-    required BuildContext context,
     required ThemeData theme,
     required AppSemanticColors colors,
     required List<SessionModel> drafts,
@@ -780,7 +646,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       const SizedBox(height: AppSpacing.sm + 2),
       for (var i = 0; i < visibleDrafts.length; i++) ...[
         if (i > 0) const SizedBox(height: AppSpacing.sm),
-        _DraftSplitCard(
+        HomeDraftSplitCard(
           key: ValueKey('draft_split_card_${visibleDrafts[i].id}'),
           draft: visibleDrafts[i],
           isLoading: _resumingDraftId == visibleDrafts[i].id,
@@ -794,7 +660,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           alignment: Alignment.centerRight,
           child: TextButton.icon(
             key: const ValueKey('draft_splits_view_more_btn'),
-            onPressed: () => unawaited(_showAllDraftsSheet(context, drafts)),
+            onPressed: () =>
+                unawaited(_openAllSplits(HomeSplitsListKind.drafts)),
             style: TextButton.styleFrom(
               foregroundColor: colors.primaryFg,
               minimumSize: const Size(48, 48),
@@ -802,7 +669,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 horizontal: AppSpacing.sm + 4,
               ),
             ),
-            icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18),
+            icon: const Icon(Icons.arrow_forward_rounded, size: 18),
             label: Text(
               '${AppStrings.draftSplitsViewMore} ($remainingDraftsCount)',
             ),
@@ -817,6 +684,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     required AppSemanticColors colors,
     required AsyncValue<List<ActiveSessionSummary>> activeAsync,
     required List<ActiveSessionSummary> activeSplits,
+    required List<ActiveSessionSummary> visibleActiveSplits,
+    required int remainingActiveCount,
   }) {
     return [
       const SizedBox(height: AppSpacing.xl),
@@ -834,16 +703,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         _buildActiveErrorCard(theme, colors)
       else if (activeSplits.isEmpty)
         _buildEmptyStateCard(theme, colors)
-      else
-        for (var i = 0; i < activeSplits.length; i++) ...[
+      else ...[
+        for (var i = 0; i < visibleActiveSplits.length; i++) ...[
           if (i > 0) const SizedBox(height: AppSpacing.sm),
-          _ActiveSplitCard(
-            key: ValueKey('active_split_card_${activeSplits[i].session.id}'),
-            summary: activeSplits[i],
+          HomeActiveSplitCard(
+            key: ValueKey(
+              'active_split_card_${visibleActiveSplits[i].session.id}',
+            ),
+            summary: visibleActiveSplits[i],
             colors: colors,
-            onTap: () => unawaited(_handleActiveSplitTap(activeSplits[i])),
+            onTap: () =>
+                unawaited(_handleActiveSplitTap(visibleActiveSplits[i])),
           ),
         ],
+        if (remainingActiveCount > 0) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              key: const ValueKey('active_splits_view_more_btn'),
+              onPressed: () =>
+                  unawaited(_openAllSplits(HomeSplitsListKind.active)),
+              style: TextButton.styleFrom(
+                foregroundColor: colors.primaryFg,
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm + 4,
+                ),
+              ),
+              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+              label: Text(
+                '${AppStrings.activeSplitsViewMore} ($remainingActiveCount)',
+              ),
+            ),
+          ),
+        ],
+      ],
     ];
   }
 
@@ -1121,516 +1016,4 @@ class _SectionIconBadge extends StatelessWidget {
       child: Icon(icon, size: 18, color: fgColor),
     );
   }
-}
-
-class _ActiveSplitCard extends StatelessWidget {
-  const new({
-    required this.summary,
-    required this.colors,
-    required this.onTap,
-    super.key,
-  });
-
-  final ActiveSessionSummary summary;
-  final AppSemanticColors colors;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final session = summary.session;
-    final terms = SessionTerminology(session.category);
-    final isTravel = terms.isTravel;
-    final isSubscription = session.category.isSubscription;
-    final leadingIcon = _resolveHomeSessionIcon(session);
-    final isUnacceptedInvite = !summary.isHost && !summary.myAccepted;
-    final isReviewing = session.status == SessionStatus.reviewing;
-    final isFinalized = summary.isFinalized;
-    final needsAttention =
-        isUnacceptedInvite ||
-        (isFinalized
-            ? (summary.isHost
-                  ? summary.pendingConfirmationCount > 0
-                  : summary.myPayStatus == PayStatus.pending)
-            : isReviewing);
-
-    final Color statusBg;
-    final Color statusFg;
-    final Color iconBg;
-    final Color borderColor;
-    final String statusLabel;
-    final String progressCopy;
-
-    if (isUnacceptedInvite) {
-      statusBg = colors.warningBadgeBg;
-      statusFg = colors.warningFg;
-      iconBg = colors.warningSoftBg;
-      borderColor = colors.warningBorder;
-      statusLabel = AppStrings.activeSplitNotAcceptedPill;
-      progressCopy = summary.myAssignedItemNames.isNotEmpty
-          ? summary.myAssignedItemNames.join(', ')
-          : 'Tap to review & accept';
-    } else if (isFinalized) {
-      if (summary.isHost) {
-        if (summary.pendingConfirmationCount > 0) {
-          statusBg = colors.warningBadgeBg;
-          statusFg = colors.warningFg;
-          iconBg = colors.warningSoftBg;
-          borderColor = colors.warningBorder;
-          statusLabel = AppStrings.activeSplitConfirmPill;
-          progressCopy =
-              '${summary.pendingConfirmationCount} awaiting confirmation';
-        } else {
-          statusBg = colors.infoSoftBg;
-          statusFg = colors.infoFg;
-          iconBg = colors.infoSoftBg;
-          borderColor = colors.infoBorder;
-          statusLabel = AppStrings.activeSplitSettlingPill;
-          progressCopy = '${summary.unsettledCount} remaining to settle';
-        }
-      } else if (summary.myPayStatus == PayStatus.pending) {
-        statusBg = colors.warningBadgeBg;
-        statusFg = colors.warningFg;
-        iconBg = colors.warningSoftBg;
-        borderColor = colors.warningBorder;
-        statusLabel = AppStrings.activeSplitPendingPill;
-        progressCopy = 'Waiting for host to confirm';
-      } else {
-        statusBg = isSubscription ? colors.primarySoftBg : colors.infoSoftBg;
-        statusFg = isSubscription ? colors.primaryFg : colors.infoFg;
-        iconBg = isSubscription ? colors.primarySoftBg : colors.infoSoftBg;
-        borderColor = isSubscription ? colors.primaryBorder : colors.infoBorder;
-        statusLabel = AppStrings.activeSplitSettlingPill;
-        progressCopy = 'Payment pending';
-      }
-    } else if (isReviewing) {
-      statusBg = colors.warningBadgeBg;
-      statusFg = colors.warningFg;
-      iconBg = colors.warningSoftBg;
-      borderColor = colors.warningBorder;
-      statusLabel = AppStrings.activeSplitReviewingPill;
-      progressCopy =
-          '${summary.participantCount} joined · '
-          '${summary.completedCount}/${summary.participantCount} done';
-    } else {
-      statusBg = isTravel ? colors.infoSoftBg : colors.successBadgeBg;
-      statusFg = isTravel ? colors.infoFg : colors.successFg;
-      iconBg = isTravel ? colors.infoSoftBg : colors.primarySoftBg;
-      borderColor = needsAttention
-          ? colors.warningBorder
-          : (isTravel ? colors.infoBorder : colors.primaryBorder);
-      statusLabel = AppStrings.activeSplitLivePill;
-      progressCopy =
-          '${summary.participantCount} joined · '
-          '${summary.completedCount}/${summary.participantCount} done';
-    }
-
-    final roleLabel = summary.isHost
-        ? AppStrings.activeSplitHostBadge
-        : AppStrings.activeSplitJoinedBadge;
-
-    return Material(
-      color: colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.roundedLg,
-        side: BorderSide(color: borderColor),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppRadius.roundedLg,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 72),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm + 6,
-              vertical: AppSpacing.sm + 4,
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: iconBg,
-                    borderRadius: AppRadius.roundedSm,
-                  ),
-                  child: Icon(leadingIcon, size: 20, color: statusFg),
-                ),
-                const SizedBox(width: AppSpacing.sm + 4),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        session.title,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: colors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xxs + 2),
-                      Wrap(
-                        spacing: AppSpacing.xs + 2,
-                        runSpacing: AppSpacing.xxs,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.xs + 2,
-                              vertical: 1,
-                            ),
-                            decoration: BoxDecoration(
-                              color: statusBg,
-                              borderRadius: AppRadius.roundedFull,
-                            ),
-                            child: Text(
-                              statusLabel,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: statusFg,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 10,
-                              ),
-                            ),
-                          ),
-                          if (!isSubscription || summary.isHost)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.xs + 2,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colors.surfaceVariant,
-                                borderRadius: AppRadius.roundedFull,
-                              ),
-                              child: Text(
-                                roleLabel,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colors.textSecondary,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ),
-                          Text(
-                            progressCopy,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colors.textMuted,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Text(
-                  CurrencyFormatter.formatPaise(session.totalPaise),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 20,
-                  color: colors.textMuted,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Resolves the distinct category/sub-category icon for Home split cards.
-IconData _resolveHomeSessionIcon(SessionModel session) {
-  switch (session.category) {
-    case SessionCategory.food:
-      return Icons.restaurant_rounded;
-    case SessionCategory.travelTransit:
-      return switch (session.billMetadata['transit_type']) {
-        'train' => Icons.train_rounded,
-        'bus_metro' => Icons.directions_bus_rounded,
-        _ => Icons.directions_transit_rounded,
-      };
-    case SessionCategory.travelRide:
-      return switch (session.billMetadata['vehicle_type']) {
-        'self_drive' => Icons.directions_car_rounded,
-        _ => Icons.local_taxi_rounded,
-      };
-    case SessionCategory.otherPurchase:
-      return casualPurchaseIcon(session.billMetadata['icon_key']);
-    case SessionCategory.otherTicket:
-      return eventKindIcon(session.billMetadata['event_kind']);
-    case SessionCategory.subscription:
-      final explicitKey = session.billMetadata['icon_key']?.trim();
-      if (explicitKey != null && explicitKey.isNotEmpty) {
-        return subscriptionIconForKey(explicitKey);
-      }
-      final lower = session.title.toLowerCase();
-      if (lower.contains('gas')) {
-        return subscriptionIconForKey('gas');
-      }
-      if (lower.contains('electric') ||
-          lower.contains('kseb') ||
-          lower.contains('bescom') ||
-          lower.contains('power')) {
-        return subscriptionIconForKey('electricity');
-      }
-      if (lower.contains('water')) {
-        return subscriptionIconForKey('water');
-      }
-      if (lower.contains('wifi') ||
-          lower.contains('broadband') ||
-          lower.contains('internet')) {
-        return subscriptionIconForKey('wifi');
-      }
-      if (lower.contains('netflix') ||
-          lower.contains('prime') ||
-          lower.contains('hotstar') ||
-          lower.contains('youtube') ||
-          lower.contains('stream')) {
-        return subscriptionIconForKey('streaming');
-      }
-      if (lower.contains('spotify') ||
-          lower.contains('music') ||
-          lower.contains('apple')) {
-        return subscriptionIconForKey('music');
-      }
-      if (lower.contains('rent') ||
-          lower.contains('flat') ||
-          lower.contains('house')) {
-        return subscriptionIconForKey('rent');
-      }
-      if (lower.contains('cloud') ||
-          lower.contains('icloud') ||
-          lower.contains('drive')) {
-        return subscriptionIconForKey('cloud');
-      }
-      if (lower.contains('gym') || lower.contains('fit')) {
-        return subscriptionIconForKey('gym');
-      }
-      return subscriptionIconForKey('subscription');
-  }
-}
-
-class _DraftSplitCard extends StatelessWidget {
-  const new({
-    required this.draft,
-    required this.isLoading,
-    required this.colors,
-    required this.onTap,
-    super.key,
-  });
-
-  final SessionModel draft;
-  final bool isLoading;
-  final AppSemanticColors colors;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final terms = SessionTerminology(draft.category);
-    final isTravel = terms.isTravel;
-    final isSubscription = draft.category.isSubscription;
-    final needsBill =
-        isSubscription && draft.templateId != null && draft.totalPaise == 0;
-    final updatedLabel = _formatRelativeUpdated(
-      draft.updatedAt ?? draft.createdAt,
-    );
-
-    return Material(
-      color: colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.roundedLg,
-        side: BorderSide(color: colors.border),
-      ),
-      child: InkWell(
-        onTap: isLoading ? null : onTap,
-        borderRadius: AppRadius.roundedLg,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 68),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.sm + 6,
-              vertical: AppSpacing.sm + 4,
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: isSubscription
-                        ? colors.primarySoftBg
-                        : (isTravel
-                              ? colors.infoSoftBg
-                              : colors.secondarySoftBg),
-                    borderRadius: AppRadius.roundedSm,
-                  ),
-                  child: Icon(
-                    _resolveHomeSessionIcon(draft),
-                    size: 20,
-                    color: isSubscription
-                        ? colors.primaryFg
-                        : (isTravel ? colors.infoFg : colors.secondaryFg),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm + 4),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        draft.title,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: colors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xxs + 1),
-                      Wrap(
-                        spacing: AppSpacing.xs + 2,
-                        runSpacing: AppSpacing.xxs,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.xs + 2,
-                              vertical: 1,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.warningBadgeBg,
-                              borderRadius: AppRadius.roundedFull,
-                            ),
-                            child: Text(
-                              AppStrings.foodBillDraftBadge,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.warningFg,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 10,
-                                letterSpacing: 0.4,
-                              ),
-                            ),
-                          ),
-                          if (needsBill)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.xs + 2,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: colors.infoSoftBg,
-                                borderRadius: AppRadius.roundedFull,
-                                border: Border.all(color: colors.infoBorder),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.document_scanner_rounded,
-                                    size: 10,
-                                    color: colors.infoFg,
-                                  ),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    'BILL NEEDED',
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: colors.infoFg,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 10,
-                                      letterSpacing: 0.4,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          if (updatedLabel != null)
-                            Text(
-                              updatedLabel,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.textMuted,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Text(
-                  CurrencyFormatter.formatPaise(draft.totalPaise),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                SizedBox(width: isLoading ? AppSpacing.sm + 4 : AppSpacing.xs),
-                if (isLoading)
-                  SpliqoProgressIndicator.compact(
-                    size: 18,
-                    color: colors.primaryFg,
-                  )
-                else
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 20,
-                    color: colors.textMuted,
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-String? _formatRelativeUpdated(DateTime? timestamp) {
-  if (timestamp == null) {
-    return null;
-  }
-  final diff = DateTime.now().difference(timestamp.toLocal());
-  if (diff.isNegative || diff.inMinutes < 1) {
-    return 'Just now';
-  }
-  if (diff.inMinutes < 60) {
-    return '${diff.inMinutes}m ago';
-  }
-  if (diff.inHours < 24) {
-    return '${diff.inHours}h ago';
-  }
-  if (diff.inDays == 1) {
-    return 'Yesterday';
-  }
-  if (diff.inDays < 7) {
-    return '${diff.inDays}d ago';
-  }
-  final local = timestamp.toLocal();
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  return '${local.day} ${months[local.month - 1]}';
 }

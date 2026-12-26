@@ -110,7 +110,9 @@ def test_item_kind_isolation_for_others_categories() -> None:
         "other_purchase",
         [
             CreateDraftItemSchema(
-                name="Share", price_paise=5000, item_kind="casual_share",
+                name="Share",
+                price_paise=5000,
+                item_kind="casual_share",
             ),
             CreateDraftItemSchema(name="Item", price_paise=1000, item_kind="standard"),
         ],
@@ -119,7 +121,9 @@ def test_item_kind_isolation_for_others_categories() -> None:
         "other_ticket",
         [
             CreateDraftItemSchema(
-                name="Gold", price_paise=35000, item_kind="event_ticket",
+                name="Gold",
+                price_paise=35000,
+                item_kind="event_ticket",
             ),
             CreateDraftItemSchema(name="Popcorn", price_paise=45000, item_kind="addon"),
             CreateDraftItemSchema(name="Fee", price_paise=5000, item_kind="shared_fee"),
@@ -130,7 +134,9 @@ def test_item_kind_isolation_for_others_categories() -> None:
             "other_ticket",
             [
                 CreateDraftItemSchema(
-                    name="Bad", price_paise=1000, item_kind="casual_share",
+                    name="Bad",
+                    price_paise=1000,
+                    item_kind="casual_share",
                 ),
             ],
         )
@@ -139,7 +145,9 @@ def test_item_kind_isolation_for_others_categories() -> None:
             "other_purchase",
             [
                 CreateDraftItemSchema(
-                    name="Bad", price_paise=1000, item_kind="event_ticket",
+                    name="Bad",
+                    price_paise=1000,
+                    item_kind="event_ticket",
                 ),
             ],
         )
@@ -149,7 +157,10 @@ def test_event_ticket_expansion_and_duplicate_warnings() -> None:
     tickets = _expand_ticket_lines(
         [
             ParsedEventTicketLine(
-                tier_name="Gold", seat_label="G1", price_paise=1000, quantity=3,
+                tier_name="Gold",
+                seat_label="G1",
+                price_paise=1000,
+                quantity=3,
             ),
         ],
     )
@@ -310,3 +321,67 @@ def test_event_schemas_reject_unknown_fields() -> None:
     assert req.members[0].phone_number == "+919876543210"
     with pytest.raises(ValidationError):
         JoinEventRequest(token="short")
+
+
+def test_events_feature_gated_off_by_default() -> None:
+    """DEFERRED: Events & Group Trips must be disabled by default and return 503."""
+    from fastapi.testclient import TestClient
+
+    from app.core.config import settings
+    from app.core.errors import FeatureDisabledError
+    from app.core.security.auth import get_current_user_id
+    from app.main import app
+    from app.services import events_service
+
+    assert settings.enable_events_feature is False
+
+    with pytest.raises(FeatureDisabledError) as exc_info:
+        events_service.require_events_feature_enabled()
+    assert exc_info.value.status_code == 503
+    assert exc_info.value.code == "feature_coming_soon"
+
+    app.dependency_overrides[get_current_user_id] = lambda: (
+        "00000000-0000-0000-0000-000000000001"
+    )
+    try:
+        client = TestClient(app)
+        for method, path, body in (
+            ("GET", "/v1/events", None),
+            ("POST", "/v1/events", {"title": "Trip", "icon_key": "trip"}),
+            ("POST", "/v1/events/join", {"token": "a" * 24, "display_name": "Alice"}),
+            ("GET", "/v1/events/00000000-0000-0000-0000-000000000001", None),
+        ):
+            res = client.request(method, path, json=body)
+            assert res.status_code == 503, f"{method} {path} returned {res.status_code}"
+            assert res.json()["error"]["code"] == "feature_coming_soon"
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_session_event_linking_gated_when_events_disabled() -> None:
+    """DEFERRED: Linking event_id on parse, draft create, or quick split raises 503."""
+    from app.core.errors import FeatureDisabledError
+    from app.services import sessions_others_service, sessions_service
+
+    with pytest.raises(FeatureDisabledError):
+        await sessions_service.parse_and_create_draft(
+            user_id="00000000-0000-0000-0000-000000000001",
+            documents=[],
+            event_id="00000000-0000-0000-0000-000000000002",
+        )
+
+    with pytest.raises(FeatureDisabledError):
+        await sessions_service._validate_draft_event_link(
+            None,
+            user_id="00000000-0000-0000-0000-000000000001",
+            category="other_purchase",
+            event_id_str="00000000-0000-0000-0000-000000000002",
+        )
+
+    with pytest.raises(FeatureDisabledError):
+        await sessions_others_service._verify_open_event_membership(
+            None,
+            "00000000-0000-0000-0000-000000000001",
+            "00000000-0000-0000-0000-000000000002",
+        )

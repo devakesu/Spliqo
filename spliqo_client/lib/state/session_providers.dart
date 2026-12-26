@@ -156,15 +156,31 @@ class SessionRoomState {
     if (currentId == null) {
       return 0;
     }
+    final claimableIds = (session?.items ?? const <BillItemModel>[])
+        .where((i) => !i.isSharedFee)
+        .map((i) => i.id)
+        .toSet();
+    if (claimableIds.isEmpty) {
+      return claims
+          .where((c) => c.participantId == currentId)
+          .map((c) => c.itemId)
+          .toSet()
+          .length;
+    }
     return claims
-        .where((c) => c.participantId == currentId)
+        .where(
+          (c) =>
+              c.participantId == currentId && claimableIds.contains(c.itemId),
+        )
         .map((c) => c.itemId)
         .toSet()
         .length;
   }
 
   int get claimedItemsCount {
-    final sessionItems = session?.items ?? const <BillItemModel>[];
+    final sessionItems = (session?.items ?? const <BillItemModel>[])
+        .where((i) => !i.isSharedFee)
+        .toList();
     if (sessionItems.isEmpty) {
       return 0;
     }
@@ -173,7 +189,7 @@ class SessionRoomState {
   }
 
   int get unclaimedItemsCount {
-    final total = session?.items.length ?? 0;
+    final total = session?.items.where((i) => !i.isSharedFee).length ?? 0;
     final diff = total - claimedItemsCount;
     return diff < 0 ? 0 : diff;
   }
@@ -186,7 +202,7 @@ class SessionRoomState {
     final claimedIds = claims.map((c) => c.itemId).toSet();
     var sum = 0;
     for (final item in sessionItems) {
-      if (!claimedIds.contains(item.id)) {
+      if (!item.isSharedFee && !claimedIds.contains(item.id)) {
         sum += item.pricePaise;
       }
     }

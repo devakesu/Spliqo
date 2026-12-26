@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:spliqo/core/constants/feature_flags.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/router/session_navigation.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
@@ -18,6 +19,7 @@ import 'package:spliqo/presentation/screens/event_ticket_screen.dart';
 import 'package:spliqo/presentation/screens/events_hub_screen.dart';
 import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
 import 'package:spliqo/presentation/screens/home_screen.dart';
+import 'package:spliqo/presentation/screens/home_splits_list_screen.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
 import 'package:spliqo/presentation/screens/join_screen.dart';
 import 'package:spliqo/presentation/screens/login_screen.dart';
@@ -100,8 +102,11 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
       }
 
       // Handle Spliqo multi-expense event invite deep links (devakesu-spliqo://event-join/<token>)
-      // SECURITY: Deep links only prefill the join sheet; joining requires auth + server check.
+      // DEFERRED: Events & Group Trips is gated behind eventsFeatureEnabledProvider (Coming Soon).
       if (SpliqoInviteLink.isEventJoinDeepLink(state.uri)) {
+        if (!ref.read(eventsFeatureEnabledProvider)) {
+          return authState.isAuthenticated ? AppRoutes.home : AppRoutes.login;
+        }
         final token = SpliqoInviteLink.extractEventTokenFromUri(state.uri);
         final target = token != null
             ? '${AppRoutes.events}?eventJoin=${Uri.encodeQueryComponent(token)}'
@@ -526,10 +531,27 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
         },
       ),
 
+      // Home full-list routes (Active Splits & Draft Splits)
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.activeSplitsAll,
+        builder: (context, state) =>
+            const HomeSplitsListScreen(kind: HomeSplitsListKind.active),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: AppRoutes.draftSplitsAll,
+        builder: (context, state) =>
+            const HomeSplitsListScreen(kind: HomeSplitsListKind.drafts),
+      ),
+
       // Phase 4: Others (Events, Event/Movie Tickets, Casual Purchases)
+      // DEFERRED: Events & Group Trips is gated behind eventsFeatureEnabledProvider (Coming Soon).
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: AppRoutes.events,
+        redirect: (_, _) =>
+            ref.read(eventsFeatureEnabledProvider) ? null : AppRoutes.home,
         builder: (context, state) {
           final hasJoin = state.uri.queryParameters.containsKey('eventJoin');
           return EventsHubScreen(
@@ -539,9 +561,12 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((ref) {
           );
         },
       ),
+      // DEFERRED: Events & Group Trips is gated behind eventsFeatureEnabledProvider (Coming Soon).
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: AppRoutes.eventDetail,
+        redirect: (_, _) =>
+            ref.read(eventsFeatureEnabledProvider) ? null : AppRoutes.home,
         builder: (context, state) {
           final id = state.pathParameters['id'] ?? '';
           return EventDetailScreen(eventId: id);

@@ -193,7 +193,7 @@ class SessionTerminology {
       case SessionCategory.otherPurchase:
         return 'member';
       case SessionCategory.otherTicket:
-        return 'guest';
+        return 'participant';
       case SessionCategory.food:
         return 'participant';
     }
@@ -210,7 +210,7 @@ class SessionTerminology {
       case SessionCategory.otherPurchase:
         return 'Member';
       case SessionCategory.otherTicket:
-        return 'Guest';
+        return 'Participant';
       case SessionCategory.food:
         return 'Participant';
     }
@@ -227,7 +227,7 @@ class SessionTerminology {
       case SessionCategory.otherPurchase:
         return 'members';
       case SessionCategory.otherTicket:
-        return 'guests';
+        return 'participants';
       case SessionCategory.food:
         return 'people';
     }
@@ -244,7 +244,7 @@ class SessionTerminology {
       case SessionCategory.otherPurchase:
         return 'Split Members';
       case SessionCategory.otherTicket:
-        return 'Event Guests';
+        return 'Event Participants';
       case SessionCategory.food:
         return 'Table Participants';
     }
@@ -261,7 +261,7 @@ class SessionTerminology {
       case SessionCategory.otherPurchase:
         return 'Member Allocation Preview';
       case SessionCategory.otherTicket:
-        return 'Guest Allocation Preview';
+        return 'Participant Allocation Preview';
       case SessionCategory.food:
         return 'Participant Allocation Preview';
     }
@@ -461,7 +461,7 @@ class SessionTerminology {
       case SessionCategory.otherPurchase:
         return 'Split Among All Members';
       case SessionCategory.otherTicket:
-        return 'Split Among All Guests';
+        return 'Split Among All Participants';
       case SessionCategory.food:
         return 'Split Among All Participants';
     }
@@ -575,7 +575,7 @@ class SessionTerminology {
       case SessionCategory.otherPurchase:
         return 'Members can scan this QR code to join the purchase split and claim items.';
       case SessionCategory.otherTicket:
-        return 'Guests can scan this QR code to join, pick their ticket tier, and add snacks.';
+        return 'Participants can scan this QR code to join, pick their ticket tier, and add snacks.';
       case SessionCategory.food:
         return AppStrings.inviteSheetSubtitle;
     }

@@ -622,7 +622,10 @@ async def create_spawned_subscription_session(
           $1, $2, 'subscription', $3, $4,
           $5, 0, 0, 0, 0, $5, $6::jsonb, $7::public.session_status,
           now() + interval '90 days',
-          CASE WHEN $7 = 'finalized' THEN now() ELSE NULL END
+          CASE
+            WHEN $7::public.session_status = 'finalized'::public.session_status THEN now()
+            ELSE NULL
+          END
         )
         ON CONFLICT (template_id, cycle_key) DO NOTHING
         RETURNING {_SESSION_COLUMNS};

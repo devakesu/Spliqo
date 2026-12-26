@@ -1,3 +1,4 @@
+// DEFERRED: Events & Group Trips is marked Coming Soon and gated behind eventsFeatureEnabledProvider.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:spliqo/data/repositories/event_repository.dart';
 import 'package:spliqo/domain/models/event_models.dart';

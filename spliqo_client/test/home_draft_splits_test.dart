@@ -10,6 +10,7 @@ import 'package:spliqo/data/repositories/session_repository.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
 import 'package:spliqo/presentation/screens/home_screen.dart';
+import 'package:spliqo/presentation/screens/home_splits_list_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
 import 'package:spliqo/presentation/widgets/spliqo_progress_indicator.dart';
 import 'package:spliqo/state/session_providers.dart';
@@ -84,7 +85,7 @@ void main() {
     );
 
     testWidgets(
-      'shows up to 2 recent drafts before Active Splits without View more when <= 2',
+      'shows up to 3 recent drafts before Active Splits without View more when <= 3',
       (tester) async {
         tester.view.physicalSize = const Size(430, 1200);
         tester.view.devicePixelRatio = 1.0;
@@ -104,6 +105,12 @@ void main() {
               title: 'MTR Lunch',
               totalPaise: 85000,
               updatedAt: DateTime.now().subtract(const Duration(hours: 2)),
+            ),
+            _makeSession(
+              id: 'd3',
+              title: 'Cafe Coffee',
+              totalPaise: 32000,
+              updatedAt: DateTime.now().subtract(const Duration(hours: 3)),
             ),
           ];
 
@@ -145,7 +152,8 @@ void main() {
         );
         expect(find.text('Goa Road Trip #12'), findsOneWidget);
         expect(find.text('MTR Lunch'), findsOneWidget);
-        expect(find.text('2 saved'), findsOneWidget);
+        expect(find.text('Cafe Coffee'), findsOneWidget);
+        expect(find.text('3 saved'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('draft_splits_view_more_btn')),
           findsNothing,
@@ -163,7 +171,7 @@ void main() {
     );
 
     testWidgets(
-      'shows only 2 drafts inline + View more button that opens sheet with all drafts',
+      'shows only 3 drafts inline + View more button that opens full list page with all drafts',
       (tester) async {
         tester.view.physicalSize = const Size(430, 1200);
         tester.view.devicePixelRatio = 1.0;
@@ -176,6 +184,7 @@ void main() {
             _makeSession(id: 'd2', title: 'Draft Two', totalPaise: 20000),
             _makeSession(id: 'd3', title: 'Draft Three', totalPaise: 30000),
             _makeSession(id: 'd4', title: 'Draft Four', totalPaise: 40000),
+            _makeSession(id: 'd5', title: 'Draft Five', totalPaise: 50000),
           ];
 
         await tester.pumpWidget(
@@ -191,9 +200,10 @@ void main() {
 
         expect(find.text('Draft One'), findsOneWidget);
         expect(find.text('Draft Two'), findsOneWidget);
-        expect(find.text('Draft Three'), findsNothing);
+        expect(find.text('Draft Three'), findsOneWidget);
         expect(find.text('Draft Four'), findsNothing);
-        expect(find.text('4 saved'), findsOneWidget);
+        expect(find.text('Draft Five'), findsNothing);
+        expect(find.text('5 saved'), findsOneWidget);
 
         final viewMoreBtn = find.byKey(
           const ValueKey('draft_splits_view_more_btn'),
@@ -207,14 +217,15 @@ void main() {
         await tester.tap(viewMoreBtn);
         await tester.pumpAndSettle();
 
+        expect(find.byType(HomeSplitsListScreen), findsOneWidget);
         expect(find.text(AppStrings.draftSplitsAllTitle), findsOneWidget);
-        expect(find.text('Draft Three'), findsOneWidget);
         expect(find.text('Draft Four'), findsOneWidget);
+        expect(find.text('Draft Five'), findsOneWidget);
       },
     );
 
     testWidgets(
-      'tapping a draft in View more sheet keeps sheet open with spinner until loaded',
+      'tapping a draft in full Draft Splits page shows spinner until loaded',
       (tester) async {
         tester.view.physicalSize = const Size(430, 1200);
         tester.view.devicePixelRatio = 1.0;
@@ -226,9 +237,10 @@ void main() {
           ..draftSessions = [
             _makeSession(id: 'd1', title: 'Draft One', totalPaise: 10000),
             _makeSession(id: 'd2', title: 'Draft Two', totalPaise: 20000),
+            _makeSession(id: 'd3', title: 'Draft Three', totalPaise: 30000),
             _makeSession(
-              id: 'd3',
-              title: 'Draft Three',
+              id: 'd4',
+              title: 'Draft Four',
               subtotalPaise: 30000,
               taxPaise: 1500,
               totalPaise: 31500,
@@ -260,17 +272,15 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final sheetCard = find.byKey(
-          const ValueKey('sheet_draft_split_card_d3'),
-        );
-        await tester.tap(sheetCard);
+        final card = find.byKey(const ValueKey('all_draft_split_card_d4'));
+        await tester.tap(card);
         await tester.pump();
 
-        // Sheet remains open and shows inline spinner inside the tapped card
+        // Full list page remains open and shows inline spinner inside the tapped card
         expect(find.text(AppStrings.draftSplitsAllTitle), findsOneWidget);
         expect(
           find.descendant(
-            of: sheetCard,
+            of: card,
             matching: find.byType(SpliqoProgressIndicator),
           ),
           findsOneWidget,
@@ -278,15 +288,15 @@ void main() {
 
         completer.complete(
           _makeSession(
-            id: 'd3',
-            title: 'Draft Three',
+            id: 'd4',
+            title: 'Draft Four',
             subtotalPaise: 30000,
             taxPaise: 1500,
             totalPaise: 31500,
             items: const [
               BillItemModel(
-                id: 'i3',
-                sessionId: 'd3',
+                id: 'i4',
+                sessionId: 'd4',
                 position: 0,
                 name: 'Paneer Tikka',
                 pricePaise: 30000,
@@ -296,10 +306,105 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text(AppStrings.draftSplitsAllTitle), findsNothing);
         expect(find.byType(FoodBillFormScreen), findsOneWidget);
-        expect(find.text('Draft Three'), findsOneWidget);
+        expect(find.text('Draft Four'), findsOneWidget);
         expect(find.text('Paneer Tikka'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'shows up to 3 active splits inline and opens scrollable All Active Splits page when > 3',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        ActiveSessionSummary makeActive(String id, String title) =>
+            ActiveSessionSummary(
+              session: _makeSession(
+                id: id,
+                title: title,
+                totalPaise: 15000,
+                status: SessionStatus.active,
+              ),
+              myRole: ParticipantRole.host,
+              participantCount: 2,
+              completedCount: 0,
+              mySelectionCompleted: false,
+            );
+
+        final fakeRepo = FakeSessionRepository()
+          ..activeSessionSummaries = [
+            makeActive('a1', 'Active One'),
+            makeActive('a2', 'Active Two'),
+            makeActive('a3', 'Active Three'),
+          ];
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [sessionRepositoryProvider.overrideWithValue(fakeRepo)],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const HomeScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Active One'), findsOneWidget);
+        expect(find.text('Active Two'), findsOneWidget);
+        expect(find.text('Active Three'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('active_splits_view_more_btn')),
+          findsNothing,
+        );
+
+        // Now test with 12 active splits to verify scrolling to the very end
+        final manyRepo = FakeSessionRepository()
+          ..activeSessionSummaries = [
+            for (var i = 1; i <= 12; i++) makeActive('a$i', 'Active Item $i'),
+          ];
+
+        await tester.pumpWidget(
+          ProviderScope(
+            key: const ValueKey('many_active_scope'),
+            overrides: [sessionRepositoryProvider.overrideWithValue(manyRepo)],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const HomeScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Active Item 1'), findsOneWidget);
+        expect(find.text('Active Item 3'), findsOneWidget);
+        expect(find.text('Active Item 4'), findsNothing);
+        expect(find.text('12 live'), findsOneWidget);
+
+        final activeViewMore = find.byKey(
+          const ValueKey('active_splits_view_more_btn'),
+        );
+        await tester.ensureVisible(activeViewMore);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('${AppStrings.activeSplitsViewMore} (9)'),
+          findsOneWidget,
+        );
+
+        await tester.tap(activeViewMore);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(HomeSplitsListScreen), findsOneWidget);
+        expect(find.text(AppStrings.activeSplitsAllTitle), findsOneWidget);
+
+        await tester.scrollUntilVisible(
+          find.text('Active Item 12'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Active Item 12'), findsOneWidget);
       },
     );
 

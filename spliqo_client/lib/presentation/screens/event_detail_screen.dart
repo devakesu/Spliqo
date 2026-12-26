@@ -1,9 +1,12 @@
+// DEFERRED: Events & Group Trips is marked Coming Soon and gated behind eventsFeatureEnabledProvider.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
+import 'package:spliqo/core/constants/feature_flags.dart';
 import 'package:spliqo/core/errors/failures.dart';
 import 'package:spliqo/core/router/route_paths.dart';
 import 'package:spliqo/core/router/session_destination.dart';
@@ -64,6 +67,10 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
   @override
   void initState() {
     super.initState();
+    // DEFERRED: Skip live sockets while Events & Group Trips is gated off.
+    if (!ref.read(eventsFeatureEnabledProvider)) {
+      return;
+    }
     _realtime = EventRealtimeWatcher(
       client: tryReadEventSupabaseClient(ref),
       channelName: 'event_detail_${widget.eventId}',
@@ -392,6 +399,77 @@ class _EventDetailScreenState extends ConsumerState<EventDetailScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
+    // DEFERRED: Events & Group Trips is marked Coming Soon; do not invoke eventDetailProvider.
+    if (!ref.watch(eventsFeatureEnabledProvider)) {
+      return Scaffold(
+        appBar: const SpliqoTabHeader(
+          title: AppStrings.othersSubEventsTitle,
+          subtitle: AppStrings.comingSoonBadge,
+        ),
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: Container(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: AppRadius.roundedXl,
+                  border: Border.all(color: colors.border),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.celebration_rounded,
+                      color: colors.berryFg,
+                      size: 36,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      AppStrings.comingSoonBadge,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.warningFg,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      AppStrings.eventsComingSoonMessage,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    FilledButton(
+                      onPressed: () {
+                        final nav = Navigator.maybeOf(context);
+                        if (nav != null && nav.canPop()) {
+                          nav.pop();
+                        } else {
+                          GoRouter.maybeOf(context)?.go(AppRoutes.home);
+                        }
+                      },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colors.actionBerryBg,
+                        foregroundColor: AppColors.white,
+                        minimumSize: const Size(120, 48),
+                      ),
+                      child: const Text(
+                        'Back',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final currentUid = ref.read(authNotifierProvider).user?.id;
     final detailAsync = ref.watch(eventDetailProvider(widget.eventId));
 

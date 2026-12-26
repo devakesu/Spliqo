@@ -1,4 +1,8 @@
-"""FastAPI router for Phase 4 Multi-Expense Events & Debt Simplification."""
+"""FastAPI router for Phase 4 Multi-Expense Events & Debt Simplification.
+
+DEFERRED: Events & Group Trips is marked Coming Soon and gated via
+require_events_feature_enabled.
+"""
 
 import uuid
 from typing import Annotated
@@ -24,7 +28,11 @@ from app.schemas.events import (
 )
 from app.services import events_service
 
-router = APIRouter(prefix="/events", tags=["Events"])
+router = APIRouter(
+    prefix="/events",
+    tags=["Events"],
+    dependencies=[Depends(events_service.require_events_feature_enabled)],
+)
 
 
 @router.get("", response_model=EventsHubResponse)

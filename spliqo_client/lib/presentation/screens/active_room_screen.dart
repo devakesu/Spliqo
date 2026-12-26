@@ -13,6 +13,7 @@ import 'package:spliqo/core/router/session_navigation.dart';
 import 'package:spliqo/core/theme/app_colors.dart';
 import 'package:spliqo/core/theme/app_semantic_colors.dart';
 import 'package:spliqo/core/utils/currency_formatter.dart';
+import 'package:spliqo/core/utils/session_terminology.dart';
 import 'package:spliqo/core/utils/spliqo_invite_link.dart';
 import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/presentation/screens/host_review_screen.dart';
@@ -229,10 +230,14 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
       case _ItemFilter.all:
         return all;
       case _ItemFilter.mine:
-        return all.where((i) => state.isItemClaimedByMe(i.id)).toList();
+        return all
+            .where((i) => !i.isSharedFee && state.isItemClaimedByMe(i.id))
+            .toList();
       case _ItemFilter.unclaimed:
         final claimedIds = state.claims.map((c) => c.itemId).toSet();
-        return all.where((i) => !claimedIds.contains(i.id)).toList();
+        return all
+            .where((i) => !i.isSharedFee && !claimedIds.contains(i.id))
+            .toList();
     }
   }
 
@@ -701,7 +706,9 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
                     ),
                     child: _SegmentedFilterBar(
                       selectedFilter: _selectedFilter,
-                      allCount: session.items.length,
+                      allCount: session.items
+                          .where((i) => !i.isSharedFee)
+                          .length,
                       mineCount: state.myClaimedItemCount,
                       unclaimedCount: state.unclaimedItemsCount,
                       onSelect: (filter) =>
@@ -720,6 +727,8 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
                     ),
                     child: _EmptyFilterState(
                       filter: _selectedFilter,
+                      category: session.category,
+                      billMetadata: session.billMetadata,
                       onBrowseAll: () =>
                           setState(() => _selectedFilter = _ItemFilter.all),
                     ),
@@ -738,14 +747,19 @@ class _ActiveRoomScreenState extends ConsumerState<ActiveRoomScreen>
 
                       if (item.isSharedFee) {
                         return Container(
-                          margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          margin: const EdgeInsets.fromLTRB(
+                            AppSpacing.md,
+                            AppSpacing.xs,
+                            AppSpacing.md,
+                            AppSpacing.sm,
+                          ),
                           padding: const EdgeInsets.symmetric(
                             horizontal: AppSpacing.md,
                             vertical: AppSpacing.sm + 2,
                           ),
                           decoration: BoxDecoration(
                             color: colors.surfaceVariant.withAlpha(140),
-                            borderRadius: AppRadius.roundedMd,
+                            borderRadius: AppRadius.roundedLg,
                             border: Border.all(color: colors.border),
                           ),
                           child: Row(
@@ -1424,10 +1438,14 @@ class _RoomPulseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
-    final totalItems = session.items.length;
+    final totalItems = session.items.where((i) => !i.isSharedFee).length;
     final claimedItems = state.claimedItemsCount;
     final progress = totalItems > 0 ? claimedItems / totalItems : 0.0;
     final allClaimed = totalItems > 0 && claimedItems == totalItems;
+    final terms = SessionTerminology(
+      session.category,
+      billMetadata: session.billMetadata,
+    );
 
     return Container(
       margin: const EdgeInsets.fromLTRB(
@@ -1552,7 +1570,7 @@ class _RoomPulseCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    '$claimedItems/$totalItems dishes claimed',
+                    '$claimedItems/$totalItems ${terms.isFood ? 'dishes' : terms.itemPlural} claimed',
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: allClaimed
@@ -2306,25 +2324,39 @@ class _TerminalStateScaffold extends StatelessWidget {
 }
 
 class _EmptyFilterState extends StatelessWidget {
-  const new({required this.filter, required this.onBrowseAll});
+  const new({
+    required this.filter,
+    required this.onBrowseAll,
+    this.category = SessionCategory.food,
+    this.billMetadata = const <String, String>{},
+  });
 
   final _ItemFilter filter;
   final VoidCallback onBrowseAll;
+  final SessionCategory category;
+  final Map<String, String> billMetadata;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = AppSemanticColors.of(context);
     final isMine = filter == _ItemFilter.mine;
+    final terms = SessionTerminology(category, billMetadata: billMetadata);
 
     final accentFg = isMine ? colors.primaryFg : colors.successFg;
     final accentBg = isMine ? colors.primarySoftBg : colors.successSoftBg;
     final accentBorder = isMine ? colors.primaryBorder : colors.successBorder;
     final title = isMine
-        ? 'No dishes claimed yet'
-        : AppStrings.emptyFilterUnclaimed;
+        ? (terms.isFood
+              ? 'No dishes claimed yet'
+              : 'No ${terms.itemPlural} claimed yet')
+        : (terms.isFood
+              ? AppStrings.emptyFilterUnclaimed
+              : 'Every ${terms.itemSingular} has been claimed!');
     final subtitle = isMine
-        ? AppStrings.emptyFilterMine
+        ? (terms.isFood
+              ? AppStrings.emptyFilterMine
+              : 'Tap ${terms.itemPlural} to claim them.')
         : 'Nothing left unallocated on this bill.';
 
     return Container(
@@ -2354,8 +2386,12 @@ class _EmptyFilterState extends StatelessWidget {
                 ),
                 child: Icon(
                   isMine
-                      ? Icons.restaurant_menu_rounded
-                      : Icons.dinner_dining_rounded,
+                      ? (terms.isFood
+                            ? Icons.restaurant_menu_rounded
+                            : terms.itemIcon)
+                      : (terms.isFood
+                            ? Icons.dinner_dining_rounded
+                            : terms.itemIcon),
                   size: 28,
                   color: accentFg,
                 ),
@@ -2409,9 +2445,9 @@ class _EmptyFilterState extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
               ),
               icon: const Icon(Icons.list_alt_rounded, size: 18),
-              label: const Text(
-                'Browse all dishes',
-                style: TextStyle(fontWeight: FontWeight.w700),
+              label: Text(
+                'Browse all ${terms.isFood ? 'dishes' : terms.itemPlural}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
           ],

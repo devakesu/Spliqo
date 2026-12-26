@@ -76,6 +76,7 @@ class SubscriptionSectionCard extends StatelessWidget {
     required this.child,
     this.trailing,
     this.padding = const EdgeInsets.all(AppSpacing.md),
+    this.headerSpacing = AppSpacing.sm + 4,
     super.key,
   });
 
@@ -85,6 +86,7 @@ class SubscriptionSectionCard extends StatelessWidget {
   final Widget? trailing;
   final Widget child;
   final EdgeInsetsGeometry padding;
+  final double headerSpacing;
 
   @override
   Widget build(BuildContext context) {
@@ -121,7 +123,7 @@ class SubscriptionSectionCard extends StatelessWidget {
                 ?trailing,
               ],
             ),
-            const SizedBox(height: AppSpacing.sm + 4),
+            SizedBox(height: headerSpacing),
             child,
           ],
         ),

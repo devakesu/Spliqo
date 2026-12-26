@@ -7,6 +7,7 @@ from app.core.config import settings
 from app.core.database import get_db_connection
 from app.core.errors import (
     ConflictError,
+    FeatureDisabledError,
     ForbiddenError,
     NotFoundError,
     ReconciliationError,
@@ -248,6 +249,9 @@ async def parse_and_create_draft(
 
     resolved_category = "other_purchase" if category == "other_purchase" else "food"
     parsed_event_id = _uuid.UUID(event_id) if event_id else None
+    if parsed_event_id is not None and not settings.enable_events_feature:
+        # DEFERRED: Events & Group Trips is gated off (Coming Soon).
+        raise FeatureDisabledError(message="Events & Group Trips is coming soon.")
     result = await parse_receipt_documents(documents)
     parsed_data = result.parsed
 
@@ -346,6 +350,9 @@ async def _validate_draft_event_link(
 ) -> None:
     if event_id_str is None:
         return
+    if not settings.enable_events_feature:
+        # DEFERRED: Events & Group Trips is gated off (Coming Soon).
+        raise FeatureDisabledError(message="Events & Group Trips is coming soon.")
     if category == "subscription":
         raise SpliqoBaseError(
             code="invalid_category_operation",
@@ -516,7 +523,8 @@ async def update_draft(
         category = str(session_row.get("category") or "food")
         allowed_statuses = (
             ("draft", "active")
-            if category in ("travel_transit", "travel_ride", "other_ticket")
+            if category
+            in ("travel_transit", "travel_ride", "other_ticket", "other_purchase")
             else ("draft",)
         )
         if session_row["status"] not in allowed_statuses:
@@ -676,7 +684,8 @@ async def patch_draft(
         category = str(session_row.get("category") or "food")
         allowed_statuses = (
             ("draft", "active")
-            if category in ("travel_transit", "travel_ride", "other_ticket")
+            if category
+            in ("travel_transit", "travel_ride", "other_ticket", "other_purchase")
             else ("draft",)
         )
         if session_row["status"] not in allowed_statuses:

@@ -1,3 +1,4 @@
+// DEFERRED: Events & Group Trips is marked Coming Soon and gated behind eventsFeatureEnabledProvider.
 import 'package:spliqo/data/datasources/api_client.dart';
 import 'package:spliqo/domain/models/event_models.dart';
 

@@ -14,6 +14,7 @@ import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/core/utils/paise_parser.dart';
 import 'package:spliqo/core/utils/receipt_image_service.dart';
+import 'package:spliqo/data/repositories/others_repository.dart';
 import 'package:spliqo/domain/allocation/allocation.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/session.dart';
@@ -331,8 +332,31 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
     _discountFocusNode = _createBlurFocusNode();
     _roundOffFocusNode = _createBlurFocusNode();
 
+    final initialParsed = widget.args.initialParsedResult;
     final initialSession = widget.args.initialSession;
-    if (initialSession != null) {
+    if (initialParsed != null) {
+      final grouped = initialParsed.parsedItems.isNotEmpty
+          ? initialParsed.parsedItems.map((g) {
+              final expected = g.unitPricePaise * g.quantity;
+              return FoodDraftLineItem(
+                localId: _nextLocalId(),
+                name: g.name,
+                quantity: g.quantity,
+                unitPricePaise: g.unitPricePaise,
+                overrideLineTotalPaise: expected == g.lineTotalPaise
+                    ? null
+                    : g.lineTotalPaise,
+              );
+            }).toList()
+          : PaiseParser.groupExpandedBillItems(initialParsed.session.items);
+      _applySession(
+        session: initialParsed.session,
+        groupedItems: grouped,
+        detectedGstBps: initialParsed.detectedGstBps,
+        flags: initialParsed.flags,
+        fromAi: true,
+      );
+    } else if (initialSession != null) {
       _applySession(
         session: initialSession,
         groupedItems: PaiseParser.groupExpandedBillItems(initialSession.items),
@@ -696,12 +720,25 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
           ? hostDisplayName
           : 'Host';
 
-      final repo = ref.read(sessionRepositoryProvider);
-      final parseResult = await repo.parseReceiptDocuments(
-        documents: bundle.documents,
-        hostDisplayName: effectiveHostName,
-        idempotencyKey: _uuid.v4(),
-      );
+      final parseResult =
+          (widget.args.category != 'food' ||
+              (widget.args.eventId != null && widget.args.eventId!.isNotEmpty))
+          ? await ref
+                .read(othersRepositoryProvider)
+                .parsePurchaseReceipt(
+                  documents: bundle.documents,
+                  hostDisplayName: effectiveHostName,
+                  category: widget.args.category,
+                  eventId: widget.args.eventId,
+                  idempotencyKey: _uuid.v4(),
+                )
+          : await ref
+                .read(sessionRepositoryProvider)
+                .parseReceiptDocuments(
+                  documents: bundle.documents,
+                  hostDisplayName: effectiveHostName,
+                  idempotencyKey: _uuid.v4(),
+                );
 
       if (!mounted) {
         return;
@@ -1180,7 +1217,11 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
       return false;
     }
     if (_items.isEmpty) {
-      setState(() => _formError = AppStrings.foodBillAddOneItemError);
+      setState(
+        () => _formError = _isOtherPurchase
+            ? 'Add at least one item to save the bill.'
+            : AppStrings.foodBillAddOneItemError,
+      );
       return false;
     }
     if (_totalUnitCount > maxItemsPerSession) {
@@ -1586,7 +1627,9 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
         onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
         child: Scaffold(
           appBar: SpliqoTabHeader(
-            title: AppStrings.foodBillFormTitle,
+            title: _isOtherPurchase
+                ? 'Purchase Bill Details'
+                : AppStrings.foodBillFormTitle,
             subtitle: _headerSubtitle,
           ),
           body: _isScanning
@@ -1750,7 +1793,9 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      AppStrings.foodBillNameLabel,
+                                      _isOtherPurchase
+                                          ? 'Store or Bill Name'
+                                          : AppStrings.foodBillNameLabel,
                                       style: theme.textTheme.labelLarge
                                           ?.copyWith(
                                             fontWeight: FontWeight.w700,
@@ -1789,14 +1834,20 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                                   _formError = null;
                                 }),
                                 onFieldSubmitted: (_) => _onTextFieldBlur(),
-                                decoration: const InputDecoration(
-                                  hintText: AppStrings.foodBillNameHint,
-                                  prefixIcon: Icon(Icons.storefront_rounded),
+                                decoration: InputDecoration(
+                                  hintText: _isOtherPurchase
+                                      ? 'e.g. Blinkit Order, DMart'
+                                      : AppStrings.foodBillNameHint,
+                                  prefixIcon: const Icon(
+                                    Icons.storefront_rounded,
+                                  ),
                                   counterText: '',
                                 ),
                                 validator: (value) {
                                   if (value == null || value.trim().isEmpty) {
-                                    return AppStrings.foodBillNameRequired;
+                                    return _isOtherPurchase
+                                        ? 'Enter a store or bill name.'
+                                        : AppStrings.foodBillNameRequired;
                                   }
                                   return null;
                                 },
@@ -1813,7 +1864,7 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              '${AppStrings.foodBillDishesHeader} ($_totalUnitCount)',
+                              '${_isOtherPurchase ? 'Items' : AppStrings.foodBillDishesHeader} ($_totalUnitCount)',
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w800,
                                 color: colors.textPrimary,
@@ -1857,7 +1908,11 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
                           ),
                         ),
                         icon: const Icon(Icons.add_rounded, size: 20),
-                        label: const Text(AppStrings.foodBillAddDishCTA),
+                        label: Text(
+                          _isOtherPurchase
+                              ? 'Add Item'
+                              : AppStrings.foodBillAddDishCTA,
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.lg),
 
@@ -2058,6 +2113,8 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
     return null;
   }
 
+  bool get _isOtherPurchase => widget.args.category == 'other_purchase';
+
   String get _headerSubtitle {
     if (_isScanning) {
       return AppStrings.scanningTitle;
@@ -2065,8 +2122,14 @@ class _FoodBillFormScreenState extends ConsumerState<FoodBillFormScreen> {
     if (widget.args.initialSession != null) {
       return 'Resume editing your saved draft';
     }
+    if (widget.args.initialParsedResult != null) {
+      return 'Verify scanned bill & GST';
+    }
     return switch (widget.args.mode) {
-      FoodBillEntryMode.manual => 'Add dishes, quantities & GST',
+      FoodBillEntryMode.manual =>
+        _isOtherPurchase
+            ? 'Add items, quantities & GST'
+            : 'Add dishes, quantities & GST',
       FoodBillEntryMode.cameraScan => 'Verify scanned bill & GST',
       FoodBillEntryMode.galleryImage => 'Verify imported bill & GST',
       FoodBillEntryMode.pdfImport => 'Verify imported PDF & GST',

@@ -112,6 +112,21 @@ class ReconciliationError(ConflictError):
         )
 
 
+class FeatureDisabledError(SpliqoBaseError):
+    """Raised when a deferred/coming-soon feature is gated off."""
+
+    def __init__(
+        self,
+        message: str = "This feature is coming soon.",
+        code: str = "feature_coming_soon",
+    ) -> None:
+        super().__init__(
+            message=message,
+            code=code,
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+
 def format_error_response(
     code: str,
     message: str,
@@ -141,7 +156,8 @@ def resolve_request_id(request: Request) -> str:
 
 
 async def spliqo_exception_handler(
-    request: Request, exc: SpliqoBaseError,
+    request: Request,
+    exc: SpliqoBaseError,
 ) -> JSONResponse:
     """Handle domain exceptions."""
     request_id = resolve_request_id(request)
@@ -172,5 +188,6 @@ async def validation_exception_handler(
         fields=fields,
     )
     return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, content=content,
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content=content,
     )

@@ -45,6 +45,10 @@ abstract final class AppStrings {
   static const String draftSplitsTitle = 'Draft Splits';
   static const String draftSplitsViewMore = 'View more';
   static const String draftSplitsAllTitle = 'All Draft Splits';
+  static const String activeSplitsViewMore = 'View more';
+  static const String activeSplitsAllTitle = 'All Active Splits';
+  static const String eventsComingSoonMessage =
+      'Events & Group Trips is coming soon.';
   static const String draftSplitsResumeError =
       'Could not open this draft. Please try again.';
 

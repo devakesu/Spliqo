@@ -8,6 +8,7 @@ from app.core.config import settings
 from app.core.database import get_db_connection
 from app.core.errors import (
     ConflictError,
+    FeatureDisabledError,
     ForbiddenError,
     NotFoundError,
     ReconciliationError,
@@ -409,6 +410,9 @@ async def _verify_open_event_membership(
 ) -> None:
     if event_id_str is None:
         return
+    if not settings.enable_events_feature:
+        # DEFERRED: Events & Group Trips is gated off (Coming Soon).
+        raise FeatureDisabledError(message="Events & Group Trips is coming soon.")
     event_row = await events_repo.lock_event_for_share(conn, event_id_str)
     if not event_row:
         raise NotFoundError("Event not found.")

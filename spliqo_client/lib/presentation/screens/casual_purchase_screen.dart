@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
 import 'package:spliqo/core/errors/failures.dart';
 import 'package:spliqo/core/router/route_paths.dart';
@@ -13,15 +14,18 @@ import 'package:spliqo/core/utils/currency_formatter.dart';
 import 'package:spliqo/core/utils/haptic_feedback_service.dart';
 import 'package:spliqo/core/utils/paise_parser.dart';
 import 'package:spliqo/core/utils/receipt_image_service.dart';
+import 'package:spliqo/data/datasources/supabase_client_provider.dart';
 import 'package:spliqo/data/repositories/others_repository.dart';
 import 'package:spliqo/domain/models/event_ticket_models.dart';
 import 'package:spliqo/domain/models/parse_receipt_result.dart';
 import 'package:spliqo/domain/models/payment_intent.dart';
+import 'package:spliqo/domain/models/session.dart';
 import 'package:spliqo/domain/others/debt_simplifier.dart';
 import 'package:spliqo/presentation/screens/food_bill_form_screen.dart';
 import 'package:spliqo/presentation/screens/settlement_screen.dart';
 import 'package:spliqo/presentation/widgets/amount_calculator_field.dart';
 import 'package:spliqo/presentation/widgets/contact_picker_sheet.dart';
+import 'package:spliqo/presentation/widgets/invite_share_sheet.dart';
 import 'package:spliqo/presentation/widgets/participant_avatar.dart';
 import 'package:spliqo/presentation/widgets/select_payout_method_sheet.dart';
 import 'package:spliqo/presentation/widgets/spliqo_dialog.dart';
@@ -32,6 +36,7 @@ import 'package:spliqo/state/auth_provider.dart';
 import 'package:spliqo/state/event_providers.dart';
 import 'package:spliqo/state/payout_profile_provider.dart';
 import 'package:spliqo/state/session_providers.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 class _CasualMember {
@@ -40,17 +45,23 @@ class _CasualMember {
     required this.displayName,
     this.phoneNumber,
     this.userId,
+    this.participantId,
     this.isHost = false,
+    this.joinedViaQr = false,
     this.shareValue = 1,
   });
 
   final String key;
   final String displayName;
   final String? phoneNumber;
-  final String? userId;
+  String? userId;
+  String? participantId;
   final bool isHost;
+  bool joinedViaQr;
   int shareValue;
 }
+
+enum _CasualDraftStatusState { unsaved, saving, saved, error }
 
 const List<({String key, String label, String defaultTitle})> _kCasualPresets =
     [
@@ -92,6 +103,21 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
   bool _splitPaymentAtCheckout = false;
   bool _isSubmitting = false;
   bool _isItemizedLoading = false;
+  bool _isOpeningQr = false;
+  bool _payoutError = false;
+  bool _pendingDraftResave = false;
+  bool _isHydrating = false;
+  _CasualDraftStatusState _draftStatus = _CasualDraftStatusState.unsaved;
+  Timer? _draftDebounceTimer;
+  Future<String?>? _activeDraftSave;
+
+  String? _sessionId;
+  SessionStatus _sessionStatus = SessionStatus.draft;
+  SessionInviteModel? _cachedInvite;
+  RealtimeChannel? _participantsChannel;
+  SupabaseClient? _supabaseForRealtime;
+  Timer? _participantsDebounce;
+  final Set<String> _removedParticipantIds = <String>{};
 
   late List<_CasualMember> _members;
   PayoutMethodType? _selectedPayoutType;
@@ -99,6 +125,12 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
 
   bool get _isEventLinked =>
       widget.args.eventId != null && widget.args.eventId!.isNotEmpty;
+
+  bool get _needsPayoutMethod =>
+      !_isEventLinked && (!_splitPaymentAtCheckout || _sessionId != null);
+
+  bool get _hasPayoutMethod =>
+      _selectedPayoutValue != null && _selectedPayoutValue!.trim().isNotEmpty;
 
   @override
   void initState() {
@@ -110,8 +142,7 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
     _presetKey = widget.args.initialPresetKey ?? 'shopping';
     final initialSession = widget.args.initialSession;
     if (initialSession != null) {
-      _titleController.text = initialSession.title;
-      _totalController.text = _paiseToPlain(initialSession.totalPaise);
+      _hydrateSession(initialSession);
     } else if (widget.args.initialPresetKey != null) {
       final preset = _kCasualPresets.firstWhere(
         (p) => p.key == widget.args.initialPresetKey,
@@ -132,6 +163,15 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
     _ensureMemberControllers(_members.first);
     _titleController.addListener(_onChanged);
     _totalController.addListener(_onChanged);
+
+    if (_sessionId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _subscribeParticipants(_sessionId!);
+          unawaited(_syncServerParticipantsAndPayers());
+        }
+      });
+    }
 
     if (!_isEventLinked) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -166,10 +206,270 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
     }
   }
 
-  void _onChanged() {
-    if (mounted) {
-      setState(() {});
+  void _hydrateSession(SessionModel s) {
+    _isHydrating = true;
+    try {
+      _sessionId = s.id;
+      _sessionStatus = s.status;
+      _draftStatus = _CasualDraftStatusState.saved;
+      _titleController.text = s.title;
+      _totalController.text = _paiseToPlain(s.totalPaise);
+      final metaIcon = s.billMetadata['icon_key'];
+      if (metaIcon != null && metaIcon.isNotEmpty) {
+        _presetKey = metaIcon;
+      }
+      final metaMode = s.billMetadata['split_mode'];
+      if (metaMode != null && metaMode.isNotEmpty) {
+        _splitMode = CasualSplitMode.fromString(metaMode);
+      }
+      _excludePayer = s.billMetadata['exclude_payer'] == 'true';
+      _splitPaymentAtCheckout =
+          s.billMetadata['split_payment_at_checkout'] == 'true';
+    } finally {
+      _isHydrating = false;
     }
+  }
+
+  Future<void> _syncServerParticipantsAndPayers() async {
+    await _syncServerParticipants(notifyOnJoin: false);
+    final sessionId = _sessionId;
+    if (sessionId == null || !mounted || !_splitPaymentAtCheckout) {
+      return;
+    }
+    try {
+      final payers = await ref
+          .read(othersRepositoryProvider)
+          .fetchSessionPayers(sessionId);
+      if (!mounted || payers.isEmpty) {
+        return;
+      }
+      setState(() {
+        _isHydrating = true;
+        try {
+          for (final p in payers) {
+            final match = _members.cast<_CasualMember?>().firstWhere(
+              (m) => m != null && m.participantId == p.participantId,
+              orElse: () => null,
+            );
+            if (match != null) {
+              _ensureMemberControllers(match);
+              _paidControllers[match.key]?.text = _paiseToPlain(p.paidPaise);
+            }
+          }
+        } finally {
+          _isHydrating = false;
+        }
+      });
+    } on Object {
+      // Optional hydration; keep local values on transient error.
+    }
+  }
+
+  Future<void> _syncPendingPlaceholders(String sessionId) async {
+    final pending = _members
+        .where(
+          (m) =>
+              !m.isHost &&
+              m.participantId == null &&
+              (m.phoneNumber?.isNotEmpty ?? false),
+        )
+        .toList();
+    if (pending.isEmpty) {
+      return;
+    }
+    try {
+      final created = await ref
+          .read(sessionRepositoryProvider)
+          .createPlaceholderParticipants(
+            sessionId: sessionId,
+            participants: [
+              for (final m in pending)
+                (displayName: m.displayName, phoneNumber: m.phoneNumber!),
+            ],
+          );
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        for (final p in created) {
+          final match = pending.cast<_CasualMember?>().firstWhere(
+            (m) =>
+                m != null &&
+                m.participantId == null &&
+                m.displayName.trim().toLowerCase() ==
+                    p.displayName.trim().toLowerCase(),
+            orElse: () => null,
+          );
+          if (match != null) {
+            match
+              ..participantId = p.id
+              ..userId = p.userId ?? match.userId;
+          }
+        }
+      });
+    } on Object {
+      // Will retry on next save / finalize.
+    }
+  }
+
+  void _onChanged() {
+    if (mounted && !_isHydrating) {
+      setState(() {});
+      _scheduleDraftSave();
+    }
+  }
+
+  String _effectiveDraftTitle() {
+    final raw = _titleController.text.trim();
+    if (raw.isNotEmpty) {
+      return raw;
+    }
+    return _kCasualPresets
+        .firstWhere(
+          (p) => p.key == _presetKey,
+          orElse: () => _kCasualPresets.first,
+        )
+        .defaultTitle;
+  }
+
+  void _scheduleDraftSave({bool immediate = false}) {
+    if (_isSubmitting) {
+      return;
+    }
+    _draftDebounceTimer?.cancel();
+    if (_titleController.text.trim().isEmpty || _totalPaise <= 0) {
+      return;
+    }
+    if (immediate) {
+      unawaited(_persistDraft());
+      return;
+    }
+    if (_draftStatus != _CasualDraftStatusState.saving) {
+      setState(() => _draftStatus = _CasualDraftStatusState.unsaved);
+    }
+    _draftDebounceTimer = Timer(const Duration(milliseconds: 650), () {
+      if (mounted) {
+        unawaited(_persistDraft());
+      }
+    });
+  }
+
+  Future<String?> _persistDraft() async {
+    if (_activeDraftSave != null) {
+      _pendingDraftResave = true;
+      return _activeDraftSave;
+    }
+    final title = _effectiveDraftTitle();
+    final total = _totalPaise;
+    if (title.isEmpty || total <= 0) {
+      return null;
+    }
+    final completer = Completer<String?>();
+    _activeDraftSave = completer.future;
+    if (mounted) {
+      setState(() => _draftStatus = _CasualDraftStatusState.saving);
+    }
+    String? savedId = _sessionId;
+    try {
+      final repo = ref.read(sessionRepositoryProvider);
+      final meta = {
+        'split_mode': _splitMode.toApiString(),
+        'exclude_payer': _excludePayer ? 'true' : 'false',
+        'split_payment_at_checkout': _splitPaymentAtCheckout ? 'true' : 'false',
+        'icon_key': _presetKey,
+        'quick_split': 'true',
+      };
+      final items = [
+        {
+          'name': title,
+          'price_paise': total,
+          'position': 0,
+          'item_kind': 'standard',
+        },
+      ];
+      if (savedId == null) {
+        final hostName = _members.firstWhere((m) => m.isHost).displayName;
+        final draft = await repo.createDraftSession({
+          'title': title,
+          'category': 'other_purchase',
+          'subtotal_paise': total,
+          'tax_paise': 0,
+          'service_charge_paise': 0,
+          'discount_paise': 0,
+          'round_off_paise': 0,
+          'total_paise': total,
+          'host_display_name': hostName,
+          'bill_metadata': meta,
+          if (_isEventLinked) 'event_id': widget.args.eventId,
+          'items': items,
+        }, idempotencyKey: _uuid.v4());
+        savedId = draft.id;
+        _sessionId = draft.id;
+        _sessionStatus = draft.status;
+        await _syncPendingPlaceholders(draft.id);
+        ref.invalidate(hostDraftSessionsProvider);
+        if (mounted) {
+          _subscribeParticipants(draft.id);
+        }
+      } else if (_sessionStatus == SessionStatus.draft ||
+          _sessionStatus == SessionStatus.active) {
+        await repo.updateDraftSession(savedId, {
+          'title': title,
+          'subtotal_paise': total,
+          'tax_paise': 0,
+          'service_charge_paise': 0,
+          'discount_paise': 0,
+          'round_off_paise': 0,
+          'total_paise': total,
+          'bill_metadata': meta,
+          if (_isEventLinked) 'event_id': widget.args.eventId,
+          'items': items,
+        });
+        await _syncPendingPlaceholders(savedId);
+        ref.invalidate(hostDraftSessionsProvider);
+      }
+      if (_splitPaymentAtCheckout) {
+        final payerRows = <({String participantId, int paidPaise})>[
+          for (final m in _members)
+            if (m.participantId != null)
+              (
+                participantId: m.participantId!,
+                paidPaise:
+                    (_paidControllers[m.key]?.text.trim().isEmpty ?? true)
+                    ? 0
+                    : (PaiseParser.parseRupeesToPaise(
+                            _paidControllers[m.key]!.text.trim(),
+                          ) ??
+                          0),
+              ),
+        ].where((p) => p.paidPaise > 0).toList();
+        if (payerRows.isNotEmpty) {
+          try {
+            await ref
+                .read(othersRepositoryProvider)
+                .updateSessionPayers(sessionId: savedId, payers: payerRows);
+          } on Object {
+            // Non-fatal during draft autosave; validated again on finalize.
+          }
+        }
+      }
+      if (mounted) {
+        setState(() => _draftStatus = _CasualDraftStatusState.saved);
+      }
+      completer.complete(savedId);
+    } on Object {
+      if (mounted) {
+        setState(() => _draftStatus = _CasualDraftStatusState.error);
+      }
+      completer.complete(null);
+    } finally {
+      _activeDraftSave = null;
+      if (_pendingDraftResave && mounted && !_isSubmitting) {
+        _pendingDraftResave = false;
+        _scheduleDraftSave();
+      }
+    }
+    return savedId;
   }
 
   String _paiseToPlain(int paise) =>
@@ -185,11 +485,21 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
       m.key,
       () => TextEditingController(text: '1'),
     );
-    _paidControllers.putIfAbsent(m.key, () => TextEditingController(text: ''));
+    if (!_paidControllers.containsKey(m.key)) {
+      final ctrl = TextEditingController(text: '');
+      ctrl.addListener(_onChanged);
+      _paidControllers[m.key] = ctrl;
+    }
   }
 
   @override
   void dispose() {
+    _draftDebounceTimer?.cancel();
+    _participantsDebounce?.cancel();
+    final channel = _participantsChannel;
+    if (channel != null) {
+      unawaited(_supabaseForRealtime?.removeChannel(channel));
+    }
     _titleController.dispose();
     _totalController.dispose();
     for (final c in _shareControllers.values) {
@@ -243,6 +553,7 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
         }
       }
     });
+    _scheduleDraftSave(immediate: true);
   }
 
   int _parseBps(String raw) {
@@ -327,7 +638,7 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
       return 'Enter a valid total amount.';
     }
     if (_members.length < 2) {
-      return 'Add at least 1 other member from contacts.';
+      return 'Add or invite at least 1 other member.';
     }
     if (preview == null) {
       return switch (_splitMode) {
@@ -379,6 +690,9 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
         _members.add(m);
       }
     });
+    if (_sessionId != null) {
+      unawaited(_syncPendingPlaceholders(_sessionId!));
+    }
   }
 
   Future<void> _pickPayoutMethod() async {
@@ -386,17 +700,227 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
       context,
       title: 'Payout UPI',
       subtitle: 'Members see this method when paying their share.',
-      confirmLabel: 'Use This Payout Method',
+      confirmLabel: 'Save UPI',
       autoSelectOnTap: true,
       onConfirm: ({required type, required value}) async {
         if (mounted) {
           setState(() {
             _selectedPayoutType = type;
             _selectedPayoutValue = value;
+            _payoutError = false;
           });
         }
       },
     );
+  }
+
+  void _subscribeParticipants(String sessionId) {
+    if (_participantsChannel != null) {
+      return;
+    }
+    final client = ref.read(supabaseClientProvider);
+    _supabaseForRealtime = client;
+    final filter = PostgresChangeFilter(
+      type: PostgresChangeFilterType.eq,
+      column: 'session_id',
+      value: sessionId,
+    );
+    _participantsChannel =
+        client
+            .channel('casual_purchase_participants_$sessionId')
+            .onPostgresChanges(
+              event: PostgresChangeEvent.insert,
+              schema: 'public',
+              table: 'session_participants',
+              filter: filter,
+              callback: (_) => _scheduleParticipantsSync(),
+            )
+            .onPostgresChanges(
+              event: PostgresChangeEvent.update,
+              schema: 'public',
+              table: 'session_participants',
+              filter: filter,
+              callback: (_) => _scheduleParticipantsSync(),
+            )
+            .onPostgresChanges(
+              event: PostgresChangeEvent.delete,
+              schema: 'public',
+              table: 'session_participants',
+              callback: (_) => _scheduleParticipantsSync(),
+            )
+          ..subscribe();
+  }
+
+  void _scheduleParticipantsSync() {
+    _participantsDebounce?.cancel();
+    _participantsDebounce = Timer(const Duration(milliseconds: 180), () {
+      if (mounted) {
+        unawaited(_syncServerParticipants(notifyOnJoin: true));
+      }
+    });
+  }
+
+  Future<void> _syncServerParticipants({required bool notifyOnJoin}) async {
+    final sessionId = _sessionId;
+    if (sessionId == null) {
+      return;
+    }
+    try {
+      final serverList = await ref
+          .read(sessionRepositoryProvider)
+          .fetchParticipants(sessionId);
+      if (!mounted) {
+        return;
+      }
+      final newlyJoinedNames = <String>[];
+      setState(() {
+        for (final sp in serverList) {
+          if (sp.role == ParticipantRole.host) {
+            final host = _members.firstWhere((m) => m.isHost);
+            host
+              ..participantId = sp.id
+              ..userId = sp.userId ?? host.userId;
+            continue;
+          }
+          if (_removedParticipantIds.contains(sp.id)) {
+            continue;
+          }
+          final match = _members.cast<_CasualMember?>().firstWhere(
+            (m) =>
+                m != null &&
+                !m.isHost &&
+                (m.participantId == sp.id ||
+                    (sp.userId != null && m.userId == sp.userId)),
+            orElse: () => null,
+          );
+          if (match != null) {
+            match
+              ..participantId = sp.id
+              ..userId = sp.userId ?? match.userId
+              ..joinedViaQr = sp.userId != null || match.joinedViaQr;
+            continue;
+          }
+          final added = _CasualMember(
+            key: 'sp_${sp.id}',
+            displayName: sp.displayName,
+            userId: sp.userId,
+            participantId: sp.id,
+            joinedViaQr: sp.userId != null,
+          );
+          _ensureMemberControllers(added);
+          _members.add(added);
+          newlyJoinedNames.add(sp.displayName);
+        }
+      });
+      if (notifyOnJoin && newlyJoinedNames.isNotEmpty && mounted) {
+        SpliqoToast.success(
+          context,
+          newlyJoinedNames.length == 1
+              ? '${newlyJoinedNames.first} joined via QR.'
+              : '${newlyJoinedNames.length} members joined via QR.',
+        );
+      }
+    } on Object {
+      // Transient Realtime sync failure; next signal or sheet close retries.
+    }
+  }
+
+  Future<void> _openQrInvite() async {
+    if (_isOpeningQr) {
+      return;
+    }
+    final title = _effectiveDraftTitle();
+    if (_totalPaise <= 0) {
+      SpliqoToast.info(
+        context,
+        'Enter a total amount first to generate an invite QR.',
+      );
+      return;
+    }
+
+    _draftDebounceTimer?.cancel();
+    setState(() => _isOpeningQr = true);
+    try {
+      final repo = ref.read(sessionRepositoryProvider);
+      final sessionId = _sessionId ?? await _persistDraft();
+      if (sessionId == null || !mounted) {
+        if (mounted) {
+          SpliqoToast.error(context, 'Could not save draft for QR invite.');
+        }
+        return;
+      }
+      if (_sessionStatus == SessionStatus.draft) {
+        final active = await repo.activateSession(sessionId);
+        _sessionStatus = active.status;
+        ref
+          ..invalidate(hostDraftSessionsProvider)
+          ..invalidate(activeSessionsProvider);
+      }
+      _subscribeParticipants(sessionId);
+
+      if (!mounted) {
+        return;
+      }
+      await InviteShareSheet.show(
+        context,
+        sessionId: sessionId,
+        sessionTitle: title,
+        initialInvite: _cachedInvite,
+        onInviteCreated: (invite) => _cachedInvite = invite,
+      );
+      if (mounted) {
+        unawaited(_syncServerParticipants(notifyOnJoin: false));
+      }
+    } on Failure catch (f) {
+      if (mounted) {
+        SpliqoToast.error(context, f.message);
+      }
+    } on Object {
+      if (mounted) {
+        SpliqoToast.error(context, 'Could not open QR invite right now.');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isOpeningQr = false);
+      }
+    }
+  }
+
+  Future<void> _removeMember(_CasualMember m) async {
+    if (m.isHost) {
+      return;
+    }
+    final sessionId = _sessionId;
+    final participantId = m.participantId;
+    if (sessionId != null && participantId != null) {
+      try {
+        await ref
+            .read(sessionRepositoryProvider)
+            .removeParticipant(
+              sessionId: sessionId,
+              participantId: participantId,
+            );
+        _removedParticipantIds.add(participantId);
+      } on Failure catch (f) {
+        if (mounted) {
+          SpliqoToast.error(context, f.message);
+        }
+        return;
+      } on Object {
+        if (mounted) {
+          SpliqoToast.error(context, 'Could not remove ${m.displayName}.');
+        }
+        return;
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _members.remove(m);
+      _shareControllers.remove(m.key)?.dispose();
+      _paidControllers.remove(m.key)?.dispose();
+    });
   }
 
   Future<void> _openItemizedFlow({required bool scanReceipt}) async {
@@ -474,6 +998,152 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
     }
   }
 
+  Future<String> _finalizeExistingSession(Map<String, int> shares) async {
+    final sessionId = _sessionId!;
+    final repo = ref.read(sessionRepositoryProvider);
+
+    await _syncServerParticipants(notifyOnJoin: false);
+
+    final pendingPlaceholders = _members
+        .where((m) => !m.isHost && m.participantId == null)
+        .toList();
+    if (pendingPlaceholders.isNotEmpty) {
+      final created = await repo.createPlaceholderParticipants(
+        sessionId: sessionId,
+        participants: [
+          for (final m in pendingPlaceholders)
+            (displayName: m.displayName, phoneNumber: m.phoneNumber ?? ''),
+        ],
+      );
+      for (final p in created) {
+        final match = pendingPlaceholders.cast<_CasualMember?>().firstWhere(
+          (m) =>
+              m != null &&
+              m.participantId == null &&
+              m.displayName.trim().toLowerCase() ==
+                  p.displayName.trim().toLowerCase(),
+          orElse: () => null,
+        );
+        if (match != null) {
+          match
+            ..participantId = p.id
+            ..userId = p.userId ?? match.userId;
+        }
+      }
+    }
+
+    final shareEntries = <({_CasualMember member, int paise})>[];
+    for (final m in _members) {
+      if (_excludePayer && m.isHost) {
+        continue;
+      }
+      final p = shares[m.key] ?? 0;
+      if (p > 0 && m.participantId != null) {
+        shareEntries.add((member: m, paise: p));
+      }
+    }
+
+    final title = _titleController.text.trim();
+    final updatedSession = await repo.updateDraftSession(sessionId, {
+      'title': title,
+      'subtotal_paise': _totalPaise,
+      'tax_paise': 0,
+      'service_charge_paise': 0,
+      'discount_paise': 0,
+      'round_off_paise': 0,
+      'total_paise': _totalPaise,
+      'bill_metadata': {
+        'split_mode': _splitMode.toApiString(),
+        'exclude_payer': _excludePayer ? 'true' : 'false',
+        'icon_key': _presetKey,
+        'quick_split': 'true',
+      },
+      if (_isEventLinked) 'event_id': widget.args.eventId,
+      'items': [
+        for (var i = 0; i < shareEntries.length; i++)
+          {
+            'name': "${shareEntries[i].member.displayName}'s share".substring(
+              0,
+              "${shareEntries[i].member.displayName}'s share".length > 80
+                  ? 80
+                  : "${shareEntries[i].member.displayName}'s share".length,
+            ),
+            'price_paise': shareEntries[i].paise,
+            'position': i,
+            'item_kind': 'casual_share',
+          },
+      ],
+    });
+
+    final sortedItems = [...updatedSession.items]
+      ..sort((a, b) => a.position.compareTo(b.position));
+    final allPids = _members
+        .map((m) => m.participantId)
+        .whereType<String>()
+        .toList();
+    await repo.updateTicketAssignments(
+      sessionId: sessionId,
+      syncSharedFees: false,
+      lockedParticipantIds: allPids,
+      assignments: [
+        for (var i = 0; i < sortedItems.length && i < shareEntries.length; i++)
+          {
+            'item_id': sortedItems[i].id,
+            'participant_ids': [shareEntries[i].member.participantId!],
+          },
+      ],
+    );
+
+    if (_splitPaymentAtCheckout) {
+      await ref
+          .read(othersRepositoryProvider)
+          .updateSessionPayers(
+            sessionId: sessionId,
+            payers: [
+              for (final m in _members)
+                if (m.participantId != null)
+                  (
+                    participantId: m.participantId!,
+                    paidPaise:
+                        (_paidControllers[m.key]?.text.trim().isEmpty ?? true)
+                        ? 0
+                        : (PaiseParser.parseRupeesToPaise(
+                                _paidControllers[m.key]!.text.trim(),
+                              ) ??
+                              0),
+                  ),
+            ].where((p) => p.paidPaise > 0).toList(),
+          );
+    }
+
+    if (_sessionStatus == SessionStatus.draft) {
+      final active = await repo.activateSession(sessionId);
+      _sessionStatus = active.status;
+    }
+    if (_sessionStatus == SessionStatus.active) {
+      final locked = await repo.lockRoom(sessionId);
+      _sessionStatus = locked.status;
+    }
+
+    if (_isEventLinked) {
+      await ref
+          .read(apiClientProvider)
+          .post(
+            '/sessions/$sessionId/finalize',
+            body: const <String, dynamic>{},
+            idempotencyKey: _uuid.v4(),
+          );
+    } else {
+      await repo.finalizeSession(
+        sessionId,
+        payoutMethodType: _selectedPayoutType!,
+        payoutMethodValue: _selectedPayoutValue!,
+        idempotencyKey: _uuid.v4(),
+      );
+    }
+    return sessionId;
+  }
+
   Future<void> _submitQuickSplit() async {
     final preview = _computePreviewShares();
     final err = _validationError(preview);
@@ -481,73 +1151,83 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
       SpliqoToast.warning(context, err);
       return;
     }
-    if (!_isEventLinked &&
-        !_splitPaymentAtCheckout &&
-        (_selectedPayoutType == null || _selectedPayoutValue == null)) {
+    if (_needsPayoutMethod && !_hasPayoutMethod) {
+      setState(() => _payoutError = true);
       await _pickPayoutMethod();
-      if (_selectedPayoutType == null || _selectedPayoutValue == null) {
+      if (!_hasPayoutMethod) {
         return;
       }
     }
 
+    _draftDebounceTimer?.cancel();
+    if (_activeDraftSave != null) {
+      await _activeDraftSave;
+    }
     setState(() => _isSubmitting = true);
     try {
-      final shareValues = <String, int>{};
-      for (final m in _members) {
-        if (_excludePayer && m.isHost) {
-          shareValues[m.key] = 0;
-          continue;
+      final String finalSessionId;
+      if (_sessionId != null) {
+        finalSessionId = await _finalizeExistingSession(preview!);
+      } else {
+        final shareValues = <String, int>{};
+        for (final m in _members) {
+          if (_excludePayer && m.isHost) {
+            shareValues[m.key] = 0;
+            continue;
+          }
+          final raw = _shareControllers[m.key]?.text.trim() ?? '';
+          shareValues[m.key] = switch (_splitMode) {
+            CasualSplitMode.equal => 0,
+            CasualSplitMode.ratio => int.tryParse(raw) ?? 0,
+            CasualSplitMode.percentage => _parseBps(raw),
+            CasualSplitMode.exactPaise =>
+              raw.isEmpty ? 0 : (PaiseParser.parseRupeesToPaise(raw) ?? 0),
+          };
         }
-        final raw = _shareControllers[m.key]?.text.trim() ?? '';
-        shareValues[m.key] = switch (_splitMode) {
-          CasualSplitMode.equal => 0,
-          CasualSplitMode.ratio => int.tryParse(raw) ?? 0,
-          CasualSplitMode.percentage => _parseBps(raw),
-          CasualSplitMode.exactPaise =>
-            raw.isEmpty ? 0 : (PaiseParser.parseRupeesToPaise(raw) ?? 0),
+
+        final payload = <String, dynamic>{
+          'title': _titleController.text.trim(),
+          'total_paise': _totalPaise,
+          'split_mode': _splitMode.toApiString(),
+          'exclude_payer': _excludePayer,
+          'split_payment_at_checkout': _splitPaymentAtCheckout,
+          'host_display_name': _members.firstWhere((m) => m.isHost).displayName,
+          'icon_key': _presetKey,
+          if (_isEventLinked) 'event_id': widget.args.eventId,
+          if (!_isEventLinked &&
+              _selectedPayoutType != null &&
+              _selectedPayoutValue != null) ...{
+            'payout_method_type': _selectedPayoutType!.toApiString(),
+            'payout_method_value': _selectedPayoutValue,
+          },
+          'members': [
+            for (final m in _members)
+              {
+                'key': m.key,
+                'display_name': m.displayName,
+                if (m.phoneNumber != null && m.phoneNumber!.isNotEmpty)
+                  'phone_number': m.phoneNumber,
+                if (m.userId != null) 'user_id': m.userId,
+                'is_host': m.isHost,
+                'share_value': shareValues[m.key] ?? 0,
+                'paid_paise': _splitPaymentAtCheckout
+                    ? ((_paidControllers[m.key]?.text.trim().isEmpty ?? true)
+                          ? 0
+                          : (PaiseParser.parseRupeesToPaise(
+                                  _paidControllers[m.key]!.text.trim(),
+                                ) ??
+                                0))
+                    : (m.isHost ? _totalPaise : 0),
+              },
+          ],
         };
+
+        final res = await ref
+            .read(othersRepositoryProvider)
+            .createQuickSplit(payload, idempotencyKey: _uuid.v4());
+        finalSessionId = res.session.id;
       }
 
-      final payload = <String, dynamic>{
-        'title': _titleController.text.trim(),
-        'total_paise': _totalPaise,
-        'split_mode': _splitMode.toApiString(),
-        'exclude_payer': _excludePayer,
-        'split_payment_at_checkout': _splitPaymentAtCheckout,
-        'host_display_name': _members.firstWhere((m) => m.isHost).displayName,
-        'icon_key': _presetKey,
-        if (_isEventLinked) 'event_id': widget.args.eventId,
-        if (!_isEventLinked &&
-            _selectedPayoutType != null &&
-            _selectedPayoutValue != null) ...{
-          'payout_method_type': _selectedPayoutType!.toApiString(),
-          'payout_method_value': _selectedPayoutValue,
-        },
-        'members': [
-          for (final m in _members)
-            {
-              'key': m.key,
-              'display_name': m.displayName,
-              if (m.phoneNumber != null && m.phoneNumber!.isNotEmpty)
-                'phone_number': m.phoneNumber,
-              if (m.userId != null) 'user_id': m.userId,
-              'is_host': m.isHost,
-              'share_value': shareValues[m.key] ?? 0,
-              'paid_paise': _splitPaymentAtCheckout
-                  ? ((_paidControllers[m.key]?.text.trim().isEmpty ?? true)
-                        ? 0
-                        : (PaiseParser.parseRupeesToPaise(
-                                _paidControllers[m.key]!.text.trim(),
-                              ) ??
-                              0))
-                  : (m.isHost ? _totalPaise : 0),
-            },
-        ],
-      };
-
-      final res = await ref
-          .read(othersRepositoryProvider)
-          .createQuickSplit(payload, idempotencyKey: _uuid.v4());
       ref
         ..invalidate(activeSessionsProvider)
         ..invalidate(hostDraftSessionsProvider);
@@ -568,11 +1248,11 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
       } else {
         final router = GoRouter.maybeOf(context);
         if (router != null) {
-          unawaited(router.pushReplacement(AppRoutes.settle(res.session.id)));
+          unawaited(router.pushReplacement(AppRoutes.settle(finalSessionId)));
         } else {
           await Navigator.of(context).pushReplacement(
             MaterialPageRoute<void>(
-              builder: (_) => SettlementScreen(sessionId: res.session.id),
+              builder: (_) => SettlementScreen(sessionId: finalSessionId),
             ),
           );
         }
@@ -593,7 +1273,7 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
   }
 
   Future<void> _confirmAndDeleteDraft() async {
-    final sessionId = widget.args.initialSession?.id;
+    final sessionId = _sessionId ?? widget.args.initialSession?.id;
     if (sessionId == null) {
       return;
     }
@@ -654,12 +1334,11 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
         subtitle: _isEventLinked
             ? 'Event: ${widget.args.eventTitle ?? 'Group Event'}'
             : 'Quick Split or Itemized Cart',
-        trailing: SubscriptionStatusPill(
-          label: 'QUICK',
-          bg: colors.berrySoftBg,
-          fg: colors.berryFg,
-          borderColor: colors.berryBorder,
-          icon: Icons.bolt_rounded,
+        trailing: _CasualDraftStatusPill(
+          state: _draftStatus,
+          onRetry: _draftStatus == _CasualDraftStatusState.error
+              ? () => _scheduleDraftSave(immediate: true)
+              : null,
         ),
       ),
       bottomNavigationBar: SubscriptionStickyBottomBar(
@@ -678,9 +1357,7 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
         buttonColor: colors.actionBerryBg,
         isBusy: _isSubmitting,
         onPressed: _isSubmitting ? null : _submitQuickSplit,
-        onDelete: widget.args.initialSession != null
-            ? _confirmAndDeleteDraft
-            : null,
+        onDelete: _sessionId != null ? _confirmAndDeleteDraft : null,
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
@@ -721,82 +1398,151 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
             const SizedBox(height: AppSpacing.md),
           ],
 
-          // Quick Presets
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
+          // Quick Categories (compact Wrap, all visible without horizontal scroll)
+          SubscriptionSectionCard(
+            icon: Icons.auto_awesome_rounded,
+            iconColor: colors.warningFg,
+            title: 'Quick Categories',
+            padding: const EdgeInsets.all(AppSpacing.sm + 4),
+            child: Wrap(
+              spacing: AppSpacing.xs + 2,
+              runSpacing: AppSpacing.xs + 2,
               children: [
-                for (final p in _kCasualPresets) ...[
+                for (final p in _kCasualPresets)
                   ChoiceChip(
                     selected: _presetKey == p.key,
+                    showCheckmark: false,
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    labelPadding: const EdgeInsets.only(left: 2, right: 6),
                     label: Text(p.label),
                     avatar: Icon(
                       casualPurchaseIcon(p.key),
-                      size: 16,
+                      size: 14,
                       color: _presetKey == p.key
                           ? AppColors.white
                           : colors.berryFg,
                     ),
+                    backgroundColor: colors.surfaceVariant,
                     selectedColor: colors.actionBerryBg,
+                    side: BorderSide(
+                      color: _presetKey == p.key
+                          ? colors.actionBerryBg
+                          : colors.border,
+                    ),
                     labelStyle: TextStyle(
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w700,
                       color: _presetKey == p.key
                           ? AppColors.white
                           : colors.textPrimary,
                     ),
-                    onSelected: (_) => setState(() {
-                      _presetKey = p.key;
-                      if (_titleController.text.trim().isEmpty ||
-                          _kCasualPresets.any(
-                            (x) =>
-                                x.defaultTitle == _titleController.text.trim(),
-                          )) {
-                        _titleController.text = p.defaultTitle;
-                      }
-                    }),
+                    onSelected: (_) {
+                      setState(() {
+                        _presetKey = p.key;
+                        if (_titleController.text.trim().isEmpty ||
+                            _kCasualPresets.any(
+                              (x) =>
+                                  x.defaultTitle ==
+                                  _titleController.text.trim(),
+                            )) {
+                          _titleController.text = p.defaultTitle;
+                        }
+                      });
+                      _scheduleDraftSave(immediate: true);
+                    },
                   ),
-                  const SizedBox(width: AppSpacing.xs + 2),
-                ],
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.sm + 4),
 
-          // Itemized Cart shortcut (reuses Food OCR for Blinkit/DMart/Instamart)
+          // Compact Itemized Cart shortcut
           Container(
-            padding: const EdgeInsets.all(AppSpacing.sm + 4),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm + 4,
+              vertical: AppSpacing.xs + 2,
+            ),
             decoration: BoxDecoration(
               color: colors.infoSoftBg,
-              borderRadius: AppRadius.roundedLg,
+              borderRadius: AppRadius.roundedMd,
               border: Border.all(color: colors.infoBorder),
             ),
-            child: Row(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.xs,
+              runSpacing: 2,
               children: [
-                Icon(
-                  Icons.receipt_long_rounded,
-                  color: colors.infoFg,
-                  size: 22,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Text(
-                    'Have a Blinkit, DMart or Instamart bill?',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: colors.textPrimary,
-                      fontWeight: FontWeight.w700,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.receipt_long_rounded,
+                      color: colors.infoFg,
+                      size: 18,
                     ),
-                  ),
+                    const SizedBox(width: AppSpacing.xs + 2),
+                    Text(
+                      'Blinkit / DMart bill?',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
-                TextButton(
-                  onPressed: _isItemizedLoading
-                      ? null
-                      : () => unawaited(_openItemizedFlow(scanReceipt: true)),
-                  child: const Text('Scan'),
-                ),
-                TextButton(
-                  onPressed: () =>
-                      unawaited(_openItemizedFlow(scanReceipt: false)),
-                  child: const Text('Itemize'),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton.icon(
+                      onPressed: _isItemizedLoading
+                          ? null
+                          : () =>
+                                unawaited(_openItemizedFlow(scanReceipt: true)),
+                      style: TextButton.styleFrom(
+                        foregroundColor: colors.infoFg,
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      icon: const Icon(
+                        Icons.document_scanner_rounded,
+                        size: 16,
+                      ),
+                      label: const Text(
+                        'Scan',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () =>
+                          unawaited(_openItemizedFlow(scanReceipt: false)),
+                      style: TextButton.styleFrom(
+                        foregroundColor: colors.infoFg,
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      icon: const Icon(Icons.playlist_add_rounded, size: 17),
+                      label: const Text(
+                        'Itemize',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -902,17 +1648,70 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
             icon: Icons.group_rounded,
             iconColor: colors.infoFg,
             title: 'Members (${_members.length})',
-            trailing: TextButton.icon(
-              onPressed: _addFromContacts,
-              icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-              label: const Text('Contacts'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextButton.icon(
+                  onPressed: _isOpeningQr
+                      ? null
+                      : () => unawaited(_openQrInvite()),
+                  style: TextButton.styleFrom(
+                    foregroundColor: colors.primaryFg,
+                    minimumSize: const Size(0, 40),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+                  label: const Text(
+                    'QR',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _addFromContacts,
+                  style: TextButton.styleFrom(
+                    foregroundColor: colors.infoFg,
+                    minimumSize: const Size(0, 40),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                  label: const Text(
+                    'Contacts',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
             ),
             child: Column(
               children: [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: _excludePayer,
-                  onChanged: (v) => setState(() => _excludePayer = v),
+                  onChanged: (v) {
+                    setState(() => _excludePayer = v);
+                    _scheduleDraftSave(immediate: true);
+                  },
+                  secondary: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: _excludePayer
+                          ? colors.warningSoftBg
+                          : colors.surfaceVariant,
+                      borderRadius: AppRadius.roundedSm,
+                      border: Border.all(
+                        color: _excludePayer
+                            ? colors.warningBorder
+                            : colors.border,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.person_off_rounded,
+                      size: 18,
+                      color: _excludePayer
+                          ? colors.warningFg
+                          : colors.textSecondary,
+                    ),
+                  ),
                   title: Text(
                     'Exclude me from split',
                     style: theme.textTheme.bodyMedium?.copyWith(
@@ -930,15 +1729,40 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: _splitPaymentAtCheckout,
-                  onChanged: (v) => setState(() {
-                    _splitPaymentAtCheckout = v;
-                    if (v && _totalPaise > 0 && _paidTotalPaise == 0) {
-                      final host = _members.firstWhere((m) => m.isHost);
-                      _paidControllers[host.key]?.text = _paiseToPlain(
-                        _totalPaise,
-                      );
-                    }
-                  }),
+                  onChanged: (v) {
+                    setState(() {
+                      _splitPaymentAtCheckout = v;
+                      if (v && _totalPaise > 0 && _paidTotalPaise == 0) {
+                        final host = _members.firstWhere((m) => m.isHost);
+                        _paidControllers[host.key]?.text = _paiseToPlain(
+                          _totalPaise,
+                        );
+                      }
+                    });
+                    _scheduleDraftSave(immediate: true);
+                  },
+                  secondary: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: _splitPaymentAtCheckout
+                          ? colors.infoSoftBg
+                          : colors.surfaceVariant,
+                      borderRadius: AppRadius.roundedSm,
+                      border: Border.all(
+                        color: _splitPaymentAtCheckout
+                            ? colors.infoBorder
+                            : colors.border,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.call_split_rounded,
+                      size: 18,
+                      color: _splitPaymentAtCheckout
+                          ? colors.infoFg
+                          : colors.textSecondary,
+                    ),
+                  ),
                   title: Text(
                     'Split payment at checkout',
                     style: theme.textTheme.bodyMedium?.copyWith(
@@ -987,26 +1811,106 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
             ),
           ),
 
-          if (!_isEventLinked && !_splitPaymentAtCheckout) ...[
+          if (_needsPayoutMethod) ...[
             const SizedBox(height: AppSpacing.md),
             SubscriptionSectionCard(
               icon: Icons.account_balance_wallet_rounded,
-              iconColor: colors.primaryFg,
+              iconColor: _payoutError ? colors.errorFg : colors.tealFg,
               title: 'Payout UPI',
-              trailing: TextButton(
-                onPressed: _pickPayoutMethod,
-                child: Text(_selectedPayoutValue == null ? 'Select' : 'Change'),
+              trailing: SubscriptionStatusPill(
+                label: _hasPayoutMethod ? 'Selected' : 'Required',
+                bg: _hasPayoutMethod
+                    ? colors.successBadgeBg
+                    : (_payoutError
+                          ? colors.errorSoftBg
+                          : colors.warningBadgeBg),
+                fg: _hasPayoutMethod
+                    ? colors.successFg
+                    : (_payoutError ? colors.errorFg : colors.warningFg),
+                icon: _hasPayoutMethod
+                    ? Icons.check_circle_rounded
+                    : Icons.priority_high_rounded,
               ),
-              child: Text(
-                _selectedPayoutValue ??
-                    'Select the UPI ID or phone number where friends pay you.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: _selectedPayoutValue == null
-                      ? colors.textSecondary
-                      : colors.textPrimary,
-                  fontWeight: _selectedPayoutValue == null
-                      ? FontWeight.w400
-                      : FontWeight.w700,
+              child: Material(
+                color: !_hasPayoutMethod
+                    ? (_payoutError
+                          ? colors.errorSoftBg
+                          : colors.surfaceVariant)
+                    : colors.tealSoftBg,
+                borderRadius: AppRadius.roundedMd,
+                child: InkWell(
+                  onTap: () => unawaited(_pickPayoutMethod()),
+                  borderRadius: AppRadius.roundedMd,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 56),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm + 4,
+                      vertical: AppSpacing.sm,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: AppRadius.roundedMd,
+                      border: Border.all(
+                        color: _payoutError
+                            ? colors.errorBorder
+                            : (!_hasPayoutMethod
+                                  ? colors.border
+                                  : colors.tealBorder),
+                        width: _payoutError ? 1.5 : 1,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: _payoutError
+                                ? colors.errorSoftBg
+                                : colors.tealSoftBg,
+                            borderRadius: AppRadius.roundedSm,
+                          ),
+                          child: Icon(
+                            Icons.currency_rupee_rounded,
+                            color: _payoutError
+                                ? colors.errorFg
+                                : colors.tealFg,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm + 2),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _hasPayoutMethod
+                                    ? _selectedPayoutValue!
+                                    : 'Tap to select payout UPI',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                _hasPayoutMethod
+                                    ? 'Tap to change payout UPI'
+                                    : 'Required for members to pay their share',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: _payoutError
+                                      ? colors.errorFg
+                                      : colors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: _payoutError ? colors.errorFg : colors.tealFg,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -1046,12 +1950,25 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      m.isHost ? '${m.displayName} (You)' : m.displayName,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: colors.textPrimary,
-                      ),
+                    Wrap(
+                      spacing: AppSpacing.xs,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          m.isHost ? '${m.displayName} (You)' : m.displayName,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                        if (m.joinedViaQr)
+                          SubscriptionStatusPill(
+                            label: 'Joined',
+                            bg: colors.successBadgeBg,
+                            fg: colors.successFg,
+                          ),
+                      ],
                     ),
                     Text(
                       excluded
@@ -1077,7 +1994,10 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
                         ? [FilteringTextInputFormatter.digitsOnly]
                         : null,
                     textAlign: TextAlign.end,
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) {
+                      setState(() {});
+                      _scheduleDraftSave();
+                    },
                     decoration: InputDecoration(
                       isDense: true,
                       labelText: switch (_splitMode) {
@@ -1092,11 +2012,7 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
               if (!m.isHost)
                 IconButton(
                   tooltip: 'Remove ${m.displayName}',
-                  onPressed: () => setState(() {
-                    _members.remove(m);
-                    _shareControllers.remove(m.key)?.dispose();
-                    _paidControllers.remove(m.key)?.dispose();
-                  }),
+                  onPressed: () => unawaited(_removeMember(m)),
                   icon: Icon(
                     Icons.close_rounded,
                     size: 18,
@@ -1119,6 +2035,61 @@ class _CasualPurchaseScreenState extends ConsumerState<CasualPurchaseScreen> {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _CasualDraftStatusPill extends StatelessWidget {
+  const new({required this.state, this.onRetry});
+
+  final _CasualDraftStatusState state;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppSemanticColors.of(context);
+    final (bg, fg, icon, label) = switch (state) {
+      _CasualDraftStatusState.saving => (
+        colors.primarySoftBg,
+        colors.primaryFg,
+        Icons.sync_rounded,
+        AppStrings.foodBillSavingPill,
+      ),
+      _CasualDraftStatusState.error => (
+        colors.errorSoftBg,
+        colors.errorFg,
+        Icons.error_outline_rounded,
+        AppStrings.foodBillSaveFailedPill,
+      ),
+      _CasualDraftStatusState.saved => (
+        colors.successBadgeBg,
+        colors.successFg,
+        Icons.cloud_done_rounded,
+        AppStrings.foodBillDraftSavedPill,
+      ),
+      _CasualDraftStatusState.unsaved => (
+        colors.neutralBadgeBg,
+        colors.neutralBadgeFg,
+        Icons.edit_rounded,
+        AppStrings.foodBillUnsavedPill,
+      ),
+    };
+
+    final pill = SubscriptionStatusPill(
+      key: ValueKey('casual_purchase_status_pill_${state.name}'),
+      label: label,
+      bg: bg,
+      fg: fg,
+      icon: icon,
+    );
+
+    if (onRetry == null) {
+      return pill;
+    }
+    return InkWell(
+      onTap: onRetry,
+      borderRadius: AppRadius.roundedFull,
+      child: pill,
     );
   }
 }

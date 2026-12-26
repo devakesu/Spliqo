@@ -1,5 +1,7 @@
 """Service for Phase 4 Multi-Expense Events, Debt Simplification, and Event Settlements.
 
+DEFERRED: Events & Group Trips is gated off behind settings.enable_events_feature (Coming Soon).
+
 CONCURRENCY & SECURITY INVARIANTS:
 - Global lock order: events -> sessions -> session_participants -> item_claims (STANDARDS.md §8.7).
 - Money is strictly integer paise across all balance and transfer calculations.
@@ -19,6 +21,7 @@ from app.core.config import settings
 from app.core.database import get_db_connection
 from app.core.errors import (
     ConflictError,
+    FeatureDisabledError,
     ForbiddenError,
     NotFoundError,
     SpliqoBaseError,
@@ -57,6 +60,15 @@ from app.schemas.events import (
     UpdateEventRequest,
 )
 from app.services.sessions_service import _parse_bill_metadata
+
+
+def require_events_feature_enabled() -> None:
+    """DEFERRED: Gate Events & Group Trips endpoints and session event linking."""
+    if not settings.enable_events_feature:
+        raise FeatureDisabledError(
+            message="Events & Group Trips is coming soon.",
+        )
+
 
 _MAX_EVENTS_PER_USER = 50
 _MAX_EVENT_MEMBERS = 30

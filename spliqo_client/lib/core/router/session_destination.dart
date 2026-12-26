@@ -147,14 +147,6 @@ SessionRouteTarget sessionDestinationRoute({
         fallbackBuilder: (_) => SettlementScreen(sessionId: sessionId),
       );
     case SessionCategory.otherTicket:
-      if (isHost && status == SessionStatus.active) {
-        final args = EventTicketRouteArgs(initialSession: initialSession);
-        return SessionRouteTarget(
-          goRoutePath: AppRoutes.otherTickets,
-          extra: args,
-          fallbackBuilder: (_) => EventTicketScreen(args: args),
-        );
-      }
       return SessionRouteTarget(
         goRoutePath: AppRoutes.otherTicketsSession(sessionId),
         fallbackBuilder: (_) =>

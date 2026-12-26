@@ -472,10 +472,10 @@ async def update_session_status(
     row = await conn.fetchrow(
         f"""
         UPDATE public.sessions
-        SET status = $2,
+        SET status = $2::public.session_status,
             finalized_at = CASE
-                WHEN $2 = 'finalized' THEN now()
-                WHEN $2 = 'reviewing' THEN NULL
+                WHEN $2::public.session_status = 'finalized'::public.session_status THEN now()
+                WHEN $2::public.session_status = 'reviewing'::public.session_status THEN NULL
                 ELSE finalized_at
             END,
             revision = revision + 1,
@@ -819,12 +819,12 @@ async def update_session_transfer_status(
         UPDATE public.session_transfers
         SET pay_status = $3::public.pay_status,
             marked_pending_at = CASE
-              WHEN $3 = 'pending' THEN now()
-              WHEN $3 = 'unpaid' THEN NULL
+              WHEN $3::public.pay_status = 'pending'::public.pay_status THEN now()
+              WHEN $3::public.pay_status = 'unpaid'::public.pay_status THEN NULL
               ELSE marked_pending_at
             END,
             confirmed_at = CASE
-              WHEN $3 = 'paid' THEN now()
+              WHEN $3::public.pay_status = 'paid'::public.pay_status THEN now()
               ELSE NULL
             END
         WHERE id = $1 AND pay_status = $2::public.pay_status

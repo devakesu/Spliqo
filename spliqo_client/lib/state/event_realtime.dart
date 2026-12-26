@@ -1,3 +1,4 @@
+// DEFERRED: Events & Group Trips is marked Coming Soon and gated behind eventsFeatureEnabledProvider.
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:spliqo/core/constants/app_strings.dart';
 import 'package:spliqo/core/constants/app_tokens.dart';
+import 'package:spliqo/core/constants/feature_flags.dart';
 import 'package:spliqo/core/errors/failures.dart';
 import 'package:spliqo/core/router/session_destination.dart';
 import 'package:spliqo/core/storage/secure_storage_service.dart';
@@ -381,6 +382,13 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
     // or devakesu-spliqo://join/<token> link.
     if (text.contains('://')) {
       final eventToken = SpliqoInviteLink.extractEventTokenFromText(text);
+      if (eventToken != null && !ref.read(eventsFeatureEnabledProvider)) {
+        // DEFERRED: Events & Group Trips is marked Coming Soon.
+        if (mounted) {
+          setState(() => _errorMessage = AppStrings.eventsComingSoonMessage);
+        }
+        return;
+      }
       if (eventToken != null) {
         final canonical = SpliqoInviteLink.buildEventDeepLink(eventToken);
         if (canonical != text) {
@@ -430,6 +438,16 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
     }
 
     final eventTokenQr = SpliqoInviteLink.extractEventTokenFromText(rawValue);
+    if (eventTokenQr != null && !ref.read(eventsFeatureEnabledProvider)) {
+      // DEFERRED: Events & Group Trips is marked Coming Soon.
+      if (mounted) {
+        setState(() {
+          _hasScannedCode = true;
+          _errorMessage = AppStrings.eventsComingSoonMessage;
+        });
+      }
+      return;
+    }
     final subToken = eventTokenQr == null
         ? SpliqoInviteLink.extractSubscriptionTokenFromText(rawValue)
         : null;
@@ -557,6 +575,14 @@ class _JoinRoomSheetState extends ConsumerState<JoinRoomSheet>
 
     try {
       if (eventToken != null) {
+        // DEFERRED: Events & Group Trips is marked Coming Soon.
+        if (!ref.read(eventsFeatureEnabledProvider)) {
+          setState(() {
+            _isLoading = false;
+            _errorMessage = AppStrings.eventsComingSoonMessage;
+          });
+          return;
+        }
         final joined = await ref
             .read(eventRepositoryProvider)
             .joinEvent(token: eventToken, displayName: displayName);

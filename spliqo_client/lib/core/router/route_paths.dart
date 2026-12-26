@@ -27,8 +27,14 @@ abstract final class AppRoutes {
   static String subscriptionVariableCyclePath(String id) =>
       '/subscriptions/cycles/$id/enter';
 
+  // Home full-list routes
+  static const String activeSplitsAll = '/splits/active';
+  static const String draftSplitsAll = '/splits/drafts';
+
   // Phase 4: Others (Events, Event/Movie Tickets, Casual Purchases)
+  // DEFERRED: Gated behind FeatureFlags.eventsEnabled (Coming Soon).
   static const String events = '/events';
+  // DEFERRED: Gated behind FeatureFlags.eventsEnabled (Coming Soon).
   static const String eventDetail = '/events/:id';
   static String eventDetailPath(String id) => '/events/$id';
   static const String otherPurchase = '/others/purchase';
